@@ -41,7 +41,8 @@ function joinTable(ledger,{code,uid,name,password='',team,friends=false,via=null
  const wallet=checkWallet(next,uid,m.stake),host=next.wallets[m.player1];
  if(!m.house&&m.stake>0&&host?.locked!==m.stake)fail('La reserva de la mesa no es válida.');
  if(wallet){wallet.balance-=m.stake;wallet.locked=m.stake;}m.player2=uid;m.players.player2={uid,name,online:true};m.status='reserved';
- if(friends===true&&!m.house)m.friends=true;
+ // friends: the two already finished a game together (people or a bot of the house): the notebook opens the game.
+ if(friends===true)m.friends=true;
  if(m.house&&via==='bar')m.via='bar';
  m.session=newSession(code,m.players,m.targetPoints,{id:m.id,stake:m.stake,pot:m.stake*2,hasPassword:!!m.secret,matchNumber:1,...(m.friends?{friends:true}:{})},now);m.revision++;return next;
 }
@@ -66,6 +67,9 @@ function houseAccounting(ledger,m,room,now){
  people.forEach((p,i)=>{const wallet=wallets[i];if(!wallet)return;if(p===winner)wallet.balance+=2*m.stake;wallet.locked=0;});
  Object.assign(m,{status:'settled',winner:m.players[winner].uid,settledAt:now});m.revision++;return ledger;
 }
+const {cardsSeen}=require('./cards-seen.cjs');
+// Someone leaving or dropping out before both saw their cards: the table closes with no winner.
+function closeBeforeStart(room,now){Object.assign(room,{status:'closed',closeReason:'left-before-start',closedAt:now,turn:null,turnClock:null,pendingBet:null,pendingNextHand:null,resolvingTrick:false});}
 function tableOperation(ledger,{code,uid,command,requestId,expectedMatchId,presence,now}){
  let next=structuredClone(ledger),m=tableFor(next,code),player=findPlayer(m,uid);
  if(!player)fail('No pertenecés a esta mesa.');
@@ -80,6 +84,8 @@ function tableOperation(ledger,{code,uid,command,requestId,expectedMatchId,prese
   if(room.status==='complete'||Math.max(...Object.values(room.scores||{}))>=m.targetPoints){createReferee(m.session,{now}).advance();return finishAccounting(next,m,now);}
   if(room.status==='drawing'){
    room.status='closed';room.closeReason='draw-left';room.closedAt=now;
+  }else if(!cardsSeen(room,now)){
+   closeBeforeStart(room,now);
   }else{
    const winner=player==='player1'?'player2':'player1';
    Object.assign(room,{status:'complete',scores:{...room.scores,[winner]:m.targetPoints},matchResult:{winner,loser:player,reason:'abandon'},endReveal:{done:true},turn:null,turnClock:null,turnTimeout:null,pendingBet:null,pendingNextHand:null,resolvingTrick:false,resolutionEndsAt:null,rematch:null});
@@ -118,17 +124,26 @@ function tableOperation(ledger,{code,uid,command,requestId,expectedMatchId,prese
  }
  if(presence&&m.status==='reserved'&&['started','revealing','timed-out'].includes(m.session.room.status)){
   const disconnected=Object.entries(presence).filter(([p,v])=>m.players[p]?.uid===v?.uid&&v.matchNumber===m.matchNumber&&v.online===false&&Number.isFinite(v.disconnectedAt)&&now-v.disconnectedAt>=45000).sort((a,b)=>a[1].disconnectedAt-b[1].disconnectedAt);
+  // Gone before both saw their cards: nobody wins.
+  if(disconnected.length&&!cardsSeen(m.session.room,disconnected[0][1].disconnectedAt)){closeBeforeStart(m.session.room,now);m.revision++;return finishAccounting(next,m,now);}
   if(disconnected.length){const loser=disconnected[0][0],winner=loser==='player1'?'player2':'player1';Object.assign(m.session.room,{status:'complete',scores:{...m.session.room.scores,[winner]:m.targetPoints},matchResult:{winner,loser,reason:'disconnect'},endReveal:{done:true},turn:null,turnClock:null,pendingBet:null,pendingNextHand:null,resolvingTrick:false});m.revision++;return finishAccounting(next,m,now);}
  }
  const before=JSON.stringify(m.session);const referee=createReferee(m.session,{now});referee.advance();
  next=finishAccounting(next,m,now);m=tableFor(next,code);
  if(command.kind==='rematch'){
   if(m.status!=='settled')fail('Primero debe terminar la partida.');
-  const r=m.session.room;if(['request','accept'].includes(command.value))checkWallet(next,uid,m.stake);if(command.value==='request'&&!r.rematch){r.rematch={id:requestId,requester:player,status:'pending'};}
+  // The house host has no wallet: only the person's stake is checked and reserved (as when they sat down).
+  const r=m.session.room;if(['request','accept'].includes(command.value)&&player!==m.house)checkWallet(next,uid,m.stake);if(command.value==='request'&&!r.rematch){r.rematch={id:requestId,requester:player,status:'pending'};}
   else if(r.rematch?.status==='pending'&&r.rematch.requester!==player&&['request','accept'].includes(command.value)){
-   const newId=code+'_'+now+'_m'+(m.matchNumber+1),funded=m.stake>0?reserveStakes(next,{id:newId,player1:m.player1,player2:m.player2,stake:m.stake,now}):{...next,matches:{...next.matches,[newId]:{player1:m.player1,player2:m.player2,stake:0,status:'reserved',reservedAt:now}}};
-   const record=funded.matches[newId];Object.assign(record,{id:newId,code,players:m.players,targetPoints:m.targetPoints,secret:m.secret??null,createdAt:now,revision:m.revision+1,requests:{},matchNumber:m.matchNumber+1,...(m.friends?{friends:true}:{}),...(m.via?{via:m.via}:{})});
-   record.session=newSession(code,m.players,m.targetPoints,{id:newId,stake:m.stake,pot:m.stake*2,hasPassword:!!m.secret,matchNumber:record.matchNumber,...(m.friends?{friends:true}:{})},now);
+   const newId=code+'_'+now+'_m'+(m.matchNumber+1);let funded;
+   if(m.house){
+    funded={...next,matches:{...next.matches,[newId]:{player1:m.player1,player2:m.player2,stake:m.stake,status:'reserved',reservedAt:now}}};
+    if(m.stake>0){const person=m.house==='player1'?'player2':'player1',w=checkWallet(funded,m.players[person].uid,m.stake);w.balance-=m.stake;w.locked=m.stake;}
+   }else funded=m.stake>0?reserveStakes(next,{id:newId,player1:m.player1,player2:m.player2,stake:m.stake,now}):{...next,matches:{...next.matches,[newId]:{player1:m.player1,player2:m.player2,stake:0,status:'reserved',reservedAt:now}}};
+   // A rematch is at least their second game: it starts with their notebook (against the house too).
+   const met=true;
+   const record=funded.matches[newId];Object.assign(record,{id:newId,code,players:m.players,targetPoints:m.targetPoints,secret:m.secret??null,createdAt:now,revision:m.revision+1,requests:{},matchNumber:m.matchNumber+1,...(m.house?{house:m.house}:{}),...(met?{friends:true}:{}),...(m.via?{via:m.via}:{})});
+   record.session=newSession(code,m.players,m.targetPoints,{id:newId,stake:m.stake,pot:m.stake*2,hasPassword:!!m.secret,matchNumber:record.matchNumber,...(met?{friends:true}:{})},now);
    record.session.room.sessionResults={...(r.sessionResults||{}),[m.matchNumber]:{winner:r.matchResult?.winner||['player1','player2'].find(p=>r.scores[p]>=r.targetPoints),scores:r.scores}};
    funded.tables[code]=newId;return funded;
   }else if(command.value==='decline'&&r.rematch?.status==='pending'&&r.rematch.requester!==player){r.rematch={...(r.rematch||{}),status:'declined'};}else fail('La revancha cambió.');

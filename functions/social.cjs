@@ -71,13 +71,14 @@ function createSocialFunctions({db,identity,rateLimit,options,readLedger,playerL
     const named=await names(recent.map(r=>r.uid));
     return {results:recent.filter(r=>named[r.uid]).map(r=>({...r,name:named[r.uid]||r.name,relation:S.relation(user.uid,r.uid,mine)}))};
    }
-   // How the player does against each friend (only friends: the scores are between them) and each bot of the house.
+   // How the player does against each friend (only friends: the scores are between them) and each bot of the house;
+   // uid: also the rival at the table, friend or not (the notebook that opens a repeated 1 vs 1).
    case 'versus':{
     const [ledger,mine]=await Promise.all([playerLedger(user.uid),lists(user.uid)]);
     const all=S.versusStats(ledger,user.uid);
     // Friends, and the bots of the house (their names are theirs: "Bot Pepe") for the pages that ask for them
     // (houses: true); older apps list every result as a friend.
-    const results=Object.values(all).filter(r=>mine.friends[r.uid]||r.house&&data.houses===true).map(r=>({...r,name:r.house?r.name:mine.friends[r.uid]?.name||r.name}));
+    const results=Object.values(all).filter(r=>mine.friends[r.uid]||r.house&&data.houses===true||typeof data.uid==='string'&&r.uid===data.uid).map(r=>({...r,name:r.house?r.name:mine.friends[r.uid]?.name||r.name}));
     return {results};
    }
    case 'request':{

@@ -132,10 +132,17 @@ export function createTableEngine({code,bank,clock=()=>Date.now()}){
    scheduleBot();
   },
   async tick(){
-   // The house does not play a rematch: it turns the request down after a moment.
+   // The house always takes a rematch: it accepts one second after it is asked (and starts playing again).
+   // Only if accepting fails (the table can no longer be played) does it turn the request down.
    const rematch=m?.house&&m.status==='settled'?m.session?.room?.rematch:null;
    if(rematch?.status==='pending'&&rematch.requester!==m.house){
-    if(clock()-(m.houseRematchSeenAt??=clock())>=2500){delete m.houseRematchSeenAt;await operate({uid:m.players[m.house].uid,command:{kind:'rematch',value:'decline'},requestId:null,presence});}
+    if(clock()-(m.houseRematchSeenAt??=clock())>=1000){
+     delete m.houseRematchSeenAt;const host=m.players[m.house].uid;
+     try{await operate({uid:host,command:{kind:'rematch',value:'accept'},requestId:null,presence});}
+     catch(error){console.warn('[house] rematch accept failed',error?.message);await operate({uid:host,command:{kind:'rematch',value:'decline'},requestId:null,presence});}
+     if(m?.house){const seat=m.house,p=m.players[seat];presence={...presence,[seat]:{uid:p.uid,matchNumber:m.matchNumber,online:true}};}
+     scheduleBot();
+    }
     return;
    }
    if(!m||!ACTIVE.includes(m.status))return;

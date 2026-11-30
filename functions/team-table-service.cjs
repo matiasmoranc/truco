@@ -1,4 +1,5 @@
 'use strict';
+const {cardsSeen}=require('./cards-seen.cjs');
 const {SEATS,team,newTeamSession,createTeamReferee}=require('./team-referee.cjs');
 const {blockedChatReason}=require('./chat-moderation.cjs');
 const {isBotUid,botPlayer}=require('./bot-seat.cjs');
@@ -59,6 +60,8 @@ function operation(ledger,m,{uid,command:c,requestId,expectedMatchId,presence,no
  const before=JSON.stringify(m.session);try{createTeamReferee(m.session,{now}).advance();}catch(error){if(c.kind!=='abandon')throw error;}account(ledger,m,now);
  if(c.kind==='abandon'&&m.status==='reserved'){
   if(r.status==='drawing'){r.status='closed';return refund(ledger,m,now);}
+  // Gone before everyone saw their cards: nobody wins, the stakes go back.
+  if(!cardsSeen(r,now)){Object.assign(r,{status:'closed',closeReason:'left-before-start',closedAt:now,turn:null,turnClock:null,pendingBet:null,pendingNextHand:null});return refund(ledger,m,now,'left-before-start');}
   const t=opposite(team(p));Object.assign(r,{status:'complete',scores:{...r.scores,[t]:m.targetPoints},matchResult:{winner:t,loser:p,reason:'abandon'},endReveal:{done:true},turn:null,turnClock:null,pendingBet:null,pendingNextHand:null,resolvingTrick:false});
  }else if(c.kind==='cancel'){
   if(['settled','refunded'].includes(m.status)){m.closedAt=now;r.status='closed';r.closeReason??='match-left';}

@@ -102,6 +102,30 @@
         "$other": {".validate": false}
       }
     },
+    "barDecor": {
+      ".read": "auth != null",
+      ".write": false
+    },
+    "tournaments": {
+      "$tid": {
+        ".read": "auth != null && root.child('tournamentAccess').child($tid).child(auth.uid).exists()",
+        ".write": false
+      }
+    },
+    "myTournaments": {
+      "$uid": {
+        ".read": "auth != null && auth.uid == $uid",
+        ".write": false
+      }
+    },
+    "tournamentEntries": {
+      "$tid": {
+        "$uid": {
+          ".read": "auth != null && auth.uid == $uid",
+          ".write": false
+        }
+      }
+    },
     "adminMessages": {
       "$uid": {
         ".read": "auth != null && auth.uid == $uid",

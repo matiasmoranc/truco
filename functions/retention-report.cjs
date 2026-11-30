@@ -47,6 +47,20 @@ function groupsOf(from,to,group){
  return list;
 }
 
+// Total retention, over all the games kept (not the dates chosen): of the registered players whose first
+// finished game was at least RETURN_DAYS ago, the share that finished another game RETURN_DAYS or more
+// days after that first one. asOf: the day it is measured on (today, or an earlier day to compare).
+const RETURN_DAYS=7;
+function overallRetention(games,real,asOf){
+ const ids=new Set(real.map(a=>a.uid)),first={};
+ for(const g of games)if(g.day<=asOf)for(const uid of g.uids)if(ids.has(uid)&&(!first[uid]||g.day<first[uid]))first[uid]=g.day;
+ const back=new Set();
+ for(const g of games)if(g.day<=asOf)for(const uid of g.uids)if(first[uid]&&g.day>=addDays(first[uid],RETURN_DAYS))back.add(uid);
+ const limit=addDays(asOf,-RETURN_DAYS),eligible=Object.keys(first).filter(uid=>first[uid]<=limit);
+ const returned=eligible.filter(uid=>back.has(uid)).length;
+ return {asOf,eligible:eligible.length,returned,rate:eligible.length?returned/eligible.length:null,players:Object.keys(first).length};
+}
+
 const histogramOf=counts=>{const h={};for(const n of Object.values(counts)){const k=Math.min(n,MAX_GAMES);h[k]=(h[k]||0)+1;}return h;};
 
 // accounts: [{uid,at}] real accounts (sign-up time); games: finishedGames(); entered: {day:Set(uid)}
@@ -119,7 +133,9 @@ function report({accounts=[],games=[],entered={},entryFrom=null,today,from,to,co
 
  const main=stats(from,to,{lists:true});
  const compare=compareFrom&&compareTo?stats(compareFrom,compareTo):null;
- return {today,group,maxGames:MAX_GAMES,main,compare,cohorts:cohorts(from,to),entryFrom};
+ // The headline number: today, and 30 days ago to see the trend.
+ const overall={...overallRetention(games,real,today),returnDays:RETURN_DAYS,before:overallRetention(games,real,addDays(today,-30))};
+ return {today,group,maxGames:MAX_GAMES,main,compare,cohorts:cohorts(from,to),entryFrom,overall};
 }
 
-module.exports={report,finishedGames,groupsOf,cleanRange,MAX_GAMES,MAX_DAYS};
+module.exports={overallRetention,RETURN_DAYS,report,finishedGames,groupsOf,cleanRange,MAX_GAMES,MAX_DAYS};

@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="es"><head><meta charset="utf-8">
-  <meta name="robots" content="noindex, nofollow"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Administración · Truco Uruguayo</title><link rel="stylesheet" href="admin.css?v=34"></head>
+  <meta name="robots" content="noindex, nofollow"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Administración · Truco Uruguayo</title><link rel="stylesheet" href="admin.css?v=37"></head>
 <body>
 <section id="access" class="access"><div class="access-card"><img src="assets/truco-v3.png" alt=""><small class="game-name">TRUCO URUGUAYO</small><h1>Administración</h1><select class="game-picker" aria-label="Juego"><option value="uy">Truco Uruguayo</option><option value="ar">Truco Argentino</option></select><p id="identity"></p><p id="access-status">Verificando sesión…</p><button id="login" class="primary" hidden>Continuar con Google</button><button id="switch-account" hidden>Usar otra cuenta</button><a href="./">Volver al juego</a></div></section>
 <div id="console" class="shell" hidden>
@@ -19,6 +19,7 @@
    <button data-tab="messages"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H8l-4 4V5Z"/></svg>Mensajes<span id="messages-count" class="badge" hidden></span></button>
    <button data-tab="retention"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>Retención</button>
    <button data-tab="chat"><svg viewBox="0 0 24 24"><path d="M3 6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H9l-5 4V6Z"/><path d="M8 9h8M8 13h5"/></svg>Chat</button>
+   <button data-tab="tournaments"><svg viewBox="0 0 24 24"><path d="M8 4h8v5a4 4 0 0 1-8 0V4ZM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8 21h8M10 17h4v4"/></svg>Torneos</button>
    <button data-tab="audit"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Historial</button>
   </nav>
   <div class="sidebar-foot"><button id="logout" hidden>Cerrar sesión</button></div>
@@ -146,6 +147,7 @@
    <p class="note">Tocá una tarea para ver el detalle, cambiar su estado, editarla o comentarla. El círculo la marca como hecha. Cada cambio de estado queda anotado en sus comentarios.</p>
   </section>
   <section id="retention" hidden>
+   <article id="ret-total" class="panel ret-total" aria-live="polite"></article>
    <article class="panel ret-filters">
     <div class="ret-row">
      <label>Período<select id="ret-preset"><option value="7">Últimos 7 días</option><option value="30" selected>Últimos 30 días</option><option value="90">Últimos 90 días</option><option value="this-month">Este mes</option><option value="last-month">Mes pasado</option><option value="year">Este año</option><option value="custom">Fechas elegidas</option></select></label>
@@ -195,6 +197,7 @@
    <p class="note"><strong>Jugó</strong>: terminó al menos una partida online, contra personas o en una mesa con bots. Las partidas contra la máquina sin conexión no quedan registradas por jugador. <strong>Registrados</strong>: cuentas creadas hasta el último día del período, sin las cuentas de prueba. <strong>Entraron</strong>: abrieron el juego con su cuenta (se guarda 90 días).</p>
   </section>
   <section id="lobby" hidden>
+   <article class="panel"><div class="panel-head"><h2>Decoraciones del bar</h2></div><p class="note">Lo que prendas acá lo ven todos los que entren al Lobby Virtual, en la web y en las apps, al momento.</p><div id="bar-decor" class="decor-switches"></div></article>
    <div class="toolbar"><label>Día para ver por hora<input id="bar-day" type="date"></label><label class="check"><input id="bar-tests" type="checkbox"> Incluir usuarios de prueba</label></div>
    <div id="bar-kpis" class="kpis compact"></div>
    <article class="panel"><div class="panel-head"><h2>Personas que entraron · últimos 30 días</h2></div><div id="bar-day-chart" class="bar-chart"></div><p class="note">Cada persona cuenta una vez por día. Tocá un día para verlo por hora.</p></article>
@@ -209,9 +212,10 @@
    <div id="chat-list" class="chat-log"></div>
    <p class="note">Mensajes escritos en las mesas (sin los mensajes rápidos) y en el Lobby Virtual, agrupados por mesa o por día del bar, con todos los jugadores que se sentaron: en dorado los que escribieron. Se guardan 30 días.</p>
   </section>
+  <section id="tournaments" hidden></section>
   <section id="audit" hidden><div id="audit-list" class="cards"></div></section>
   <p id="status" role="status" aria-live="polite"></p>
  </main>
 </div>
 <dialog id="edit"><form id="edit-form"><div class="dialog-head"><h2 id="edit-title"></h2><button type="button" id="close" aria-label="Cerrar">×</button></div><p id="edit-description"></p><label id="value-label">Nuevo valor<input id="value" required></label><div id="level-fields" class="level-fields" hidden><label>Nivel<input id="level-value" type="number" min="1" max="200" step="1"></label><label>Puntos totales<input id="points-value" type="number" min="0" max="1000000" step="0.1"></label><small id="level-preview"></small></div><label id="delete-label" hidden>Escribí el nombre exacto para confirmar<input id="delete-confirm" autocomplete="off"></label><label>Motivo<input id="reason" required minlength="3" maxlength="200" placeholder="Por qué realizás este cambio"></label><p id="edit-error" role="alert"></p><div class="dialog-actions"><button id="cancel" type="button">Cancelar</button><button id="save" class="primary" type="submit">Confirmar cambio</button></div></form></dialog>
-<script type="module" src="admin.js?v=56"></script></body></html>
+<script type="module" src="admin.js?v=59"></script></body></html>

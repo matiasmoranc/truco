@@ -343,3 +343,46 @@ textarea:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .chat-near{grid-column:2/-1;color:var(--muted);font-size:12px;margin-top:-4px}
 .bar-people{display:grid;gap:6px}.bar-person{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;font-size:14px}.bar-person small{color:var(--muted)}
 .kpi .split{display:block;margin-top:4px;font-size:12px;color:var(--muted)}
+/* Torneos */
+#tournaments{display:grid;gap:16px}
+.tourney-form{display:grid;gap:12px;max-width:640px}
+.tourney-form h2{margin:0}
+.tourney-form label{display:block;font-size:13px;color:var(--muted)}
+.tourney-form textarea{font:inherit;font-size:14px;width:100%;margin-top:6px;background:#0a1f18;color:var(--text);border:1px solid var(--line-2);border-radius:8px;padding:8px 11px;resize:vertical}
+.tourney h2{margin:0}
+.tourney-status{font-size:12px;font-weight:700;padding:4px 10px;border-radius:999px;border:1px solid var(--line-2)}
+.tourney-status.open{color:var(--gold)}.tourney-status.playing{color:#8fd19e}.tourney-status.canceled{color:var(--red)}
+.tourney-champion{font-weight:700;color:var(--gold)}
+.tourney-actions{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.tourney-block{margin-top:16px}
+.tourney-block h3{margin:0 0 8px;font-size:15px}
+.tourney-add{display:flex;gap:8px;align-items:center;max-width:420px}.tourney-add input{margin-top:0}
+.tourney-list{list-style:none;padding:0;margin:10px 0 0;display:flex;flex-wrap:wrap;gap:8px}
+.tourney-list li{display:flex;align-items:center;gap:8px;border:1px solid var(--line-2);border-radius:999px;padding:3px 4px 3px 12px}
+.tourney-list li button{padding:4px 10px;font-size:12px;border-radius:999px}
+.tourney-table{width:100%;border-collapse:collapse;font-size:13px}
+.tourney-table th,.tourney-table td{text-align:left;padding:8px;border-bottom:1px solid var(--line)}
+.tourney-row-actions{display:flex;gap:6px;flex-wrap:wrap}.tourney-row-actions button{padding:5px 10px;font-size:12px}
+.tourney-bracket{display:flex;gap:14px;overflow-x:auto;margin-top:16px;padding-bottom:6px}
+.tourney-round{display:flex;flex-direction:column;gap:10px;min-width:190px}
+.tourney-round h4{margin:0;font-size:13px;color:var(--muted)}
+.tourney-match{border:1px solid var(--line-2);border-radius:10px;padding:8px;display:grid;gap:4px}
+.tourney-match.done{opacity:.85}
+.tourney-side{font-size:14px}.tourney-side.win{font-weight:800;color:var(--gold)}
+.tourney-match small{color:var(--muted);font-size:12px}
+.tourney-pick{display:flex;flex-wrap:wrap;gap:4px}.tourney-pick button{padding:4px 8px;font-size:11px}
+.tourney-toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:50;background:var(--gold);color:#13251d;font-weight:700;padding:10px 16px;border-radius:999px;box-shadow:0 8px 24px #0008}
+/* Retención total: the headline of the Retention tab. */
+.ret-total{display:flex;gap:24px;align-items:center;flex-wrap:wrap}
+.ret-total:empty{display:none}
+.ret-total-main{display:flex;flex-direction:column;gap:4px;min-width:200px}
+.ret-total-main small{color:var(--muted);font-size:13px;font-weight:650;text-transform:uppercase;letter-spacing:.6px}
+.ret-total-main strong{font-size:56px;font-weight:700;letter-spacing:-2px;line-height:1;color:var(--gold);font-variant-numeric:tabular-nums}
+.ret-total-main .delta{font-size:13px;color:var(--muted)}
+.ret-total-text{flex:1;min-width:240px}
+.ret-total-text p:first-child{color:var(--text);font-size:15px}
+/* Decoraciones del bar: one switch each. */
+.decor-switches{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:8px}
+.decor-switch{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--line);border-radius:10px;cursor:pointer}
+.decor-switch input{width:18px;height:18px;min-height:0;margin:2px 0 0;accent-color:var(--gold);flex:none}
+.decor-switch strong{display:block;font-size:14px}.decor-switch small{display:block;color:var(--muted);font-size:12px;margin-top:2px}

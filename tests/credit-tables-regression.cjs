@@ -59,7 +59,7 @@ test('A full server match pays the pot once; rematch reserves a new stake and cl
  const requested=op(ledger,'a',{kind:'rematch',value:'request'},now+1);assert.throws(()=>op(requested,'b',{kind:'rematch',value:'accept'},now+2));const funded=structuredClone(requested);funded.wallets.b.balance=5;const again=op(funded,'b',{kind:'rematch',value:'accept'},now+3);assert.equal(again.wallets.a.balance,12);assert.equal(again.wallets.b.balance,0);assert.equal(again.wallets.a.locked,5);assert.notEqual(again.tables.ABCDE,'game1');assert.equal(again.matches[again.tables.ABCDE].session.room.status,'started');assert.throws(()=>op(again,'a',{kind:'draw'},now+4,{expectedMatchId:'game1'}));
  const closed=op(ledger,'b',{kind:'cancel'},now+5);assert.equal(publicTable(closed.matches.game1).status,'closed');assert.equal(closed.wallets.a.balance,17);
 });
-test('A verified disconnection forfeits the match, while another match’s presence cannot forfeit it',()=>{const ledger=begin(join(create())),presence={player2:{uid:'b',matchNumber:1,online:false,disconnectedAt:1000}};const old=op(ledger,'a',{kind:'tick'},46000,{presence:{player2:{...presence.player2,matchNumber:2}}});assert.notEqual(old.matches.game1.status,'settled');const lost=op(ledger,'a',{kind:'tick'},46000,{presence});assert.equal(lost.matches.game1.winner,'a');assert.equal(lost.wallets.a.balance,17);});
+test('A verified disconnection forfeits the match, while another match’s presence cannot forfeit it',()=>{const ledger=begin(join(create())),presence={player2:{uid:'b',matchNumber:1,online:false,disconnectedAt:15000}};const old=op(ledger,'a',{kind:'tick'},60500,{presence:{player2:{...presence.player2,matchNumber:2}}});assert.notEqual(old.matches.game1.status,'settled');const lost=op(ledger,'a',{kind:'tick'},60500,{presence});assert.equal(lost.matches.game1.winner,'a');assert.equal(lost.wallets.a.balance,17);});
 test('Chat format is compatible with UI, moderation and silence are enforced and retry is idempotent',()=>{let ledger=join(create());ledger=op(ledger,'a',{kind:'chat',text:'¡Buena mano!'},300);assert.deepEqual(ledger.matches.game1.session.room.chatMessages['req-300'],{sender:'player1',text:'¡Buena mano!',at:300});assert.deepEqual(op(ledger,'a',{kind:'chat',text:'¡Buena mano!'},300),ledger);assert.throws(()=>op(ledger,'a',{kind:'chat',text:'SOS UN PELOTUDO'},350),/lenguaje ofensivo/);ledger=op(ledger,'b',{kind:'mute',value:true},400);assert.throws(()=>op(ledger,'a',{kind:'chat',text:'hola'},500));assert.throws(()=>op(ledger,'b',{kind:'chat',text:'x'.repeat(41)},600));});
 test('Server supports tied envido and suspends truco until envido is answered',()=>{const s=fixture();createReferee(s,{now:200}).action('player1',{kind:'call',value:'truco'});createReferee(s,{now:300}).action('player2',{kind:'call',value:'envido'});assert.equal(s.room.pendingBet.suspendedBet.type,'truco');createReferee(s,{now:400}).action('player1',{kind:'call',value:'yes'});createReferee(s,{now:500}).action('player1',{kind:'declare',value:28});createReferee(s,{now:600}).action('player2',{kind:'declare',value:28});assert.equal(s.room.envidoAudit.winner,'player1');assert.equal(s.room.pendingBet.type,'truco');assert.match(s.room.callNotice?.call||s.room.feed[0].text,/IGUALES|iguales/);});
 test('Two real rounds, including a tied second round, are resolved by the server',()=>{const s=fixture();s.hands.player1=[card('♠',1),card('♦',3),card('♣',6)];s.hands.player2=[card('♥',4),card('♥',3),card('♣',7)];s.originals=structuredClone(s.hands);let now=200;for(let round=0;round<2;round++){const first=s.room.turn,second=first==='player1'?'player2':'player1';createReferee(s,{now:now++}).action(first,{kind:'play',cardId:s.hands[first][0].id});createReferee(s,{now:now++}).action(second,{kind:'play',cardId:s.hands[second][0].id});createReferee(s,{now:now+3000}).advance();now+=4000;}assert.deepEqual(s.room.lastHandScore.totals,{player1:1,player2:0});assert.equal(s.room.lastHandScore.handNumber,1);assert.equal(s.room.handNumber,2);});
@@ -81,18 +81,22 @@ test('After con flor envido is accepted, a higher second flower declared after t
  assert.equal(s.room.scores.player2,5);assert.equal(s.room.scores.player1,0);assert.equal(s.room.florCompared,true);assert.equal(s.room.pendingBet,null);});
 test('Three server inactivity strikes end a match and do not leave the timer stuck',()=>{const s=fixture();s.room.timeoutCounts={player1:2};createReferee(s,{now:200}).advance();createReferee(s,{now:45200}).advance();assert.equal(s.room.status,'complete');assert.equal(s.room.matchResult.reason,'inactivity');assert.equal(s.room.scores.player2,10);assert.equal(s.room.turnClock,null);});
 
-test('Leaving immediately after the second player joins is an active-match forfeit',()=>{
+test('Leaving right after the second player joins, before both saw their cards, closes with no winner and gives the stakes back',()=>{
  const ledger=join(create()),ended=op(ledger,'a',{kind:'abandon'},300);
- assert.equal(ended.matches.game1.status,'settled');assert.equal(ended.matches.game1.winner,'b');
- assert.equal(ended.wallets.a.balance,7);assert.equal(ended.wallets.b.balance,12);
+ assert.equal(ended.matches.game1.status,'refunded');assert.equal(ended.matches.game1.winner,undefined);
+ assert.equal(ended.matches.game1.session.room.closeReason,'left-before-start');
+ assert.equal(ended.wallets.a.balance,12);assert.equal(ended.wallets.b.balance,7);assert.equal(ended.wallets.a.locked,0);assert.equal(ended.wallets.b.locked,0);
  assert.deepEqual(op(ended,'a',{kind:'abandon'},400),ended);
+ // Dropping out before seeing the cards is the same: nobody wins.
+ const gone=op(join(create()),'a',{kind:'tick'},60500,{presence:{player2:{uid:'b',matchNumber:1,online:false,disconnectedAt:1000}}});
+ assert.equal(gone.matches.game1.status,'refunded');assert.equal(gone.wallets.b.balance,7);
 });
 
 test('Abandoning an active match awards the rival the target and whole pot exactly once',()=>{
- const ledger=begin(join(create()));const ended=op(ledger,'a',{kind:'abandon'},2500);
+ const ledger=begin(join(create()));const ended=op(ledger,'a',{kind:'abandon'},15000);
  assert.equal(ended.matches.game1.status,'settled');assert.equal(ended.matches.game1.session.room.matchResult.winner,'player2');assert.equal(ended.matches.game1.session.room.scores.player2,10);
  assert.equal(ended.wallets.a.balance,7);assert.equal(ended.wallets.b.balance,12);assert.equal(ended.wallets.a.locked,0);assert.equal(ended.wallets.b.locked,0);
- assert.deepEqual(op(ended,'a',{kind:'abandon'},2600),ended);assert.throws(()=>op(ledger,'c',{kind:'abandon'}));
+ assert.deepEqual(op(ended,'a',{kind:'abandon'},15100),ended);assert.throws(()=>op(ledger,'c',{kind:'abandon'}));
 });
 
 test('Leaving during winner evidence cannot reverse an already decided match',()=>{

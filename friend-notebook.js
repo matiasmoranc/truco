@@ -1,7 +1,7 @@
 // Head to head with friends: how many games each one won against the other.
 // - versus: the numbers per friend and per bot of the house (house: true), from the server, kept a minute.
 // - notebookElement: the notebook page with the numbers, used on the table and in the friend's card.
-// - match notebook: when two friends (or someone and a bot of the house) start a 1 vs 1 game the server gives the room introUntil: until then the
+// - match notebook: when two people who already finished a game against each other (friends or not) start a 1 vs 1 game the server gives the room introUntil: until then the
 //   notebook lies on the table (6 seconds, the countdown shows 5: the first second does not count),
 //   nobody can play and the first turn clock has not started.
 //   It slides in from the left side and leaves the same way.
@@ -15,7 +15,9 @@ export function createVersus({api,now=()=>Date.now()}){
   pending??=api('playerSocial',{action:'versus'}).then(r=>{cache=Object.fromEntries((r?.results||[]).map(x=>[x.uid,x]));at=now();return cache;}).finally(()=>{pending=null;});
   return pending;
  }
- return {load,cached:()=>cache,forget(){cache=null;at=0;}};
+ // One rival, friend or not: the numbers between the two (null if they never finished a game).
+ async function one(uid){const r=await api('playerSocial',{action:'versus',uid});return (r?.results||[]).find(x=>x.uid===uid)||null;}
+ return {load,one,cached:()=>cache,forget(){cache=null;at=0;}};
 }
 
 const el=(document,tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!=null)n.textContent=text;return n;};
@@ -72,11 +74,14 @@ export function installMatchNotebook({document,getState,relationOf,versus,now}){
   layer=el(document,'div','versus-layer');layer.setAttribute('role','dialog');layer.setAttribute('aria-label','Partidas entre ustedes');
   const slot=el(document,'div','versus-slot'),pill=el(document,'div','versus-countdown');
   layer.append(slot,pill);document.body.append(layer);
-  // Reading the layout fixes the starting position (off the left side) before sliding in.
-  void slot.getBoundingClientRect().width;layer.classList.add('in');
-  const put=stats=>{if(!layer)return;slot.replaceChildren(notebookElement(document,stats,person.name));};
-  const known=versus.cached()?.[person.uid];put(known||null);
-  versus.load(true).then(all=>put(all?.[person.uid]||null)).catch(()=>{});
+  // It slides in (from off the left side) once its numbers are there.
+  void slot.getBoundingClientRect().width;
+  const put=stats=>{if(!layer||layer.classList.contains('leaving'))return;slot.replaceChildren(notebookElement(document,stats,person.name));void slot.getBoundingClientRect().width;layer.classList.add('in');};
+  // The numbers are drawn once, already up to date (a rematch must not show the previous count and then change):
+  // it waits for the fresh ones; only if they are late (1.5 s) or fail, the ones kept in memory.
+  const known=versus.cached()?.[person.uid];let drawn=false;
+  const fallback=setTimeout(()=>{if(!drawn&&known){drawn=true;put(known);}},1500);
+  versus.one(person.uid).then(stats=>{clearTimeout(fallback);drawn=true;put(stats);}).catch(()=>{clearTimeout(fallback);if(!drawn){drawn=true;put(known||null);}});
   // The first second the notebook settles; then 5 … 1, and it leaves right when the turn clock starts.
   const left=end-now(),at=ms=>Math.max(0,left-ms);
   const count=n=>{if(!layer)return;pill.classList.add('show');pill.replaceChildren(el(document,'span','versus-ring',String(n)),'Empieza en '+plural(n,'segundo','segundos'));};

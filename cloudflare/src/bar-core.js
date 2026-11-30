@@ -208,10 +208,11 @@ export function barRequest(prev,{uid,k,p,now=Date.now()}){
 // A look is chosen in the BAR and kept per account: indices into the page's palettes and a few words.
 export const LOOK_OPTIONS={g:['m','f'],h:['short','long','ponytail','bun','curly','bald','bob','braids','afro','mohawk','fade','quiff','messy','fringe','wavy',
   'buzz','sidepart','spiky','undercut','manbun','mullet','shortwavy','shaggy','longcurly','dreads','pixie','bangs','halfup','pigtails','braid','lowbun'],
- o:['remera','camisa','buzo','campera','musculosa','rayas','vestido','pollera','chomba','camiseta','polera','saco','estampada','mangalarga','raglan','cuellov','buzocierre','sueter'],
+ o:['remera','camisa','buzo','campera','musculosa','rayas','vestido','pollera','chomba','camiseta','polera','saco','estampada','mangalarga','raglan','cuellov','buzocierre','sueter','musculosadep','cuadros','chaleco','camperon'],
  a:['','gorra','sombrero','boina','gorro','vincha','piluso','atras','plana','bombin','panama','gaucho','bandana'],
  e:['','lentes','sol','redondos','aviador','gatito','gruesos','clubmaster','solredondos','deportivos'],n:['','bufanda','cadena','perlas','medalla'],f:['','barba','bigote','candado','tres','larga','patillas','chivita','manubrio'],
- q:['jean','chino','jogging','bermuda','cargo','vestir','roto','short'],y:['champion','alta','bota','mocasin','zapato','alpargata','botin','running'],steps:5,skin:10,hair:11,shirt:18,pants:10,shoes:8};
+ q:['jean','chino','jogging','bermuda','cargo','vestir','roto','short'],y:['champion','alta','bota','mocasin','zapato','alpargata','botin','running'],steps:5,skin:10,hair:26,shirt:34,pants:20,shoes:16,
+ m:['','mate','camionero','termo'],x:['','morral','mochila','rinonera'],j:['','reloj','dorado','smart','pulsera'],u:['','auriculares','cuello'],bags:8,termos:9};
 const pick=(list,v,fallback)=>list.includes(v)?v:fallback;
 const index=(n,v)=>Number.isInteger(v)&&v>=0&&v<n?v:0;
 export function cleanLook(input){
@@ -221,7 +222,8 @@ export function cleanLook(input){
  const e=input.e??(input.a==='lentes'?'lentes':''),n=input.n??(input.a==='bufanda'?'bufanda':''),f=input.f??(input.b===true?'barba':'');
  return {g,s:index(O.skin,input.s),h:pick(O.h,input.h,'short'),hc:index(O.hair,input.hc),t:index(O.shirt,input.t),o:pick(O.o,input.o,'remera'),
   p:index(O.pants,input.p),q:pick(O.q,input.q,'jean'),z:index(O.shoes,input.z),y:pick(O.y,input.y,'champion'),a:pick(O.a,input.a,''),e:pick(O.e,e,''),n:pick(O.n,n,''),ac:index(O.shirt,input.ac),d:index(O.shirt,input.d??input.ac),
-  f:g==='m'?pick(O.f,f,''):'',r:input.r===true,k:Number.isInteger(input.k)&&input.k>=0&&input.k<O.steps?input.k:2,w:Number.isInteger(input.w)&&input.w>=0&&input.w<O.steps?input.w:2};
+  f:g==='m'?pick(O.f,f,''):'',r:input.r===true,k:Number.isInteger(input.k)&&input.k>=0&&input.k<O.steps?input.k:2,w:Number.isInteger(input.w)&&input.w>=0&&input.w<O.steps?input.w:2,
+  ...(Number.isInteger(input.fc)&&input.fc>=0&&input.fc<O.hair?{fc:input.fc}:{}),m:pick(O.m,input.m,''),tc:index(O.termos,input.tc),x:pick(O.x,input.x,''),xc:index(O.bags,input.xc),j:pick(O.j,input.j,''),u:pick(O.u,input.u,'')};
 }
 // Gestures everyone in the room sees; at most one every 1.2 seconds.
 export const GESTURES=['wave','clap','cheers','party'];

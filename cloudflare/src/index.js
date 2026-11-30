@@ -47,6 +47,13 @@ export default {
    const forwarded=new Request('https://table/admin-close',{method:'POST',body:await request.text(),headers:{'x-table-code':admin[1]}});
    return tableStub(env,admin[1]).fetch(forwarded);
   }
+  // Cloud Functions opening a tournament match on a table.
+  const tournament=/^\/internal\/tables\/([A-Z2-9]{5})\/tournament$/.exec(url.pathname);
+  if(tournament&&request.method==='POST'){
+   if(!env.INTERNAL_SECRET||request.headers.get('x-internal-secret')!==env.INTERNAL_SECRET)return new Response('No autorizado.',{status:401});
+   const forwarded=new Request('https://table/tournament',{method:'POST',body:await request.text(),headers:{'x-table-code':tournament[1],'x-internal-secret':env.INTERNAL_SECRET}});
+   return tableStub(env,tournament[1]).fetch(forwarded);
+  }
   return new Response('No encontrado.',{status:404});
  }
 };

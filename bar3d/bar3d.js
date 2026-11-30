@@ -6,7 +6,9 @@
 import * as THREE from 'three';
 import {CSS2DRenderer,CSS2DObject} from 'three/addons/renderers/CSS2DRenderer.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
-import {HEIGHTS,U,SEAT_H,MAX_SPEED,lerp,smooth,clamp01,SKINS,HAIRS,SHIRT_COLORS,PANTS,SHOES,customLooks,defaultLook,looks,lookKey,isBot,hashOf,M,G,geo,capsule,dome,ring,part,buildPerson as makePerson,animate,EMOTES} from './people.js?v=20261121-p2';
+import {HEIGHTS,U,SEAT_H,MAX_SPEED,lerp,smooth,clamp01,SKINS,HAIRS,SHIRT_COLORS,PANTS,SHOES,customLooks,defaultLook,looks,lookKey,isBot,hashOf,M,G,geo,capsule,dome,ring,part,buildPerson as makePerson,animate,EMOTES} from './people.js?v=20261128-cambiador1';
+import {openFittingRoom} from './fitting-room.js?v=20261128-cambiador1';
+import {installDecor} from './decor.js?v=20261201-decor1';
 
 import {firebaseConfig} from '/firebase-config.js?v=20261016-auth-domain';
 
@@ -313,8 +315,7 @@ const wallClock={hands:[]};
 // On the back wall, between the BAR sign and the board. It shows one table in play, chosen at random: a game
 // between people first; with none, one against a bot of the house. It stays on a game until it ends (the result
 // stays a few seconds) or for TV_HOLD_MS when there are others to show. Tapping it watches that table.
-// Web only for now (TV_ON): the apps get it with their next version.
-const TV_ON=!globalThis.Capacitor?.isNativePlatform?.();
+const TV_ON=true;
 const TV_HOLD_MS=90000,TV_RESULT_MS=7000,TV_W=768,TV_H=432,TV_SCALE=2,TV_AT={x:715,y:3.9,w:2.2};
 const tv={code:null,since:0,endedAt:0,drawn:'',mesh:null,canvas:null,tex:null,images:{}};
 if(TV_ON){
@@ -505,7 +506,9 @@ const SEATS={'1v1':{player1:[0,84],player2:[0,-84]},'2v2':{player1:[0,104],playe
 
 // ---------- people: built in bar3d/people.js ----------
 // Added to the room when made; their own merged shapes are freed when they go (sweep, dropActor).
-const buildPerson=(look,o)=>{const p=makePerson(look,o);scene.add(p.root);return p;};
+// The staff (waiters, barman, the one at the back) are kept apart so decorations can dress them (decor.js).
+const staffPeople=new Set();
+const buildPerson=(look,o)=>{const p=makePerson(look,o);scene.add(p.root);if(o?.waiter)staffPeople.add(p);return p;};
 const dropPerson=p=>{if(!p)return;scene.remove(p.root);p.dispose?.();};
 
 function label(className){const el=document.createElement('div');el.className=className;const o=new CSS2DObject(el);scene.add(o);return {el,o,set(text){if(el.textContent!==text)el.textContent=text;}};}
@@ -1046,23 +1049,6 @@ function lookDrag(d){
 function clampTarget(){const b=worldBottom();cam.target.x=Math.min(WORLD.w*U,Math.max(0,cam.target.x));cam.target.z=Math.min(b*U,Math.max(3,cam.target.z));}
 // The whole floor can be walked, to the back of the room, with tables or without.
 function worldBottom(){return WORLD.h;}
-// While choosing my look: me from the front, whole, centered in the space between the top bar and the
-// sheet (the picture is shifted up so the sheet never covers me), the same on a phone or a computer.
-// What the editor shows: the whole doll, the head (hair, face, hats, glasses), the clothes on top,
-// the pants or the shoes; height and size in metres for a doll of normal height.
-const LOOK_FOCUS={full:{y:1.12,h:2.6},head:{y:1.93,h:.72},neck:{y:1.66,h:.95},top:{y:1.42,h:1.15},legs:{y:.62,h:1.35},feet:{y:.18,h:.6}};
-const FOCUS_OF={g:'full',s:'full',k:'full',w:'head',f:'head',h:'head',hc:'head',a:'head',e:'head',r:'head',ac:'head',n:'neck',o:'top',t:'top',q:'legs',p:'legs',y:'feet',z:'feet'};
-const TAB_FOCUS={cuerpo:'full',pelo:'head',ropa:'top',accesorios:'head'};
-function lookCamera(dt=.016){
- const me=state.me&&state.walkers.get(state.me.uid);if(!me)return;
- const sheetTop=$('sheet').hidden?H:$('sheet').getBoundingClientRect().top,top=document.querySelector('.top').getBoundingClientRect().bottom+8;
- const free=Math.max(140,sheetTop-top),center=(top+sheetTop)/2,tan=Math.tan(THREE.MathUtils.degToRad(camera.fov/2));
- camera.setViewOffset(W,H,0,H/2-center,W,H);
- const want=LOOK_FOCUS[state.lookFocus]||LOOK_FOCUS.full,k=Math.min(1,dt*6),scale=HEIGHTS[customLooks.get(state.me.uid)?.k??2]||1;
- const f=state.lookCam??={y:want.y,h:want.h};f.y+=(want.y*scale-f.y)*k;f.h+=(want.h*scale-f.h)*k;
- cam.target.copy(P(me.dx,me.dy,f.y));cam.pitch=state.lookFocus==='feet'?.3:.12;
- cam.dist=Math.min(16,Math.max(1.1,f.h*H/(2*tan*free*.9)/(state.lookZoom||1)));
-}
 const clock=new THREE.Clock();
 if(LOCAL)Object.assign(globalThis,{barFrame:t=>frame(t),barDemo:()=>({lastWalkerPos,customLooks,actors,held,renderer,openPerson}),barState:state,barTv:tv,barLobby:m=>onLobby(m),barEvent:m=>onBar(m),barPerf:()=>perf,barWalk:(x,y)=>walkTo(x,y),bar3d:{cam,views,scene,camera,THREE,stick,sitOn,sitOnStool:i=>sitOnStool(i),actors,get sitting(){return sitting;}}});
 function frame(now){
@@ -1076,14 +1062,13 @@ function frame(now){
   if(moved&&cam.lift>0)cam.lift=Math.max(0,cam.lift-dt*2.5);
   cam.target.lerp(P(me.dx,me.dy,1.1),Math.min(1,dt*5));}
  else if(state.watchCam)cam.target.lerp(P(state.watchCam.x,state.watchCam.y,1.1),Math.min(1,dt*3));
- if(state.editingLook)lookCamera(dt);
  if(now-(tickClock.at||0)>1000){tickClock.at=now;tickClock();}
- tickTv(now);sharpView();
+ tickTv(now);sharpView();decor?.tick(now,dt);
  clampTarget();placeCamera();fadeWalls(dt);
  sun.position.set(cam.target.x+6,22,cam.target.z+14);sun.target.position.copy(cam.target);
  for(const slot of state.slots)drawSlot(slot,now,dt);
  updateActors(now,dt);drawWalkers(now,dt);drawMozo(now,dt);stepBarman(now,dt);stepFondo(now,dt);sweep();
- renderer.render(scene,camera);labels.render(scene,camera);
+ if(!state.fitting){renderer.render(scene,camera);labels.render(scene,camera);}
  if(me)sendMyStep(me,now);
  updateNear(now);tendCounter(now);tendArming();renderNet(now);if(state.joining)checkJoin();
  if(!MANUAL)requestAnimationFrame(frame);
@@ -1117,7 +1102,7 @@ function watchCamera(dt,now){
  // Easing in at first; after that the drag and the zoom are mine.
  if(state.watchEase>0){state.watchEase-=dt;const k=Math.min(1,dt*4);cam.pitch+=(1.0-cam.pitch)*k;cam.dist+=((slot.kind==='2v2'?7.2:6.2)-cam.dist)*k;}
 }
-function zoomBy(factor){if(state.editingLook){state.lookZoom=Math.min(3.5,Math.max(.6,(state.lookZoom||1)*factor));return;}cam.dist=Math.min(34,Math.max(3,cam.dist/factor));}
+function zoomBy(factor){cam.dist=Math.min(34,Math.max(3,cam.dist/factor));}
 const pointers=new Map();let drag=null,pinch=null;
 canvas.addEventListener('pointerdown',e=>{
  try{canvas.setPointerCapture(e.pointerId);}catch{}
@@ -1130,7 +1115,7 @@ canvas.addEventListener('pointermove',e=>{
  if(pinch&&pointers.size===2){const [a,b]=[...pointers.values()],d=Math.hypot(a.x-b.x,a.y-b.y);zoomBy(d/pinch.d);pinch.d=d;return;}
  if(drag){if(Math.hypot(e.clientX-drag.x,e.clientY-drag.y)>8)drag.moved=true;
   // Dragging turns the view around me; the joystick then walks toward where I look.
-  if(drag.moved){state.watchEase=0;cam.yaw-=(e.clientX-drag.lx)*.0065;lookDrag((e.clientY-drag.ly)*.0045);if(!state.watchCam)state.follow=true;$('hint').hidden=true;}
+  if(drag.moved){state.watchEase=0;state.lookYaw=null;cam.yaw-=(e.clientX-drag.lx)*.0065;lookDrag((e.clientY-drag.ly)*.0045);if(!state.watchCam)state.follow=true;$('hint').hidden=true;}
   drag.lx=e.clientX;drag.ly=e.clientY;}
 });
 const up=e=>{
@@ -1500,70 +1485,15 @@ $('emote-toggle').onclick=e=>{e.stopPropagation();foldEmotes($('emote-list').hid
 document.querySelectorAll('[data-g]').forEach(b=>b.onclick=e=>{e.stopPropagation();foldEmotes(false);const now=performance.now();if(now-gestureAt<1250||!state.me)return;gestureAt=now;bar?.send({t:'gesture',g:b.dataset.g});doGesture(state.me.uid,b.dataset.g);});
 
 // ---------- my look ----------
-// Four tabs (body, hair, clothes, accessories); every choice shows on me at once, the camera in front.
-// Turn buttons go around me; "Al azar" picks everything. Nothing is kept until Guardar.
-const HAIR_GROUPS=[['Cortos',[['short','Corto'],['buzz','Rapado'],['fade','Degradé'],['undercut','Undercut'],['sidepart','Raya al costado'],['quiff','Jopo'],['spiky','Paraditos'],['fringe','Flequillo'],['mohawk','Cresta'],['bald','Pelado']]],
- ['Despeinados y con ondas',[['messy','Despeinado'],['shortwavy','Ondas cortas'],['curly','Rulos'],['afro','Afro'],['shaggy','Desmechado'],['wavy','Ondulado'],['longcurly','Rulos largos'],['dreads','Rastas'],['mullet','Mullet']]],
- ['Largos y recogidos',[['long','Largo'],['bangs','Largo con flequillo'],['halfup','Semirecogido'],['bob','Melena'],['pixie','Pixie'],['ponytail','Colita'],['pigtails','Dos colitas'],['bun','Rodete'],['lowbun','Rodete bajo'],['manbun','Rodete chico'],['braid','Trenza'],['braids','Dos trenzas']]]];
-const LOOK_CHOICES={
- g:[['m','Hombre'],['f','Mujer']],f:[['','Nada'],['tres','Barba corta'],['barba','Barba'],['larga','Barba larga'],['candado','Candado'],['chivita','Chivita'],['patillas','Patillas'],['bigote','Bigote'],['manubrio','Bigote manubrio']],
- h:HAIR_GROUPS.flatMap(([,list])=>list),
- o:[['remera','Remera'],['estampada','Remera estampada'],['cuellov','Cuello en V'],['mangalarga','Manga larga'],['raglan','Mangas en color'],['rayas','Rayada'],['camiseta','Camiseta'],['chomba','Chomba'],['camisa','Camisa'],['polera','Polera'],
-  ['buzo','Buzo con capucha'],['buzocierre','Buzo con cierre'],['sueter','Suéter'],['campera','Campera'],['saco','Saco'],['musculosa','Musculosa'],['vestido','Vestido'],['pollera','Pollera']],
- q:[['jean','Jean'],['roto','Jean roto'],['chino','Pantalón'],['vestir','De vestir'],['cargo','Cargo'],['jogging','Jogging'],['bermuda','Bermuda'],['short','Short']],
- y:[['champion','Championes'],['running','Deportivos'],['alta','Botitas'],['alpargata','Alpargatas'],['zapato','Zapatos'],['mocasin','Mocasines'],['botin','Botines'],['bota','Botas']],
- a:[['','Nada'],['gorra','Gorra'],['atras','Gorra al revés'],['plana','Gorra inglesa'],['gorro','Gorro de lana'],['piluso','Piluso'],['bandana','Pañuelo'],['vincha','Vincha'],['boina','Boina'],['sombrero','Sombrero'],['panama','Panamá'],['bombin','Bombín'],['gaucho','Sombrero gaucho']],
- e:[['','Nada'],['lentes','Lentes'],['redondos','Redondos'],['gruesos','Gruesos'],['clubmaster','Clásicos'],['gatito','Ojo de gato'],['sol','De sol'],['solredondos','De sol redondos'],['aviador','Aviador'],['deportivos','Deportivos']],
- n:[['','Nada'],['bufanda','Bufanda'],['cadena','Cadena'],['perlas','Collar de perlas'],['medalla','Medalla']]};
-const STEPS={k:['Más bajo','Bajo','Normal','Alto','Más alto'],w:['Muy delgada','Delgada','Normal','Redonda','Muy redonda']};
-const HATS_WITH_COLOR=new Set(['gorra','atras','plana','gorro','piluso','bandana','vincha','boina','sombrero','panama','bombin','gaucho']);
+// The fitting room (fitting-room.js) covers the whole bar while I change my doll: nothing of the bar shows
+// and the bar is not drawn meanwhile. Only Guardar changes how everyone sees me.
 let lookTab='cuerpo';
 function openLookEditor(){
- const uid=state.me?.uid;if(!uid)return;
- const before=customLooks.get(uid)||null,look={...defaultLook(uid),...(before||{})};
- const camBefore={dist:cam.dist,pitch:cam.pitch,yaw:cam.yaw},me=state.walkers.get(uid);
- state.editingLook=true;state.lookFocus=TAB_FOCUS[lookTab]||'full';state.lookZoom=1;state.lookCam=null;document.body.classList.add('editing');
- if(me){state.follow=false;state.watchCam=null;cam.yaw=me.heading||0;}
- const back=()=>{Object.assign(cam,camBefore);state.follow=true;state.editingLook=false;document.body.classList.remove('editing');camera.clearViewOffset();};
- const undo=()=>{if(before)customLooks.set(uid,before);else customLooks.delete(uid);back();};
- const chips=(key,list)=>`<div class="chips">${list.map(([v,l])=>`<button type="button" data-k="${key}" data-v="${v}" aria-pressed="${look[key]===v}">${l}</button>`).join('')}</div>`;
- const steps=key=>`<div class="chips">${STEPS[key].map((l,i)=>`<button type="button" data-k="${key}" data-n="${i}" aria-pressed="${(look[key]??2)===i}">${l}</button>`).join('')}</div>`;
- const colors=(key,list)=>`<div class="chips">${list.map((c,i)=>`<button type="button" class="sw" style="background:${c}" data-k="${key}" data-n="${i}" aria-pressed="${look[key]===i}" aria-label="Color ${i+1}"></button>`).join('')}</div>`;
- const group=(title,html)=>`<div class="grp"><span>${title}</span>${html}</div>`;
- const tabs={
-  cuerpo:()=>group('Soy',chips('g',LOOK_CHOICES.g))+group('Altura',steps('k'))+group('Cara',steps('w'))+group('Piel',colors('s',SKINS))+(look.g==='m'?group('Barba y bigote',chips('f',LOOK_CHOICES.f)):''),
-  pelo:()=>HAIR_GROUPS.map(([title,list])=>group(title,chips('h',list))).join('')+group('Color',colors('hc',HAIRS)),
-  ropa:()=>group('Arriba',chips('o',LOOK_CHOICES.o))+group(look.o==='vestido'?'Color del vestido':'Color',colors('t',SHIRT_COLORS))
-   +(look.o==='vestido'||look.o==='pollera'?'':group('Pantalón',chips('q',LOOK_CHOICES.q)))+(look.o==='vestido'?'':group(look.o==='pollera'?'Color de la pollera':'Color del pantalón',colors('p',PANTS)))
-   +group('Calzado',chips('y',LOOK_CHOICES.y))+group('Color del calzado',colors('z',SHOES))
-   +(['saco','raglan','estampada','chomba'].includes(look.o)||['running','champion','alta'].includes(look.y)?group(look.o==='saco'?'Color de la corbata':look.o==='raglan'?'Color de las mangas':look.o==='estampada'?'Color del estampado':look.o==='chomba'?'Color del logo':'Color de los detalles del calzado',colors('d',SHIRT_COLORS)):''),
-  accesorios:()=>group('En la cabeza',chips('a',LOOK_CHOICES.a))+group('Ojos',chips('e',LOOK_CHOICES.e))+group('En el cuello',chips('n',LOOK_CHOICES.n))
-   +group('Aros',`<div class="chips"><button type="button" data-ears aria-pressed="${look.r}">${look.r?'Con aros':'Sin aros'}</button></div>`)
-   +(HATS_WITH_COLOR.has(look.a)||look.n==='bufanda'?group(look.n==='bufanda'&&!look.a?'Color de la bufanda':look.a?'Color del sombrero o gorro':'Color de la bufanda',colors('ac',SHIRT_COLORS)):'')};
- const TAB_NAMES={cuerpo:'Cuerpo',pelo:'Pelo',ropa:'Ropa',accesorios:'Accesorios'};
- const apply=()=>{if(look.g==='f')look.f='';customLooks.set(uid,{...look});};
- const draw=()=>{
-  const scroll=document.querySelector('#sheet .look-ed')?.scrollTop||0;
-  const s=sheet(`<div class="look-head"><h3>Tu muñeco</h3><div class="look-tools"><button type="button" data-turn="1" aria-label="Girar a la izquierda">⟲</button><button type="button" data-turn="-1" aria-label="Girar a la derecha">⟳</button><button type="button" data-random>🎲 Al azar</button></div></div>
-   <div class="look-tabs" role="tablist">${Object.entries(TAB_NAMES).map(([k,l])=>`<button type="button" role="tab" data-tab="${k}" aria-selected="${lookTab===k}">${l}</button>`).join('')}</div>
-   <div class="look-ed">${tabs[lookTab]()}</div>
-   <div class="row"><button class="btn ghost" data-cancel>Cancelar</button><button class="btn" data-save>Guardar</button></div>`);
-  s.querySelector('.look-ed').scrollTop=scroll;
-  s.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{lookTab=b.dataset.tab;state.lookFocus=TAB_FOCUS[lookTab];state.lookZoom=1;draw();s.querySelector('.look-ed').scrollTop=0;});
-  s.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{const k=b.dataset.k;look[k]=b.dataset.n!=null?Number(b.dataset.n):b.dataset.v;state.lookFocus=k==='ac'&&!look.a?'neck':k==='d'?(['saco','raglan','estampada','chomba'].includes(look.o)?'top':'feet'):FOCUS_OF[k]||state.lookFocus;state.lookZoom=1;
-   if(k==='g'&&look.g==='f'&&['short','bald','mohawk','buzz','fade','undercut','spiky','sidepart'].includes(look.h))look.h='long';apply();draw();});
-  s.querySelector('[data-ears]')?.addEventListener('click',()=>{look.r=!look.r;apply();draw();});
-  s.querySelectorAll('[data-turn]').forEach(b=>b.onclick=()=>{cam.yaw+=Number(b.dataset.turn)*Math.PI/2;});
-  s.querySelector('[data-random]').onclick=()=>{const r=n=>Math.floor(Math.random()*n),one=list=>list[r(list.length)][0];
-   look.g=one(LOOK_CHOICES.g);look.s=r(SKINS.length);look.h=one(LOOK_CHOICES.h);look.hc=r(HAIRS.length);look.t=r(SHIRT_COLORS.length);
-   look.o=one(LOOK_CHOICES.o.filter(([v])=>look.g==='f'||(v!=='vestido'&&v!=='pollera')));look.p=r(PANTS.length);look.z=r(SHOES.length);look.q=one(LOOK_CHOICES.q);look.y=one(LOOK_CHOICES.y);look.k=r(5);look.w=r(5);
-   look.a=Math.random()<.5?'':one(LOOK_CHOICES.a);look.e=Math.random()<.7?'':one(LOOK_CHOICES.e);look.n=Math.random()<.6?'':one(LOOK_CHOICES.n);
-   look.ac=r(SHIRT_COLORS.length);look.d=r(SHIRT_COLORS.length);look.f=look.g==='m'&&Math.random()<.5?one(LOOK_CHOICES.f):'';look.r=Math.random()<(look.g==='f'?.6:.15);apply();draw();};
-  s.querySelector('[data-cancel]').onclick=closeSheet;
-  s.querySelector('[data-save]').onclick=()=>{onSheetClose=null;apply();bar?.send({t:'look',look:{...look}});closeSheet();back();toast('¡Listo! Así te ven todos en el bar.');};
-  onSheetClose=undo;
- };
- apply();draw();
+ const uid=state.me?.uid;if(!uid||state.fitting)return;
+ closeSheet();state.fitting=true;
+ openFittingRoom({look:{...defaultLook(uid),...(customLooks.get(uid)||{})},title:'Tu muñeco',tab:lookTab,
+  onSave:(look,tab)=>{lookTab=tab;state.fitting=false;customLooks.set(uid,look);bar?.send({t:'look',look});toast('¡Listo! Así te ven todos en el bar.');},
+  onClose:tab=>{lookTab=tab;state.fitting=false;}});
 }
 $('me-look').onclick=e=>{e.stopPropagation();openLookEditor();};
 
@@ -1729,12 +1659,19 @@ function showStatus(text,actions=[]){
  $('status').hidden=false;$('status-text').textContent=text;const box=$('status-actions');box.innerHTML='';
  for(const [label,act,href] of actions){const el=href?Object.assign(document.createElement('a'),{href}):document.createElement('button');el.className='btn';el.textContent=label;if(act)el.onclick=act;box.append(el);}
 }
+// Decorations (decor.js): the ones the administrator turned on for everyone (barDecor/{id}: true).
+let decor=null;
+// Local only: a handle to move the camera while checking the decorations.
+if(LOCAL)globalThis.barLook=(x,y,dist)=>{state.follow=false;state.watchCam={x,y};if(dist)cam.dist=dist;};
+function openDecor(){if(!decor)decor=installDecor({scene,staff:()=>[...staffPeople].filter(p=>p.root.parent),stoolTaken:i=>stoolByWalker(i)||[...stoolOf.values()].includes(i),tables:()=>state.slots.filter(s=>!s.leaving).map(s=>({x:s.x,y:s.y})),center:()=>cam.target});}
 async function start(){
  let token;
+ // Local: ?decor=all or ?decor=navidad,gato to see them without the database.
+ if(DEV_NAME){openDecor();const want=new URLSearchParams(location.search).get('decor');if(want)decor.apply(want==='all'?['navidad','findeano','carnaval','nostalgia','uruguay','pizarra','lluvia','gato','vitrina','confeti','globos']:want.split(','));}
  if(DEV_NAME)token=async()=>'dev:'+DEV_NAME;
  else{
   services=(async()=>{
-   const [{initializeApp},A,{getDatabase,ref,get}]=await Promise.all([
+   const [{initializeApp},A,{getDatabase,ref,get,onValue}]=await Promise.all([
     import(`https://www.gstatic.com/firebasejs/${FIREBASE_VERSION}/firebase-app.js`),
     import(`https://www.gstatic.com/firebasejs/${FIREBASE_VERSION}/firebase-auth.js`),
     import(`https://www.gstatic.com/firebasejs/${FIREBASE_VERSION}/firebase-database.js`)]);
@@ -1745,11 +1682,12 @@ async function start(){
    catch(error){if(error?.code!=='auth/already-initialized')throw error;auth=A.getAuth(app);}
    await Promise.race([auth.authStateReady(),new Promise((_,reject)=>setTimeout(()=>reject(new Error('auth timeout')),20000))]);
    const user=auth.currentUser;
-   return {auth,user,db:getDatabase(app),ref,get};
+   return {auth,user,db:getDatabase(app),ref,get,onValue};
   })();
   const fb=await services.catch(()=>null);
   if(!fb?.user){showStatus('Para entrar al bar, primero iniciá sesión en el juego con tu cuenta y después volvé a esta página.',[['Ir al juego',null,'/']]);return;}
   token=()=>fb.auth.currentUser.getIdToken();
+  openDecor();fb.onValue(fb.ref(fb.db,'barDecor'),s=>{const v=s.val()||{};decor.apply(Object.keys(v).filter(k=>v[k]===true));},()=>{});
  }
  let blocked=false,gotTables=false;
  const refused=m=>{blocked=true;showStatus(m?.code==='bar-closed'?'El bar todavía no está abierto. Por ahora es solo para algunos jugadores.':(m?.error||'No se pudo entrar al bar.'),[['Volver al juego',null,'/']]);};

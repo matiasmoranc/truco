@@ -85,7 +85,7 @@
   <footer class="footer">Truco Uruguayo · <a href="./reglas.html">Reglas</a> · <a href="./privacidad.html">Privacidad</a> · <a href="./soporte.html">Soporte</a> · <a href="https://trucoargentino.net/">Truco argentino online</a></footer>
 </main>
 <script type="module">
-  import {installScorer} from './scorer.js?v=20261101-usage1';
+  import {installScorer} from './scorer.js?v=20261129-audios3';
   import {trackUsage} from './visit.js?v=20261115-time1';
   installScorer({document,showView(){},standalone:true,onEvent:(event,extra)=>trackUsage('anotador-web-'+event,extra)});
   document.getElementById('scorer-open-game').addEventListener('click',()=>trackUsage('anotador-web-promo'));

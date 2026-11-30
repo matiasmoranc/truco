@@ -2478,7 +2478,7 @@ input,textarea,[contenteditable=""],[contenteditable="true"]{-webkit-user-select
 .guest-signin h2{margin:0;font-family:'Playfair Display',serif;font-size:clamp(22px,2.5vw,28px);font-weight:600;line-height:1.15;color:#e8c983}
 .guest-signin p{margin:0;max-width:340px;color:#c9d2ca;font-size:14px;line-height:1.5}
 .guest-signin .button{width:min(280px,100%);margin-top:6px;justify-content:center;text-align:center}
-.guest-mode .home-lobby-heading,.guest-mode #open-room-list,.guest-mode #lobby-report,.guest-mode #level-open{display:none!important}
+.guest-mode .home-lobby-heading,.guest-mode #open-room-list,.guest-mode #bot-tables,.guest-mode #lobby-report,.guest-mode #level-open{display:none!important}
 .guest-mode .home-lobby{justify-content:center}
 
 /* Players' pictures on the table: the rival beside their cards, mine above my hand. */
@@ -2762,3 +2762,52 @@ input,textarea,[contenteditable=""],[contenteditable="true"]{-webkit-user-select
 .vlobby-title{font-size:16px;color:#e8c983}
 .vlobby-new{background:#d67869;color:#fff;font-size:10px;font-weight:800;letter-spacing:.06em;padding:2px 7px;border-radius:999px}
 .vlobby-chevron{margin-left:auto;font-size:22px;line-height:1;color:#d8b875;opacity:.8}
+
+/* "Orejear" (web): the hand as one pile, each card behind shows only its top edge; see app.js layoutOreja. */
+.game.player-mode .hand.hand-oreja,.game.player-mode.two-device-mode .hand.hand-oreja{display:grid;grid-template-columns:auto;justify-content:center;align-items:end;gap:0}
+.game.player-mode .hand.hand-oreja .hand-card,.game.player-mode.two-device-mode .hand.hand-oreja .hand-card{
+ grid-area:1/1;margin:0!important;translate:none!important;
+ transform:translate(var(--oreja-dx,0px),calc(var(--oreja-y,0px) + var(--oreja-drop,0px)));
+ transition:transform .22s ease;box-shadow:0 3px 10px #081b1066;
+}
+.game.player-mode .hand.hand-oreja.oreja-live .hand-card{transition:none}
+/* Private tournament (tournament-ui.js). */
+.tourney-entry{margin-top:8px}
+.tourney-entry .vlobby-new{background:#3b6b52}
+.tourney-entry.live .vlobby-new{background:#d67869}
+.tournament-view.active{display:flex;flex-direction:column;min-height:100dvh}
+.tourney-title{margin:0;font-family:'Playfair Display',serif;font-size:22px;color:var(--gold);text-align:center}
+.tourney-body{width:min(720px,100%);margin:0 auto;padding:12px 16px 40px;display:grid;gap:16px}
+.tourney-card{border:1px solid var(--line);border-radius:18px;background:#00271c66;padding:18px;display:grid;gap:14px}
+.tourney-card h2{margin:0;font-family:'Playfair Display',serif;font-size:26px;line-height:1.1;color:var(--ink)}
+.tourney-badge{justify-self:start;font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;padding:3px 9px;border-radius:999px;border:1px solid var(--line);color:var(--gold)}
+.tourney-badge.playing{background:#d67869;border-color:#d67869;color:#fff}
+.tourney-facts{display:grid;gap:6px}
+.tourney-facts div{display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid var(--line);padding:6px 0;font-size:15px}
+.tourney-facts span{color:var(--muted)}.tourney-facts b{text-align:right;color:var(--ink);font-weight:700}
+.tourney-entry-box{border:1px solid #d8b87555;border-radius:14px;padding:14px;background:#d8b87512;display:grid;gap:10px}
+.tourney-entry-box.ok{border-color:#7fc49a88;background:#7fc49a1a}.tourney-entry-box.ok strong{color:#9fe0b6;font-size:18px}
+.tourney-entry-box p{margin:0;color:var(--ink);line-height:1.45}
+.tourney-pay{display:grid;gap:10px}
+.tourney-pay label{display:grid;gap:6px;font-size:14px;color:var(--muted)}
+.tourney-pay input{font:inherit;font-size:17px;min-height:48px;border-radius:12px;border:1px solid var(--line);background:#0a1f18;color:var(--ink);padding:10px 12px}
+.tourney-pay .button{min-height:52px;border-radius:14px;font-size:16px;justify-content:center}
+.tourney-hint{margin:0;color:var(--muted);font-size:13px;line-height:1.45}
+.tourney-rules summary{cursor:pointer;color:var(--gold);font-weight:700}
+.tourney-rules p{white-space:pre-wrap;color:var(--ink);line-height:1.5;margin:10px 0 0}
+.tourney-lobby{display:grid;gap:14px}
+.tourney-champ{display:grid;justify-items:center;gap:2px;padding:14px;border-radius:14px;background:linear-gradient(180deg,#d8b87533,#d8b8750d);border:1px solid #d8b87566}
+.tourney-champ span{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}.tourney-champ strong{font-size:24px;color:var(--gold)}
+.tourney-mine{display:grid;gap:8px;padding:14px;border-radius:14px;border:1px solid var(--gold);background:#d8b8751a}
+.tourney-mine strong{font-size:17px}.tourney-mine p{margin:0;color:var(--muted);font-size:14px}
+.tourney-mine .button{min-height:50px;border-radius:14px;justify-content:center;font-size:16px}
+.tourney-rounds{display:flex;gap:12px;overflow-x:auto;padding-bottom:6px;scroll-snap-type:x proximity}
+.tourney-round{min-width:200px;flex:1;display:flex;flex-direction:column;gap:10px;scroll-snap-align:start}
+.tourney-round h3{margin:0;font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.tourney-match{border:1px solid var(--line);border-radius:12px;padding:8px 10px;display:grid;gap:4px;background:#0a1f1866}
+.tourney-match.ready{border-color:#d8b87588}
+.tourney-side{display:flex;justify-content:space-between;gap:8px;font-size:15px}
+.tourney-side.win{color:var(--gold);font-weight:800}.tourney-side.me span{text-decoration:underline;text-underline-offset:3px}
+.tourney-match small{font-size:12px;color:var(--muted)}
+.search-panel [hidden]{display:none!important}
+#account-rate[hidden]{display:none!important}

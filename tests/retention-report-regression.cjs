@@ -56,3 +56,13 @@ test('Chart groups follow weeks from Monday and calendar months, cut to the rang
  assert.equal(cleanRange('2026-02-30','2026-03-01','2026-11-16'),null);
  assert.equal(cleanRange('2020-01-01','2026-11-16','2026-11-16'),null);
 });
+
+test('Total retention counts who played again a week or more after their first game',()=>{
+ const {overallRetention}=require('../functions/retention-report.cjs');
+ const games=[{day:'2026-11-01',uids:['a','b'],house:false},{day:'2026-11-08',uids:['a'],house:true},{day:'2026-11-03',uids:['b'],house:true},{day:'2026-11-27',uids:['c'],house:true},{day:'2026-11-29',uids:['test'],house:true}];
+ const r=overallRetention(games,[{uid:'a'},{uid:'b'},{uid:'c'}],'2026-11-30');
+ // a came back 7 days later; b only 2 days later; c started 3 days ago (not counted yet); test is not an account here.
+ assert.deepEqual({eligible:r.eligible,returned:r.returned,players:r.players},{eligible:2,returned:1,players:3});
+ assert.equal(r.rate,0.5);
+ assert.equal(overallRetention([],[],'2026-11-30').rate,null);
+});

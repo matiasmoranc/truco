@@ -7,7 +7,7 @@ const root = path.resolve(__dirname, '..');
   const stage = path.join(root, '.mobile-web');
   await fs.rm(stage, { recursive: true, force: true });
   await fs.mkdir(stage, { recursive: true });
-  for (const file of ['index.html','style.css','app.js','team-table-ui.js','account.js','auth-init.js','activity.js','credits.js','scorer.js','player-panel.js','firebase-config.js','live-tables.js','chat-moderation.js','visit.js','friends.js','friend-notebook.js','share-photo.js','levels.js','profile-level.js','card-signs.js','ios-promo.js','table-people.js','favicon.svg']) {
+  for (const file of ['index.html','style.css','app.js','team-table-ui.js','account.js','auth-init.js','activity.js','credits.js','scorer.js','player-panel.js','firebase-config.js','live-tables.js','chat-moderation.js','visit.js','friends.js','friend-notebook.js','share-photo.js','levels.js','profile-level.js','card-signs.js','ios-promo.js','table-people.js','tournament-ui.js','app-review.js','favicon.svg']) {
     let content = await fs.readFile(path.join(root, file), 'utf8');
     if (file === 'index.html') {
       content = content.replace(/src="\.\/app\.js[^" ]*"/, 'src="./mobile/entry.js"');
@@ -38,7 +38,7 @@ const root = path.resolve(__dirname, '..');
   // bar3d/ and the Firebase settings it imports by path. Three.js and Firebase come from their CDNs, online.
   await fs.mkdir(path.join(root,'www/bar'),{recursive:true});await fs.mkdir(path.join(root,'www/bar3d'),{recursive:true});
   await fs.writeFile(path.join(root,'www/bar/index.html'),(await fs.readFile(path.join(root,'bar/index.html'),'utf8')).replace('viewport-fit=cover','viewport-fit=auto'));
-  for(const file of ['bar3d.js','people.js'])await fs.copyFile(path.join(root,'bar3d',file),path.join(root,'www/bar3d',file));
+  for(const file of ['bar3d.js','people.js','fitting-room.js','decor.js','decor-list.js','look-editor.js','look-editor.css'])await fs.copyFile(path.join(root,'bar3d',file),path.join(root,'www/bar3d',file));
   await fs.copyFile(path.join(root,'firebase-config.js'),path.join(root,'www/firebase-config.js'));
   // Code and the static pages load some images and videos by path at runtime
   // (card sprites, tutorial videos, page logos). Copy only what the packaged

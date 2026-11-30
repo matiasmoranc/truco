@@ -224,7 +224,7 @@ exports.finishAccountDeletions=onSchedule({schedule:'every 5 minutes',region:'us
   try{await completeSelfDeletion(uid,job);}catch(e){console.error('Account deletion retry failed',{uid,error:e.message});}
  }
 });
-exports.adminConsole=onCall({...options,secrets:[liveInternalSecret]},async request=>{
+exports.adminConsole=onCall({...options,memory:'1GiB',timeoutSeconds:60,secrets:[liveInternalSecret]},async request=>{
  const actor=await adminIdentity(request),data=request.data||{},action=data.action;
  if(action==='tasks'||action==='task-change'){
   // The admin's own task list (adminTasks): read all, or change one task and answer with the new list.
@@ -728,4 +728,62 @@ exports.creditWalletHistory=onValueWritten({ref:'/creditEconomy/wallets/{uid}',r
  if(before?.balance===after.balance&&before?.locked===after.locked)return;
  const key=crypto.createHash('sha256').update(event.id).digest('hex');
  await db.ref('creditEconomy/walletMovements/'+uid+'/'+key).set({at,before:before?.balance||0,after:after.balance,reservedBefore:before?.locked||0,reservedAfter:after.locked});
+});
+
+// ---- Private tournaments (tournament.cjs): paid with Mercado Pago, played on tournament tables. ----
+const mercadoPagoToken=defineSecret('MERCADOPAGO_ACCESS_TOKEN');
+const {onRequest}=require('firebase-functions/v2/https');
+const tournaments=require('./tournament.cjs').createTournamentService({db:sdkDb,mpToken:()=>mercadoPagoToken.value(),liveSecret:()=>liveInternalSecret.value(),
+ webhookUrl:'https://us-central1-truco-6553d.cloudfunctions.net/mercadoPagoWebhook'});
+const tournamentOptions={region:'us-central1',maxInstances:3,timeoutSeconds:60,secrets:[liveInternalSecret,mercadoPagoToken]};
+const asHttps=error=>error instanceof HttpsError?error:new HttpsError(error?.code==='invalid-argument'?'invalid-argument':'failed-precondition',error?.message||'No se pudo completar.');
+// The player: start the payment of the entry (with the phone to reach them if they win).
+exports.tournamentPlayer=onCall(tournamentOptions,async request=>{
+ const user=await identity(request),data=request.data||{};
+ await rateLimit(user.uid,10,'tournament');
+ if(data.action==='pay'){try{return await tournaments.startPayment(user,{tid:data.tid,phone:data.phone});}catch(error){throw asHttps(error);}}
+ throw new HttpsError('invalid-argument','Acción inválida.');
+});
+// Mercado Pago's notices (webhook or IPN). Always answered 200 so it does not retry forever; the payment is read from Mercado Pago.
+exports.mercadoPagoWebhook=onRequest({region:'us-central1',maxInstances:5,timeoutSeconds:30,secrets:[mercadoPagoToken]},async(req,res)=>{
+ const q=req.query||{},body=typeof req.body==='object'&&req.body?req.body:{};
+ const type=q.type||q.topic||body.type||body.topic;
+ const id=q['data.id']||body.data?.id||(type==='payment'?q.id:null);
+ if(type==='payment'&&id){try{await tournaments.paymentNotice(String(id));}catch(error){console.error('mercadopago notice',id,error);res.status(500).send('retry');return;}}
+ res.status(200).send('ok');
+});
+// Every minute: tournaments that reach their hour start, and pending tables are retried.
+exports.tournamentClock=onSchedule({schedule:'every 1 minutes',region:'us-central1',maxInstances:1,secrets:[liveInternalSecret,mercadoPagoToken]},()=>tournaments.clock());
+// A match result from the table server moves the bracket on.
+exports.tournamentResult=onValueCreated({ref:'/tournamentResults/{tid}/{key}',region:'us-central1',maxInstances:2,secrets:[liveInternalSecret,mercadoPagoToken]},event=>tournaments.step(event.params.tid));
+// The administrator panel's Torneos tab.
+exports.adminTournament=onCall(tournamentOptions,async request=>{
+ await adminIdentity(request);
+ const data=request.data||{},tid=typeof data.tid==='string'&&/^[A-Za-z0-9_-]{1,40}$/.test(data.tid)?data.tid:null;
+ try{
+  if(data.action==='list')return {tournaments:await tournaments.list(),now:Date.now()};
+  if(data.action==='save')return {id:await tournaments.save(data.tournament||{})};
+  if(!tid)throw new HttpsError('invalid-argument','Torneo inválido.');
+  if(data.action==='access'){await tournaments.setAccess(tid,{username:data.username,uid:data.uid},data.add!==false);return {ok:true};}
+  if(data.action==='paid'){if(typeof data.uid!=='string')throw new HttpsError('invalid-argument','Jugador inválido.');await tournaments.markPaid(tid,data.uid,data.paid===true);return {ok:true};}
+  if(data.action==='refund'){if(typeof data.uid!=='string')throw new HttpsError('invalid-argument','Jugador inválido.');await tournaments.refund(tid,data.uid);return {ok:true};}
+  if(data.action==='start'){await tournaments.startNow(tid);return {ok:true};}
+  if(data.action==='cancel'){await tournaments.cancel(tid);return {ok:true};}
+  if(data.action==='decide'){await tournaments.decide(tid,data.key,typeof data.winner==='string'?data.winner:null);return {ok:true};}
+  if(data.action==='step'){await tournaments.step(tid);return {ok:true};}
+ }catch(error){throw asHttps(error);}
+ throw new HttpsError('invalid-argument','Acción inválida.');
+});
+// The Lobby Virtual's decorations, turned on for everyone from the admin panel (barDecor/{id}: true).
+const BAR_DECOR_IDS=['navidad','findeano','carnaval','nostalgia','uruguay','pizarra','lluvia','gato','vitrina','confeti','globos'];
+exports.adminBarDecor=onCall({region:'us-central1',maxInstances:2,timeoutSeconds:30},async request=>{
+ await adminIdentity(request);const data=request.data||{};
+ if(data.action==='list')return {on:(await db.ref('barDecor').get()).val()||{}};
+ if(data.action==='set'){
+  if(!BAR_DECOR_IDS.includes(data.id))throw new HttpsError('invalid-argument','Decoración inválida.');
+  const on=data.on===true;
+  await db.ref('barDecor/'+data.id).set(on||null);
+  return {on:(await db.ref('barDecor').get()).val()||{}};
+ }
+ throw new HttpsError('invalid-argument','Acción inválida.');
 });

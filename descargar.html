@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#10291f">
+  <title>Descargá Truco Uruguayo</title>
+  <meta name="description" content="Descargá Truco Uruguayo gratis para Android y iPhone.">
+  <link rel="canonical" href="https://trucouruguayo.uy/descargar.html">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Truco Uruguayo">
+  <meta property="og:title" content="Descargá Truco Uruguayo">
+  <meta property="og:description" content="Jugá al truco en línea, aprendé y anotá tus partidas. Gratis para Android y iPhone.">
+  <meta property="og:url" content="https://trucouruguayo.uy/descargar.html">
+  <meta property="og:image" content="https://trucouruguayo.uy/assets/og-truco-uruguayo.png">
+  <link rel="icon" href="./favicon.svg" type="image/svg+xml">
+  <script>
+    // One link for ads and the Instagram bio: each phone goes straight to its store; a computer sees both buttons.
+    (function(){
+      var PLAY='https://play.google.com/store/apps/details?id=com.matiasmoranc.truco';
+      var APPLE='https://apps.apple.com/app/id6821732363';
+      var ua=navigator.userAgent||'';
+      var ios=/iPhone|iPad|iPod/i.test(ua)||(/Macintosh/i.test(ua)&&navigator.maxTouchPoints>1);
+      var android=/Android/i.test(ua);
+      if(ios)location.replace(APPLE);else if(android)location.replace(PLAY);
+    })();
+  </script>
+  <style>
+    *{box-sizing:border-box}
+    body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px 16px;
+      background:radial-gradient(120% 70% at 50% 40%,#1f5541 0%,#0e2e22 60%,#081c14 100%);color:#f7f3e9;
+      font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;text-align:center}
+    main{max-width:360px;width:100%}
+    img{width:160px;height:auto}
+    h1{margin:8px 0 6px;font-size:30px;color:#e8c983}
+    p{margin:0 0 24px;font-size:17px;line-height:1.4}
+    .stores{display:flex;flex-direction:column;gap:12px;align-items:center}
+    .store{display:block;width:220px;padding:14px 16px;border-radius:12px;background:#000;border:1px solid #a6a6a6;
+      color:#fff;text-decoration:none;font-weight:700;font-size:18px}
+    .store small{display:block;font-weight:400;font-size:12px;opacity:.85}
+    .web{display:inline-block;margin-top:22px;color:#e8c983;font-weight:700}
+  </style>
+</head>
+<body>
+  <main>
+    <img src="./assets/truco-v3-512.webp" alt="Truco Uruguayo">
+    <h1>Truco Uruguayo</h1>
+    <p>Gratis para Android y iPhone.</p>
+    <div class="stores">
+      <a class="store" href="https://apps.apple.com/app/id6821732363"><small>Descargalo en el</small>App Store</a>
+      <a class="store" href="https://play.google.com/store/apps/details?id=com.matiasmoranc.truco"><small>Disponible en</small>Google Play</a>
+    </div>
+    <a class="web" href="./">O jugá en la web</a>
+  </main>
+</body>
+</html>

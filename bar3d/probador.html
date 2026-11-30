@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="robots" content="noindex">
+<title>Probador de muñecos</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/bar3d/look-editor.css?v=20261128-cambiador1">
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#1b2f25;font-family:"DM Sans",system-ui,sans-serif}
+.toast{position:fixed;top:calc(64px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:2147483001;background:#f3cf73;color:#2a1a0e;font-weight:800;font-size:14px;padding:9px 14px;border-radius:999px;box-shadow:0 8px 20px rgba(0,0,0,.4)}
+.toast[hidden]{display:none}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+</head>
+<body>
+<div class="toast" id="toast" hidden></div>
+<script type="module" src="/bar3d/probador.js?v=20261128-cambiador1"></script>
+</body>
+</html>

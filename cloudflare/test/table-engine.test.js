@@ -65,7 +65,7 @@ test('Abandon settles the pot once in the ledger with a history receipt',async()
  const {bank,engine,advance}=setup();
  await engine.create({uid:'a',name:'Mati'},{id:'game1',stake:5,targetPoints:10,mode:'1v1'});
  await engine.join({uid:'b',name:'Ricky'},{});
- advance(500);await engine.act('b',{command:{kind:'abandon'},requestId:'q1'});
+ advance(15000);await engine.act('b',{command:{kind:'abandon'},requestId:'q1'});
  assert.equal(engine.match.status,'settled');
  assert.deepEqual(bank.economy.wallets.a,{balance:17,locked:0,lastGrantAt:1});
  assert.deepEqual(bank.economy.wallets.b,{balance:2,locked:0,lastGrantAt:1});
@@ -104,7 +104,7 @@ test('Disconnection for 45 seconds forfeits; presence is public',async()=>{
  const {bank,engine,advance}=setup();
  await engine.create({uid:'a',name:'Mati'},{id:'game1',stake:5,targetPoints:10,mode:'1v1'});
  await engine.join({uid:'b',name:'Ricky'},{});
- engine.setOnline('a',true);engine.setOnline('b',true);advance(1000);engine.setOnline('b',false);
+ engine.setOnline('a',true);engine.setOnline('b',true);advance(15000);engine.setOnline('b',false);
  assert.equal(engine.publicRoom().connectionPresence.player2.online,false);
  advance(44000);await engine.tick();assert.equal(engine.match.status,'reserved');
  advance(1000);await engine.tick();assert.equal(engine.match.status,'settled');
@@ -115,7 +115,7 @@ test('Rematch reserves new stakes in the ledger',async()=>{
  const {bank,engine,advance}=setup();
  await engine.create({uid:'a',name:'Mati'},{id:'game1',stake:2,targetPoints:10,mode:'1v1'});
  await engine.join({uid:'b',name:'Ricky'},{});
- await engine.act('b',{command:{kind:'abandon'},requestId:'q1'});
+ advance(15000);await engine.act('b',{command:{kind:'abandon'},requestId:'q1'});
  advance(10);await engine.act('a',{command:{kind:'rematch',value:'request'},requestId:'r1'});
  advance(10);await engine.act('b',{command:{kind:'rematch',value:'accept'},requestId:'r2'});
  assert.notEqual(engine.match.id,'game1');assert.equal(engine.match.status,'reserved');
@@ -176,10 +176,10 @@ test('Slim receipt keeps the fields history and admin need',()=>{
 });
 
 test('Leaving a finished match closes it with the match-left reason',async()=>{
- const {engine}=setup();
+ const {engine,advance}=setup();
  await engine.create({uid:'a',name:'Mati'},{id:'game1',stake:1,targetPoints:10,mode:'1v1'});
  await engine.join({uid:'b',name:'Ricky'},{});
- await engine.act('b',{command:{kind:'abandon'},requestId:'q1'});
+ advance(15000);await engine.act('b',{command:{kind:'abandon'},requestId:'q1'});
  await engine.act('a',{command:{kind:'cancel'},requestId:'c1'});
  assert.equal(engine.publicRoom().status,'closed');assert.equal(engine.publicRoom().closeReason,'match-left');
 });
@@ -321,10 +321,23 @@ test('A person plays a whole match against the house host of a lobby table',asyn
  assert.equal(engine.match.status,'settled');
  const won=engine.match.winner==='b';
  assert.deepEqual(bank.economy.wallets.b,{balance:won?9:5,locked:0,lastGrantAt:1});
- // A rematch request is turned down by the house after a moment.
+ // A rematch request is always taken by the house, one second later: a new game starts with the same people,
+ // and only the person's stake is reserved again.
+ const balance=bank.economy.wallets.b.balance;
  await engine.act('b',{command:{kind:'rematch',value:'request'},requestId:'again'});
- await engine.tick();advance(3000);await engine.tick();
- assert.equal(engine.match.session.room.rematch.status,'declined');
+ await engine.tick();assert.equal(engine.match.status,'settled');
+ advance(1100);await engine.tick();
+ assert.equal(engine.match.status,'reserved');assert.equal(engine.match.matchNumber,2);assert.equal(engine.match.house,'player1');
+ assert.deepEqual(bank.economy.wallets.b,{balance:balance-2,locked:2,lastGrantAt:1});
+ assert.equal(bank.economy.wallets.house_Nacho_Pereira,undefined);
+ // And the house plays that second game too.
+ for(let step=0;step<3000&&engine.match.status==='reserved';step++){
+  const s=engine.match.session;
+  if(duel.mustAct(s,'player2')){
+   for(const command of duel.botCommands(s,'player2')){const before=JSON.stringify(engine.match.session);try{await engine.act('b',{command,requestId:'s'+step+command.kind+(command.value||command.cardId||'')});}catch{continue;}if(JSON.stringify(engine.match.session)!==before)break;}
+  }else{advance(4000);await engine.tick();}
+ }
+ assert.equal(engine.match.status,'settled');
 });
 test('A house bot still plays when the table was put to sleep before its move',async()=>{
  const {default:duel}=await import('../../functions/duel-bot.cjs');

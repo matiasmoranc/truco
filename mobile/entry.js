@@ -6,6 +6,7 @@ import * as dbSdk from 'firebase/database';
 import * as authSdk from 'firebase/auth';
 import * as functionsSdk from 'firebase/functions';
 import { AppUpdate, AppUpdateAvailability, AppUpdateResultCode } from '@capawesome/capacitor-app-update';
+import { AppReview } from '@capawesome/capacitor-app-review';
 import { FirebaseMessaging } from '@capacitor-firebase/messaging';
 import { Filesystem, Directory } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
@@ -92,6 +93,10 @@ globalThis.trucoNative = {
       return token || null;
     } catch { return null; }
   },
+  // The store's own rating window (app-review.js decides when). The store may choose not to show it.
+  async requestReview() { try { await AppReview.requestReview(); } catch { /* Not available (not installed from the store). */ } },
+  // The game's page in the store, to rate it there.
+  async openStoreListing() { await AppReview.openAppStore(Capacitor.getPlatform() === 'ios' ? { appId: APP_STORE_ID } : undefined); },
   // Android installs it inside the app (Google Play); iPhone opens the App Store page.
   async installUpdate() {
     if (Capacitor.getPlatform() === 'android') {

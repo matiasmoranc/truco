@@ -126,6 +126,15 @@ export function createBankCore(store,{newId=()=>crypto.randomUUID(),beforeCommit
    for(const [key,value] of await store.list(MOVEMENTS+uid+':'))movements[key.slice(MOVEMENTS.length+uid.length+1)]=value;
    return {...rows,walletMovements:Object.keys(movements).length?{[uid]:movements}:{}};
   },
+  // A finished game (settled) with both in it, not counting the bots of the house.
+  async playedTogether(a,b){
+   if(!a||!b||a===b)return false;
+   await ensureIndex();
+   const found=await store.get([PLAYER_INDEX+a,PLAYER_INDEX+b]),theirs=new Set(found.get(PLAYER_INDEX+b)||[]);
+   const common=(found.get(PLAYER_INDEX+a)||[]).filter(id=>theirs.has(id));if(!common.length)return false;
+   const {matches}=await loadRows({matches:common});
+   return Object.values(matches).some(m=>m?.status==='settled');
+  },
   async wallet(uid){return (await store.get([ROWS.wallets+uid])).get(ROWS.wallets+uid)??null;},
   async claim(uid,now){
    const key=ROWS.wallets+uid,rows=await store.get([key,ROWS.peaks+uid]),before=rows.get(key)??null;

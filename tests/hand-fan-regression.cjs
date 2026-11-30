@@ -3,7 +3,7 @@ const source=fs.readFileSync(require('node:path').join(__dirname,'../app.js'),'u
 function setup(reduced=false){
  const animations=[],container={children:[],insertBefore(node,before){const old=this.children.indexOf(node);if(old>=0)this.children.splice(old,1);const index=before?this.children.indexOf(before):this.children.length;this.children.splice(index,0,node);node.parent=this;}};
  function node(){const vars={};return {dataset:{},style:{setProperty(k,v){vars[k]=v;},removeProperty(k){delete this[k];}},vars,setAttribute(k,v){this[k]=v;},getBoundingClientRect(){return {left:150+container.children.indexOf(this)*50-container.children.length*25,top:400,width:80,height:130};},remove(){const i=container.children.indexOf(this);if(i>=0)container.children.splice(i,1);},animate(frames,options){animations.push({card:this.dataset.card,frames,options});return {finished:Promise.resolve(),cancel(){}};}};}
- const c={state:{},$:()=>container,document:{createElement:node},matchMedia:q=>({matches:q.includes('reduced-motion')?reduced:true}),getComputedStyle:n=>({transform:n.style.transform||`rotate(${n.vars['--hand-fan-angle']||'0deg'})`}),cardImageStyle:()=>'',cardAccessibleName:c=>c.id};
+ const c={state:{},$:()=>container,document:{createElement:node},matchMedia:q=>({matches:q.includes('reduced-motion')?reduced:true}),getComputedStyle:n=>({transform:n.style.transform||`rotate(${n.vars['--hand-fan-angle']||'0deg'})`}),cardImageStyle:()=>'',cardAccessibleName:c=>c.id,layoutOreja:()=>{}};
  vm.createContext(c);vm.runInContext(source.slice(source.indexOf('function handFanPose('),source.indexOf('let activeCardFlight=null;')),c);
  return {c,container,animations};
 }

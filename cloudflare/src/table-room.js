@@ -23,7 +23,7 @@ export class TableRoom extends DurableObject{
   this.db=env.DEV_MODE==='1'?createDevDatabase(()=>lobbyStub(env)):createDatabase(env);
   // Credits: the Bank Durable Object, or creditEconomy in Firebase (see CREDITS_BACKEND).
   // maintenance: while credits are copied, no table may move them anywhere.
-  this.bank=env.CREDITS_BACKEND==='bank'?{prefetch:()=>null,apply:spec=>bankStub(env).apply(spec)}
+  this.bank=env.CREDITS_BACKEND==='bank'?{prefetch:()=>null,apply:spec=>bankStub(env).apply(spec),playedTogether:(a,b)=>bankStub(env).playedTogether(a,b)}
    :env.CREDITS_BACKEND==='maintenance'?{prefetch:()=>null,apply:async()=>{throw new Error('Estamos actualizando los créditos. Volvé a intentar en unos minutos.');}}
    :createFirebaseBank(this.db);
   this.queue=Promise.resolve();
@@ -33,7 +33,7 @@ export class TableRoom extends DurableObject{
   ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping','pong'));
   ctx.blockConcurrencyWhile(async()=>{
    const saved=await ctx.storage.get('state');
-   if(saved?.code){this.setCode(saved.code);this.engine.load(saved);this.lastLobby=saved.lastLobby||'null';this.awarded=saved.awarded||null;}
+   if(saved?.code){this.setCode(saved.code);this.engine.load(saved);this.lastLobby=saved.lastLobby||'null';this.awarded=saved.awarded||null;this.tournament=saved.tournament||null;}
   });
  }
  setCode(code){
@@ -63,6 +63,22 @@ export class TableRoom extends DurableObject{
     await this.serial(async()=>{await this.engine.create({uid,name},{id:crypto.randomUUID(),stake,targetPoints,mode:'1v1',secret:null,house:true,initial:await this.bank.prefetch()});await this.commit();});
     return Response.json({ok:true});
    }catch(error){return Response.json({ok:false,error:error?.message||'error',code:error instanceof CodeTakenError||error?.message==='code-taken'?'code-taken':null},{status:409});}
+  }
+  // A tournament match (from the Cloud Functions): only these two may sit here; the first one in opens the table.
+  if(url.pathname==='/tournament'&&request.method==='POST'){
+   if(!this.env.INTERNAL_SECRET||request.headers.get('x-internal-secret')!==this.env.INTERNAL_SECRET)return new Response('No autorizado.',{status:401});
+   const body=await request.json();
+   return this.serial(async()=>{
+    const t=this.tournament;
+    if(t&&t.tid===body.tid&&t.key===body.key)return Response.json({ok:true});
+    const m=this.engine.match;
+    if(t&&!t.reported||m&&!this.engine.isFinished()&&m.status!=='settled')return Response.json({ok:false,code:'code-taken'},{status:409});
+    const players=(body.players||[]).slice(0,2).map(p=>({uid:String(p?.uid||''),name:String(p?.name||'').slice(0,40)}));
+    if(players.length!==2||players.some(p=>!p.uid)||!/^[A-Za-z0-9_-]{1,40}$/.test(String(body.tid||''))||!/^r\d+m\d+$/.test(String(body.key||'')))return Response.json({ok:false,error:'Datos inválidos.'},{status:400});
+    this.tournament={tid:body.tid,key:body.key,name:String(body.name||'').slice(0,60),players,targetPoints:[10,20,30,40,50,60].includes(body.targetPoints)?body.targetPoints:30,deadline:Number(body.deadline)||Date.now()+600000,result:null,reported:false};
+    if(m)this.engine.load(null);
+    await this.commit();return Response.json({ok:true});
+   });
   }
   if(request.headers.get('upgrade')!=='websocket')return new Response('Se esperaba WebSocket.',{status:426});
   const pair=new WebSocketPair();
@@ -100,6 +116,8 @@ export class TableRoom extends DurableObject{
   if(!uid)throw new Error('Iniciá sesión con tu cuenta.');
   if(message.t==='peek'){this.sendState(ws,uid);return {room:this.engine.publicRoom()};}
   if(message.t==='create'){
+   // A tournament table is opened only by its two players (join).
+   if(this.tournament){if(!this.tournament.reported)throw new CodeTakenError();this.tournament=null;}
    this.rateLimit(uid,'seat',SEATINGS_PER_MINUTE);
    const {stake,targetPoints,visibility,password,mode='1v1'}=message;
    if(!['public','password'].includes(visibility))throw new Error('Elegí mesa pública o con clave.');
@@ -112,6 +130,17 @@ export class TableRoom extends DurableObject{
   }
   if(message.t==='join'){
    this.rateLimit(uid,'seat',SEATINGS_PER_MINUTE);
+   const t=this.tournament;
+   if(t&&!t.result){
+    if(!t.players.some(p=>p.uid===uid))throw new Error('Esta mesa es de un torneo: solo pueden entrar sus dos jugadores.');
+    const m=this.engine.match;
+    // The first of the two to arrive opens the table and waits; the other joins it.
+    if(!m||this.engine.isFinished()){
+     const [user,initial]=await Promise.all([this.identity(uid),this.bank.prefetch()]);
+     await this.engine.create(user,{id:crypto.randomUUID(),stake:0,targetPoints:t.targetPoints,mode:'1v1',secret:null,initial});
+     this.engine.setOnline(uid,true);await this.commit();return this.result(uid);
+    }
+   }else if(t&&!t.reported&&!this.engine.playerFor(uid))throw new Error('Esta partida del torneo ya terminó.');
    const match=this.engine.match;
    if(!match)throw new Error('La mesa ya no está disponible.');
    if(!this.engine.playerFor(uid)){
@@ -126,6 +155,7 @@ export class TableRoom extends DurableObject{
    this.rateLimit(uid,'act',ACTIONS_PER_MINUTE);
    const {command,requestId,expectedMatchId}=message;
    if(!command||typeof command.kind!=='string'||(requestId!=null&&(typeof requestId!=='string'||!/^[a-zA-Z0-9_-]{1,100}$/.test(requestId))))throw new Error('Jugada inválida.');
+   if(command.kind==='rematch'&&this.tournament)throw new Error('En el torneo no hay revancha: el ganador pasa a la siguiente ronda.');
    if(command.kind==='rematch'&&this.engine.match){
     const people=Object.values(this.engine.match.players||{}).filter(p=>p&&!p.bot);
     for(let a=0;a<people.length;a++)for(let b=a+1;b<people.length;b++)if(await usersBlockEachOther(this.db,people[a].uid,people[b].uid))throw new Error('No pueden iniciar una revancha porque hay jugadores bloqueados.');
@@ -136,6 +166,7 @@ export class TableRoom extends DurableObject{
    // answered without saving: Cloudflare limits rows written per day.
    const before=JSON.stringify(this.engine.snapshot());
    await this.engine.act(uid,{command,requestId,expectedMatchId});
+   if(command.kind==='add-bot')await this.botNotebook(uid);
    if(command.kind==='chat')this.logChat(uid,command.text,requestId);
    if(JSON.stringify(this.engine.snapshot())===before)return this.result(uid);
    await this.commit();return this.result(uid);
@@ -167,10 +198,20 @@ export class TableRoom extends DurableObject{
   const promise=playerIdentity(this.db,uid);this.identities.set(uid,{promise,at:Date.now()});
   promise.catch(()=>this.identities.delete(uid));return promise;
  }
- // A 1 vs 1 between friends starts with their notebook on the table; a failed read just skips it.
+ // A 1 vs 1 between two people who already finished a game against each other starts with their notebook
+ // on the table (friends, strangers or a bot of the house; the first time, nothing). A failed read just skips it.
  async friendsWithHost(uid){
-  const m=this.engine.match;if(!m||m.mode==='2v2'||m.house||!m.player1||m.player1===uid)return false;
-  try{return !!(await this.db.get('friends/'+uid+'/'+m.player1));}catch{return false;}
+  const m=this.engine.match;if(!m||m.mode==='2v2'||!m.player1||m.player1===uid||!this.bank.playedTogether)return false;
+  try{return !!(await this.bank.playedTogether(uid,m.player1));}catch{return false;}
+ }
+ // A bot of the house just sat down at my table: if I already finished a game against that same bot
+ // ("Bot Santi"), the game opens with our notebook, as between people (6 s, see game-referee.cjs).
+ async botNotebook(uid){
+  const m=this.engine.match,r=m?.session?.room,bot=m?.house&&m.players?.[m.house]?.uid;
+  if(!bot||m.mode==='2v2'||m.status!=='reserved'||!r||r.introUntil||!this.bank.playedTogether)return;
+  let met=false;try{met=!!(await this.bank.playedTogether(uid,bot));}catch{return;}
+  if(!met||this.engine.match!==m)return;
+  r.introUntil=Date.now()+6000;r.creditMatch={...(r.creditMatch||{}),friends:true};m.friends=true;
  }
  async blockedWithPlayers(uid){
   const people=Object.values(this.engine.match?.players||{}).filter(p=>p&&!p.bot);
@@ -190,11 +231,15 @@ export class TableRoom extends DurableObject{
  async commit(){
   for(const ws of this.sockets()){const uid=ws.deserializeAttachment()?.uid;if(uid)this.sendState(ws,uid);}
   // The lobby gets the open table (or null) and, for the BAR, the table in play (or null).
-  const lobbyRoom=this.engine.lobbyEntry(),live=this.engine.liveEntry(),entry=JSON.stringify({room:lobbyRoom,live});
+  // A tournament table stays out of the lobby and the BAR; its finished game is its result.
+  const t=this.tournament,tm=this.engine.match;
+  if(t&&!t.result&&tm?.status==='settled'&&t.players.some(p=>p.uid===tm.winner))t.result={winner:tm.winner,reason:'played',scores:tm.session?.room?.scores||null,at:Date.now()};
+  const lobbyRoom=t?null:this.engine.lobbyEntry(),live=t?null:this.engine.liveEntry(),entry=JSON.stringify({room:lobbyRoom,live});
   const previousLobby=this.lastLobby,lobbyChanged=entry!==previousLobby;this.lastLobby=entry;
   const m=this.engine.match,award=m?.status==='settled'&&m.id!==this.awarded?m:null;if(award)this.awarded=m.id;
-  await this.ctx.storage.put('state',{code:this.code,lastLobby:this.lastLobby,awarded:this.awarded||null,...this.engine.snapshot()});
+  await this.ctx.storage.put('state',{code:this.code,lastLobby:this.lastLobby,awarded:this.awarded||null,tournament:this.tournament||null,...this.engine.snapshot()});
   if(award)this.ctx.waitUntil(this.awardLevels(award).catch(error=>console.error('level award failed',this.code,error)));
+  if(t?.result&&!t.reported)this.ctx.waitUntil(this.reportTournament());
   // If the lobby did not get it, the next commit tries again (lastLobby goes back to what the lobby has).
   if(lobbyChanged)this.ctx.waitUntil(lobbyStub(this.env).fetch('https://lobby/update',{method:'POST',body:JSON.stringify({code:this.code,room:lobbyRoom,live})}).then(r=>{if(!r.ok)throw new Error('status '+r.status);}).catch(error=>{console.error('lobby update failed',error);if(this.lastLobby===entry)this.lastLobby=previousLobby;}));
   await this.arm();
@@ -213,6 +258,9 @@ export class TableRoom extends DurableObject{
  }
  async arm(){
   let at=this.engine.nextDeadline();
+  const t=this.tournament;
+  if(t&&!t.result&&!this.tournamentStarted())at=Math.min(at??Infinity,t.deadline);
+  if(t?.result&&!t.reported)at=Math.min(at??Infinity,Date.now()+30000);
   if(this.engine.isFinished())at=Math.min(at??Infinity,Date.now()+CLEANUP_MS);
   // A settled game nobody closed is cleaned up later too (after the rematch window).
   const settledAt=this.engine.match?.status==='settled'?this.engine.match.settledAt:null;
@@ -231,6 +279,7 @@ export class TableRoom extends DurableObject{
   this.alarmAt=undefined;
   await this.serial(async()=>{
    if(!this.engine)return;
+   if(await this.tournamentAlarm())return;
    const m=this.engine.match,staleSettled=m?.status==='settled'&&Number.isFinite(m.settledAt)&&Date.now()-m.settledAt>=SETTLED_CLEANUP_MS;
    if((this.engine.isFinished()||staleSettled)&&!this.sockets().some(ws=>ws.deserializeAttachment()?.uid)){
     const closedAt=staleSettled?0:m?.closedAt||m?.settledAt||m?.refundedAt||0;
@@ -246,6 +295,27 @@ export class TableRoom extends DurableObject{
   });
  }
 
+ // A tournament match has begun once both sat down (the session exists).
+ tournamentStarted(){const m=this.engine.match;return !!m&&['reserved','settled'].includes(m.status);}
+ // Past the deadline with the game not begun: whoever is waiting at the table wins; nobody there, nobody wins.
+ // Also retries a result the database did not take. Returns true when it handled the alarm.
+ async tournamentAlarm(){
+  const t=this.tournament;if(!t)return false;
+  if(t.result){if(!t.reported){await this.reportTournament();await this.arm();return true;}return false;}
+  if(this.tournamentStarted()||Date.now()<t.deadline)return false;
+  const m=this.engine.match,waiting=m&&!this.engine.isFinished()&&m.status==='waiting'?m.players?.player1?.uid:null;
+  if(waiting){try{await this.engine.adminClose({actor:'torneo',requestId:'t'+crypto.randomUUID().replaceAll('-',''),reason:'tournament-walkover'});}catch(error){console.error('tournament close',this.code,error);}}
+  t.result={winner:t.players.some(p=>p.uid===waiting)?waiting:null,reason:waiting?'walkover':'none',at:Date.now()};
+  await this.commit();return true;
+ }
+ // The result goes to tournamentResults/{tid}/{key}; a Cloud Function moves the bracket on.
+ async reportTournament(){
+  const t=this.tournament;if(!t?.result||t.reported)return;
+  try{
+   await this.db.transaction('tournamentResults/'+t.tid+'/'+t.key,current=>current?undefined:{...t.result,code:this.code});
+   t.reported=true;await this.ctx.storage.put('state',{code:this.code,lastLobby:this.lastLobby,awarded:this.awarded||null,tournament:t,...this.engine.snapshot()});
+  }catch(error){console.error('tournament report',this.code,error);}
+ }
  async webSocketClose(ws){await this.disconnected(ws);}
  async webSocketError(ws){await this.disconnected(ws);}
  async disconnected(ws){

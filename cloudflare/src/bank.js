@@ -53,6 +53,8 @@ export class Bank extends DurableObject{
    return {full:result.full,closedBy:result.closedBy};
   });
  }
+ // RPC from a table: whether two people already finished a game against each other (the notebook shows from the second).
+ async playedTogether(a,b){return this.serial(()=>this.core.playedTogether(String(a||''),String(b||'')));}
  // Local development: players start with 100 test credits.
  async seedDevWallets(spec){
   const uids=[...Object.values(spec.match?.players||{}).filter(p=>!p?.bot).map(p=>p?.uid),spec.args?.uid].filter(Boolean);

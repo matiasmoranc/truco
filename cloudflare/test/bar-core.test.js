@@ -159,12 +159,14 @@ test('BAR: which tables the room shows',()=>{
 
 test('BAR: a look keeps only known choices, and facial hair only on men',()=>{
  assert.deepEqual(cleanLook({g:'f',s:7,h:'braids',hc:10,t:14,o:'pollera',p:7,z:5,a:'boina',e:'sol',n:'perlas',ac:3,f:'barba',r:true,extra:'x'}),
-  {g:'f',s:7,h:'braids',hc:10,t:14,o:'pollera',p:7,q:'jean',z:5,y:'champion',a:'boina',e:'sol',n:'perlas',ac:3,d:3,f:'',r:true,k:2,w:2});
+  {g:'f',s:7,h:'braids',hc:10,t:14,o:'pollera',p:7,q:'jean',z:5,y:'champion',a:'boina',e:'sol',n:'perlas',ac:3,d:3,f:'',r:true,k:2,w:2,m:'',tc:0,x:'',xc:0,j:'',u:''});
  assert.deepEqual(cleanLook({g:'m',h:'quiff',o:'saco',q:'jogging',y:'bota',e:'aviador',a:'piluso',f:'tres',s:9,t:17,p:9,z:7}),
-  {g:'m',s:9,h:'quiff',hc:0,t:17,o:'saco',p:9,q:'jogging',z:7,y:'bota',a:'piluso',e:'aviador',n:'',ac:0,d:0,f:'tres',r:false,k:2,w:2});
- assert.deepEqual(cleanLook({g:'x',s:99,h:'<b>',t:-1,o:'traje',q:'falda',y:'ojotas',a:'corona',e:'x',n:'x',f:'x',r:'yes'}),
-  {g:'m',s:0,h:'short',hc:0,t:0,o:'remera',p:0,q:'jean',z:0,y:'champion',a:'',e:'',n:'',ac:0,d:0,f:'',r:false,k:2,w:2});
+  {g:'m',s:9,h:'quiff',hc:0,t:17,o:'saco',p:9,q:'jogging',z:7,y:'bota',a:'piluso',e:'aviador',n:'',ac:0,d:0,f:'tres',r:false,k:2,w:2,m:'',tc:0,x:'',xc:0,j:'',u:''});
+ assert.deepEqual(cleanLook({g:'x',s:99,h:'<b>',t:-1,o:'traje',q:'falda',y:'ojotas',a:'corona',e:'x',n:'x',f:'x',r:'yes',m:'vino',tc:99,x:'valija',xc:-2,j:'anillo',u:'x'}),
+  {g:'m',s:0,h:'short',hc:0,t:0,o:'remera',p:0,q:'jean',z:0,y:'champion',a:'',e:'',n:'',ac:0,d:0,f:'',r:false,k:2,w:2,m:'',tc:0,x:'',xc:0,j:'',u:''});
  assert.equal(cleanLook(null),null);
+ const carry=cleanLook({o:'camperon',m:'camionero',tc:8,x:'mochila',xc:7,j:'smart',u:'cuello'});
+ assert.deepEqual([carry.o,carry.m,carry.tc,carry.x,carry.xc,carry.j,carry.u],['camperon','camionero',8,'mochila',7,'smart','cuello']);
  const tall=cleanLook({g:'m',k:4,w:0,h:'mullet',a:'gaucho',e:'gatito',f:'manubrio',q:'cargo',y:'alpargata',o:'sueter'});
  assert.deepEqual([tall.k,tall.w,tall.h,tall.a,tall.e,tall.f,tall.q,tall.y,tall.o],[4,0,'mullet','gaucho','gatito','manubrio','cargo','alpargata','sueter']);
  assert.deepEqual([cleanLook({k:9,w:-1}).k,cleanLook({k:1.5}).k],[2,2]);

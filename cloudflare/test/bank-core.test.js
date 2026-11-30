@@ -18,7 +18,7 @@ async function playScript(bank){
  let now=1000;const engine=createTableEngine({code:'ABCDE',bank,clock:()=>now});
  await engine.create({uid:'a',name:'Mati'},{id:'game1',stake:2,targetPoints:10,mode:'1v1',secret:null});
  now+=100;await engine.join({uid:'b',name:'Ricky'},{});
- now+=100;await engine.act('b',{command:{kind:'abandon'},requestId:'q1'});
+ now+=15000;await engine.act('b',{command:{kind:'abandon'},requestId:'q1'});
  now+=100;await engine.act('a',{command:{kind:'rematch',value:'request'},requestId:'r1'});
  now+=100;await engine.act('b',{command:{kind:'rematch',value:'accept'},requestId:'r2'});
  return engine;
@@ -138,4 +138,21 @@ test('One player\'s ledger has the same matches, history and movements as the wh
  }
  // The index rows stay out of the exported ledger.
  assert.ok(!JSON.stringify(Object.keys(whole)).includes('pi'));
+});
+
+test('Two people played together only once a game between them is settled; the rematch opens with their notebook',async()=>{
+ const core=await freshBank();
+ let now=1000;const engine=createTableEngine({code:'ABCDE',bank:core,clock:()=>now});
+ await engine.create({uid:'a',name:'Mati'},{id:'game1',stake:2,targetPoints:10,mode:'1v1',secret:null});
+ now+=100;await engine.join({uid:'b',name:'Ricky'},{});
+ assert.equal(await core.playedTogether('a','b'),false);
+ assert.equal(engine.match.session.room.introUntil,undefined);
+ now+=15000;await engine.act('b',{command:{kind:'abandon'},requestId:'q1'});
+ assert.equal(await core.playedTogether('a','b'),true);
+ assert.equal(await core.playedTogether('b','a'),true);
+ assert.equal(await core.playedTogether('a','c'),false);
+ now+=100;await engine.act('a',{command:{kind:'rematch',value:'request'},requestId:'r1'});
+ now+=100;await engine.act('b',{command:{kind:'rematch',value:'accept'},requestId:'r2'});
+ assert.equal(engine.match.session.room.creditMatch.friends,true);
+ assert.ok(engine.match.session.room.introUntil>now);
 });

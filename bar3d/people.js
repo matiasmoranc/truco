@@ -16,12 +16,21 @@ const PI=Math.PI;
 // Every person looks the same each time: the look chosen in the BAR, or else one taken from their account.
 // The first colors of each list are the ones accounts get; new colors only go at the end.
 export const SKINS=['#f1c7a1','#e0ac7f','#c98e62','#a8704a','#7d4f31','#f5d5b8','#8d5a3b','#5c3a24','#ffe0c4','#4a2c1a'];
-export const HAIRS=['#1f1a17','#3b2a1e','#6b4423','#a8742f','#d9b26a','#7a7a7a','#9b3b22','#e8dcc0','#c4542a','#3d5a8c','#c76b98'];
-export const SHIRT_COLORS=['#7a2f2f','#2f6a8a','#2f7a4a','#c58a2e','#6a2f7a','#d0d4d8','#b5572f','#3a5c8a','#8a3a5a','#2f8a7a','#e9d9b4','#6fa8dc','#1f1f24','#f2c94c','#e07a8f','#f4f1ea','#4b5a2e','#c9b48a'];
-export const PANTS=['#2b3445','#3d2f25','#1e1e22','#4a5560','#5a4b3a','#2f4a3a','#6b8fb5','#c9b48a','#2c4a6e','#8a8f96'];
-export const SHOES=['#2a1d14','#f4f1ea','#1e1e22','#7a2f2f','#2f6a8a','#c58a2e','#3d4f3a','#8a8f96'];
-// What each word means is in the page's editor (bar3d.js LOOK_CHOICES).
-const LONG_SLEEVES=new Set(['camisa','polera','buzo','campera','saco','mangalarga','raglan','buzocierre','sueter']),NO_SLEEVES=new Set(['musculosa','vestido']);
+export const HAIRS=['#1f1a17','#3b2a1e','#6b4423','#a8742f','#d9b26a','#7a7a7a','#9b3b22','#e8dcc0','#c4542a','#3d5a8c','#c76b98',
+ '#120d0b','#4a3020','#8b5a2b','#b8864b','#e8c98a','#f2ecdc','#4a4a4a','#b8b8b8','#7a1f1f','#e07a2a','#2e7d32','#6a3d9a','#1e88e5','#ff8fb1','#00a3a3'];
+export const SHIRT_COLORS=['#7a2f2f','#2f6a8a','#2f7a4a','#c58a2e','#6a2f7a','#d0d4d8','#b5572f','#3a5c8a','#8a3a5a','#2f8a7a','#e9d9b4','#6fa8dc','#1f1f24','#f2c94c','#e07a8f','#f4f1ea','#4b5a2e','#c9b48a',
+ '#b71c1c','#e53935','#ff7043','#ffb300','#fff59d','#9ccc65','#1b5e20','#80cbc4','#0d47a1','#75aadb','#283593','#9575cd','#f48fb1','#795548','#9e9e9e','#3e2723'];
+export const PANTS=['#2b3445','#3d2f25','#1e1e22','#4a5560','#5a4b3a','#2f4a3a','#6b8fb5','#c9b48a','#2c4a6e','#8a8f96',
+ '#121214','#f4f1ea','#7a2f2f','#4b5a2e','#c58a2e','#a3b8cc','#1a2a44','#9c7c5a','#e07a8f','#6a2f7a'];
+export const SHOES=['#2a1d14','#f4f1ea','#1e1e22','#7a2f2f','#2f6a8a','#c58a2e','#3d4f3a','#8a8f96',
+ '#c9b48a','#e53935','#1e88e5','#ffb300','#2e7d32','#f48fb1','#5a3a22','#9575cd'];
+// Bags and the thermos have their own colors.
+export const BAGS=['#5a3a22','#2b2b2e','#8a6a3f','#3d5a3a','#7a2f2f','#2f4a6a','#c9b48a','#d0d4d8'];
+export const TERMOS=['#c9ced3','#1f1f24','#2f6a8a','#7a2f2f','#2f7a4a','#e9d9b4','#e07a8f','#f2c94c','#6fa8dc'];
+// What each word means is in the page's editor (look-editor.js).
+const LONG_SLEEVES=new Set(['camisa','polera','buzo','campera','saco','mangalarga','raglan','buzocierre','sueter','cuadros','camperon']),NO_SLEEVES=new Set(['musculosa','musculosadep','vestido']);
+// A sleeveless top shows the skin of the chest's sides and shoulders; the top itself is a shell.
+const TANKS=new Set(['musculosa','musculosadep']);
 // Height and face width: five steps each, the middle one the usual.
 export const HEIGHTS=[.92,.96,1,1.04,1.08],FACES=[.86,.93,1,1.07,1.14];
 const STYLES=['short','long','bun','cap','curly','bald'];
@@ -33,7 +42,8 @@ export const defaultLook=uid=>{const h=hashOf(uid),i=(n,k)=>Math.floor(h/k)%n,st
  return {g:'m',s:i(6,1),h:style==='cap'?'short':style,hc:i(7,7),t,o:'remera',p:i(6,379),q:'jean',z:0,y:'champion',a:style==='cap'?'gorra':'',e:'',n:'',ac:t,f:(h>>>7)%5===0?'barba':'',r:false};};
 export const looks=(uid,name)=>{if(isBot(uid,name))return {robot:true};const c=customLooks.get(uid)||defaultLook(uid),at=(list,i)=>list[i]||list[0];
  return {skin:at(SKINS,c.s),hair:at(HAIRS,c.hc),shirt:at(SHIRT_COLORS,c.t),pants:at(PANTS,c.p),shoes:at(SHOES,c.z||0),accent:at(SHIRT_COLORS,c.ac??c.t),detail:at(SHIRT_COLORS,c.d??c.ac??c.t),
-  female:c.g==='f',height:HEIGHTS[c.k??2]||1,faceW:FACES[c.w??2]||1,style:c.h,outfit:c.o||'remera',legs:c.q||'jean',feet:c.y||'champion',hat:c.a||'',eyes:c.e||(c.a==='lentes'?'lentes':''),neck:c.n||(c.a==='bufanda'?'bufanda':''),face:c.f||(c.b?'barba':''),ears:!!c.r};};
+  beard:at(HAIRS,c.fc??c.hc),female:c.g==='f',height:HEIGHTS[c.k??2]||1,faceW:FACES[c.w??2]||1,style:c.h,outfit:c.o||'remera',legs:c.q||'jean',feet:c.y||'champion',hat:c.a||'',eyes:c.e||(c.a==='lentes'?'lentes':''),neck:c.n||(c.a==='bufanda'?'bufanda':''),face:c.f||(c.b?'barba':''),ears:!!c.r,
+  mate:c.m||'',termo:at(TERMOS,c.tc??0),bag:c.x||'',bagColor:at(BAGS,c.xc??0),wrist:c.j||'',phones:c.u||''};};
 export const lookKey=uid=>{const c=customLooks.get(uid);return c?JSON.stringify(c):'';};
 
 // ---------- materials and shapes (made once, shared) ----------
@@ -66,6 +76,14 @@ const number=(color)=>{const k='num'+color;if(!matCache.has(k)){const t=canvasTe
 const printMat=color=>{const k='print'+color;if(!matCache.has(k)){const t=canvasTex('print-'+color,128,96,(g,w,h)=>{g.clearRect(0,0,w,h);g.translate(w/2,h/2);g.fillStyle=color;
   for(let i=0;i<16;i++){g.save();g.rotate(i*PI/8);g.beginPath();g.moveTo(-5,-22);g.lineTo(0,-40);g.lineTo(5,-22);g.fill();g.restore();}g.beginPath();g.arc(0,0,20,0,PI*2);g.fill();g.fillStyle='rgba(0,0,0,.25)';g.beginPath();g.arc(-7,-4,3,0,PI*2);g.arc(7,-4,3,0,PI*2);g.fill();});
  matCache.set(k,new THREE.MeshStandardMaterial({map:t,transparent:true,alphaTest:.4,roughness:.8}));}return matCache.get(k);};
+// A flannel shirt's checks: wide dark bands crossing, thin light lines between them.
+const plaid=color=>{const k='plaid'+color;if(!matCache.has(k)){const t=canvasTex('plaid-'+color,64,64,(g,w,h)=>{g.fillStyle=color;g.fillRect(0,0,w,h);
+  g.fillStyle='rgba(0,0,0,.38)';g.fillRect(0,20,w,18);g.fillRect(20,0,18,h);g.fillStyle='rgba(0,0,0,.25)';g.fillRect(20,20,18,18);
+  g.fillStyle='rgba(255,255,255,.45)';g.fillRect(0,50,w,3);g.fillRect(50,0,3,h);},[4,3]);
+ matCache.set(k,new THREE.MeshStandardMaterial({map:t,roughness:.9}));}return matCache.get(k);};
+// A puffer's quilted bands: soft shading across each band and a seam between them.
+const quilt=color=>{const k='quilt'+color;if(!matCache.has(k)){const t=canvasTex('quilt',8,64,(g,w,h)=>{for(let y=0;y<h;y++){const v=y%16,l=v<2?150:200+Math.round(55*Math.sin(PI*v/16));g.fillStyle=`rgb(${l},${l},${l})`;g.fillRect(0,y,w,1);}},[1,3]);
+ matCache.set(k,new THREE.MeshStandardMaterial({color,map:t,roughness:.45,metalness:.05,side:THREE.DoubleSide}));}return matCache.get(k);};
 const shade=(hex,k)=>{const c=new THREE.Color(hex);c.multiplyScalar(k);return '#'+c.getHexString();};
 // Toward white (a dark color shaded stays dark: lapels and trims on black need this).
 const tint=(hex,k)=>{const c=new THREE.Color(hex);c.lerp(new THREE.Color('#ffffff'),k);return '#'+c.getHexString();};
@@ -299,14 +317,14 @@ function buildFace(head,skull,look,skin){
   if(look.female)head.add(part(G.box,pupil,{x:x+side*.03,y:.055,z:.218,sx:.022,sy:.006,sz:.006,rz:side*-.5}));}
  head.add(part(capsule(.012,.05),M(look.female?'#b8484a':'#a4544a',{roughness:.45}),{y:-.125,z:.222,rz:PI/2}));
  // Facial hair: a beard is a patch on the lower face; a mustache a curved tube above the lip.
- const f=look.face,hm=hairMat(look.hair||'#3b2a1e');
+ const f=look.face,beard=look.beard||look.hair||'#3b2a1e',hm=hairMat(beard);
  if(f==='patillas')for(const side of [-1,1])skull.add(part(geo('chops'+side,()=>patch({arc:side>0?[.98,1.6]:[-1.6,-.98],from:()=>.44*PI,to:p=>{const k=(Math.abs(p)-.98)/.62;return (.6+.12*Math.sin(k*PI))*PI;},thick:.065,taper:.3,segU:24})),hm));
  if(f==='barba'||f==='tres'||f==='larga'){const short=f==='tres',sides=false;
   const top=p=>{const a=Math.abs(Math.atan2(Math.sin(p),Math.cos(p)));return (a<1.95?lerp(.655,.47,smoothstep(0,1.6,a)):.47)*PI;};
   const g=geo('beard'+f,()=>patch({from:top,to:p=>{const a=Math.abs(Math.atan2(Math.sin(p),Math.cos(p)));return lerp(.96,.7,smoothstep(.6,1.9,a))*PI;},
    thick:short?.012:.07,taper:.22,extra:short?null:(p,th)=>.12*Math.max(0,Math.cos(p))**3*smoothstep(.7*PI,.88*PI,th)}));
   // Only the front half of the head: the beard stops at the sideburns.
-  skull.add(part(sides?keepAngles(g,'chops',.62,1.95):beardOnly(g,'beard'+f),short?M(shade(look.hair||'#3b2a1e',.9),{roughness:.95,transparent:true,opacity:.55}):hm));}
+  skull.add(part(sides?keepAngles(g,'chops',.62,1.95):beardOnly(g,'beard'+f),short?M(shade(beard,.9),{roughness:.95,transparent:true,opacity:.55}):hm));}
  // A long beard hangs below the chin (in front of the chest).
  if(f==='larga')head.add(part(geo('longbeard',()=>taper([[0,-.2,.16],[0,-.3,.2],[0,-.4,.215],[0,-.46,.2]],.09,.02,{bulge:.02})),hm,{sx:1.25,sz:.75}));
  if(f==='manubrio')head.add(part(geo('handlebar',()=>taper([[-.12,-.05,.18],[-.1,-.085,.205],[-.05,-.09,.238],[0,-.08,.25],[.05,-.09,.238],[.1,-.085,.205],[.12,-.05,.18]],.017,.017,{bulge:.006,seg:28})),hm));
@@ -362,14 +380,48 @@ function buildGlasses(head,kind){
 
 // ---------- clothes ----------
 // The torso is a capsule (radius .23, a bit flat front to back); the arms hang from the shoulders.
+// A garment over it: the torso's surface pushed out by `out`, from y0 to y1, keeping only where
+// keep(phi,y) (phi 0 = the front, + = the right side). v runs up the body (for quilted bands).
+const TORSO_R=.23,TORSO_Y0=.12,TORSO_Y1=.48;
+function torsoR(y,r){return y<TORSO_Y0?Math.sqrt(Math.max(0,r*r-(TORSO_Y0-y)**2)):y>TORSO_Y1?Math.sqrt(Math.max(0,r*r-(y-TORSO_Y1)**2)):r;}
+function shell(key,{r=TORSO_R,sx=1,out=.012,y0=-.04,y1=.69,keep=()=>true,segU=72,segV=40}){return geo('shell:'+key+r+sx,()=>{
+ const pos=[],uv=[],idx=[],cols=segU+1,at=(i,j)=>{const phi=-PI+2*PI*i/segU,y=y0+(y1-y0)*j/segV,R=Math.max(torsoR(y,r),.07)+out;return [Math.sin(phi)*R*sx,y,Math.cos(phi)*R*.78];};
+ for(let j=0;j<=segV;j++)for(let i=0;i<=segU;i++){pos.push(...at(i,j));uv.push(i/segU,j/segV);}
+ for(let j=0;j<segV;j++)for(let i=0;i<segU;i++){const phi=-PI+2*PI*(i+.5)/segU,y=y0+(y1-y0)*(j+.5)/segV;if(!keep(phi,y))continue;
+  const a=j*cols+i,b=a+1,c=a+cols,d=c+1;idx.push(a,c,b,b,c,d);}
+ return finish(pos,uv,idx);});}
+// Where a sleeveless top is cut: armholes at the sides, the neckline deeper in front, straps over the shoulders.
+const tankKeep=(arm,scoop,strap)=>(phi,y)=>{const side=Math.abs(Math.sin(phi)),front=Math.cos(phi)>0;
+ if(y<arm)return true;
+ if(side>.82&&y<arm+.06)return false;
+ const a=Math.abs(phi),nearStrap=Math.abs((front?a:PI-a)-.62)<strap;
+ if(y>(front?scoop:scoop+.1))return nearStrap;
+ return side<.82;};
+// The sides of a sleeveless top: skin from the armhole up to the shoulder.
+function bareShoulders(spine,skin,female){for(const side of [-1,1])spine.add(part(G.sphere,skin,{x:side*(female?.27:.29),y:.55,sx:.09,sy:.09,sz:.088}));}
 function buildTop(spine,arms,look,m){
  const o=look.outfit,{shirt,skin}=m,trim=M(shade(look.shirt,.78),{roughness:.85}),white=M('#f4f1ea',{roughness:.7}),ac=M(look.detail||look.accent,{roughness:.8});
+ const r=look.female?.21:TORSO_R,sx=look.female?.95:1;
+ if(TANKS.has(o)){const sport=o==='musculosadep';
+  spine.add(part(shell((sport?'tankdep':'tank'),{r,sx,keep:tankKeep(sport?.4:.44,sport?.52:.56,sport?.2:.24)}),M(look.shirt,{roughness:.8,side:THREE.DoubleSide})));
+  bareShoulders(spine,skin,look.female);
+  if(sport){spine.add(part(geo('jersey-back2',()=>new THREE.CylinderGeometry(.236,.236,.22,20,1,true,PI-.45,.9)),number(look.shirt),{y:.32,sz:.8}));
+   spine.add(part(geo('tank-trim',()=>taper([[-.16,.69,.02],[-.1,.56,.17],[0,.52,.19],[.1,.56,.17],[.16,.69,.02]],.011,.011,{rad:8,seg:24})),ac));}}
+ if(o==='chaleco'||o==='camperon'){const puff=quilt(look.shirt),puffy=o==='camperon';
+  spine.add(part(shell(o,{r,sx,out:.05,y0:-.06,y1:.66,keep:puffy?()=>true:tankKeep(.42,.7,.4)}),puff));
+  spine.add(part(geo('puff-collar'+r,()=>new THREE.CylinderGeometry(.14,.16,.11,24,1,true)),puff,{y:.68,sz:.88}));
+  spine.add(part(G.box,M('#9a9a9a',GOLD),{y:.33,z:.23,sx:.008,sy:.66,sz:.01}));
+  spine.add(part(tube(.255,.04),M(shade(look.shirt,.7),{roughness:.6}),{y:-.06,sz:.82}));
+  if(puffy)for(const side of [-1,1]){const {shoulder,elbow}=arms[side];shoulder.children[0].material=puff;shoulder.children[0].scale.set(1.28,1,1.28);
+   elbow.children[0].material=puff;elbow.children[0].scale.set(1.3,1,1.3);elbow.userData.joint.material=puff;elbow.userData.joint.scale.setScalar(.085);
+   elbow.add(part(ring(.07,.02),M(shade(look.shirt,.6)),{y:-.3,rx:PI/2}));
+   spine.add(part(G.sphere,puff,{x:side*.3,y:.56,sx:.12,sy:.115,sz:.12}));}}
  const sleeves=LONG_SLEEVES.has(o)?'long':NO_SLEEVES.has(o)?'none':'short';
  // Shoulders: round, so the arm joins the chest smoothly.
  if(sleeves!=='none')for(const side of [-1,1])spine.add(part(G.sphere,o==='raglan'?ac:shirt,{x:side*.295,y:.55,sx:.094,sy:.09,sz:.092}));
  // The hem at the waist and the neckline.
  if(o!=='vestido'&&o!=='saco')spine.add(part(tube(.208,.05),trim,{y:-.02,sz:.8}));
- if(['remera','rayas','pollera','musculosa','estampada','mangalarga','raglan'].includes(o))spine.add(part(ring(.115,.016),trim,{y:.655,z:.02,sz:.85,rx:PI/2-.25}));
+ if(['remera','rayas','pollera','estampada','mangalarga','raglan','chaleco'].includes(o))spine.add(part(ring(.115,.016),trim,{y:.655,z:.02,sz:.85,rx:PI/2-.25}));
  for(const side of [-1,1]){const {shoulder,elbow}=arms[side];
   if(sleeves==='short'){shoulder.add(part(cone(.094,.088,.19),shirt,{y:-.085}),part(ring(.088,.011),trim,{y:-.172,rx:PI/2}));}
   if(sleeves==='long'){const sl=o==='raglan'?ac:shirt;elbow.children[0].material=sl;elbow.userData.joint.material=sl;shoulder.children[0].material=sl;elbow.add(part(ring(.066,.014),o==='saco'?white:trim,{y:-.29,rx:PI/2}));}
@@ -381,7 +433,7 @@ function buildTop(spine,arms,look,m){
   for(const side of [-1,1])spine.add(part(G.box,shirt,{x:side*.055,y:.625,z:.165,sx:.1,sy:.04,sz:.08,rz:side*-.45,rx:-.3}));
   spine.add(part(G.box,trim,{y:.56,z:.178,sx:.045,sy:.12,sz:.012}));for(let i=0;i<2;i++)spine.add(part(G.lowSphere,white,{y:.6-i*.05,z:.186,sx:.009,sy:.009,sz:.005}));
   spine.add(part(G.lowSphere,ac,{x:.1,y:.5,z:.172,sx:.018,sy:.018,sz:.006}));}
- if(o==='camisa'){const collar=geo('collar',()=>{const s=new THREE.Shape();s.moveTo(0,0);s.lineTo(.075,-.015);s.lineTo(.04,-.085);s.lineTo(-.005,-.03);s.lineTo(0,0);
+ if(o==='camisa'||o==='cuadros'){const collar=geo('collar',()=>{const s=new THREE.Shape();s.moveTo(0,0);s.lineTo(.075,-.015);s.lineTo(.04,-.085);s.lineTo(-.005,-.03);s.lineTo(0,0);
    return new THREE.ExtrudeGeometry(s,{depth:.012,bevelEnabled:true,bevelThickness:.003,bevelSize:.003,bevelSegments:1});});
   for(const side of [-1,1])spine.add(part(collar,shirt,{x:side*.012,y:.665,z:.14,sx:side,rx:-.35}));
   spine.add(part(ring(.115,.02,PI*1.4),shirt,{y:.655,z:.0,sz:.85,rx:PI/2-.15,rz:PI*1.3}));
@@ -391,6 +443,8 @@ function buildTop(spine,arms,look,m){
  if(o==='polera')spine.add(part(geo('turtle',()=>new THREE.CylinderGeometry(.115,.13,.13,24,1,true)),texMat('wool',look.shirt,ribs(),{roughness:.9}),{y:.7,sz:.9}),
   part(ring(.118,.02),shirt,{y:.765,sz:.9,rx:PI/2}));
  if(o==='buzo'){spine.add(part(geo('hood',()=>new THREE.TorusGeometry(.15,.075,12,28,PI*1.25)),shirt,{y:.62,z:-.06,sz:1.1,rx:-PI/2+.5,rz:PI*.875}));
+  // The hood lying folded on the upper back.
+  spine.add(part(G.sphere,shirt,{y:.6,z:-.17,sx:.19,sy:.15,sz:.1,rx:.35}),part(G.sphere,trim,{y:.6,z:-.12,sx:.13,sy:.09,sz:.06,rx:.35}));
   spine.add(part(rbox(.26,.13,.04,.02),trim,{y:.24,z:.17}));
   for(const side of [-1,1])spine.add(part(capsule(.006,.12),white,{x:side*.045,y:.5,z:.188}),part(G.lowSphere,white,{x:side*.045,y:.43,z:.19,sx:.011,sy:.016,sz:.011}));
   for(const side of [-1,1])arms[side].elbow.add(part(ring(.066,.016),trim,{y:-.28,rx:PI/2}));
@@ -422,7 +476,6 @@ function buildTop(spine,arms,look,m){
   for(const side of [-1,1])arms[side].elbow.add(part(ring(.067,.018),texMat('wool',shade(look.shirt,.82),ribs()),{y:-.28,rx:PI/2}));
   spine.add(part(tube(.212,.08),texMat('wool',shade(look.shirt,.82),ribs()),{y:-.02,sz:.8}));}
  if(o==='mangalarga'||o==='raglan')for(const side of [-1,1])arms[side].elbow.add(part(ring(.066,.014),o==='raglan'?ac:trim,{y:-.29,rx:PI/2}));
- if(o==='musculosa'){for(const side of [-1,1])spine.add(part(G.box,shirt,{x:side*.13,y:.6,z:.0,sx:.07,sy:.08,sz:.34}));}
  if(o==='vestido'||o==='pollera')spine.add(part(tube(.212,.035),M('#1e1e22',{roughness:.5}),{y:.02,sz:.8}));
  // Around the neck.
  const n=look.neck,acc=M(look.accent,{roughness:.85});
@@ -435,6 +488,53 @@ function buildTop(spine,arms,look,m){
  if(n==='medalla')spine.add(part(geo('medal',()=>new THREE.CylinderGeometry(.034,.034,.01,24)),chain,{y:.51,z:.198,rx:PI/2-.2}));
  if(n==='perlas'){const list=[];for(let i=0;i<15;i++){const a=PI*(i+.5)/15;list.push([Math.cos(a)*.125,.63-Math.sin(a)*.115,.12+Math.sin(a)*.065,.016]);}
   spine.add(part(geo('pearls',()=>balls(list,G.sphere)),M('#f6f2ea',{roughness:.2,metalness:.1})));}
+}
+// ---------- things carried ----------
+// The mate: a gourd (or a "camionero" with a metal rim), yerba on top and the bombilla.
+function mateCup(kind){const g=new THREE.Group(),metal=M('#cfd4d8',{metalness:.85,roughness:.25});
+ const camionero=kind==='camionero';
+ g.add(part(lathe('gourd',[[0,-.05],[.026,-.048],[.042,-.034],[.05,-.01],[.049,.014],[.042,.034],[.034,.048],[.032,.056]],28),M(camionero?'#3a2416':'#9a6a35',{roughness:camionero?.55:.8})));
+ g.add(part(geo('yerba',()=>new THREE.CircleGeometry(.031,20)),M('#6f8a3a',{roughness:1}),{y:.054,rx:-PI/2}));
+ if(camionero)g.add(part(ring(.034,.007),metal,{y:.057,rx:PI/2}),part(ring(.047,.004),metal,{y:-.01,rx:PI/2}));
+ g.add(part(geo('bombilla',()=>taper([[.008,.035,0],[.012,.1,-.004],[.02,.135,-.012],[.032,.142,-.016]],.0045,.004,{rad:6,seg:10})),metal));
+ return g;}
+// The thermos: body, a lighter band, the cap and its spout.
+function termoMesh(color){const g=new THREE.Group(),body=M(color,{roughness:.35,metalness:color==='#c9ced3'?.7:.15}),dark=M(shade(color,.55),{roughness:.5});
+ g.add(part(capsule(.05,.24),body),part(tube(.0505,.035),M(tint(color,.35),{roughness:.4}),{y:.05}));
+ g.add(part(geo('termo-cap',()=>new THREE.CylinderGeometry(.04,.046,.06,20)),dark,{y:.17}),part(geo('termo-spout',()=>new THREE.CylinderGeometry(.014,.018,.03,12)),dark,{y:.21,z:.018}));
+ return g;}
+function buildExtras(spine,arms,head,look,female){
+ // Mate: the thermos under the left arm, the mate in the left hand (held upright while walking).
+ let mate=null;
+ if(look.mate){const t=termoMesh(look.termo);t.position.set(-(female?.28:.3),.36,.05);t.rotation.set(.55,0,-.12);spine.add(t);
+  if(look.mate!=='termo'){mate=new THREE.Group();mate.position.set(0,-.36,.02);mate.add(mateCup(look.mate));mate.children[0].position.set(.012,.03,.025);arms[-1].elbow.add(mate);}}
+ // Bags.
+ const bag=look.bag,bc=look.bagColor,leather=M(bc,{roughness:.7}),dark=M(shade(bc,.65),{roughness:.75}),buckle=M('#d8c27a',GOLD);
+ if(bag==='morral'){// Across the chest from the left shoulder to the bag on the right hip, a bit to the front (away from the thermos).
+  spine.add(part(geo('morral-strap3',()=>taper([[.21,.07,.17],[.13,.16,.21],[.02,.3,.215],[-.1,.48,.195],[-.18,.64,.08],[-.19,.67,-.04],[-.12,.52,-.19],[0,.32,-.2],[.15,.16,-.17],[.25,.07,-.04]],.012,.012,{rad:6,seg:48})),dark));
+  const b=new THREE.Group();b.position.set(.24,-.05,.12);b.rotation.y=-.63;spine.add(b);
+  b.add(part(rbox(.075,.19,.22,.025),leather),part(rbox(.085,.09,.225,.02),dark,{x:.004,y:.06}),part(G.box,buckle,{x:.048,y:.025,sx:.006,sy:.03,sz:.03}));}
+ if(bag==='mochila'){// On the back, two straps over the shoulders.
+  spine.add(part(rbox(.32,.4,.14,.05),leather,{y:.36,z:-.27}),part(rbox(.24,.15,.05,.025),dark,{y:.26,z:-.345}),part(rbox(.3,.03,.13,.012),dark,{y:.5,z:-.27}));
+  spine.add(part(ring(.04,.008,PI),dark,{y:.56,z:-.26}));
+  for(const side of [-1,1])spine.add(part(geo('pack-strap'+side,()=>taper([[side*.1,.55,-.2],[side*.13,.67,-.06],[side*.14,.66,.07],[side*.14,.52,.18],[side*.15,.3,.2],[side*.17,.14,.17],[side*.17,.1,-.1]],.016,.014,{rad:6,seg:32})),dark));}
+ if(bag==='rinonera'){// Crossbody on the chest, the way it is worn now.
+  spine.add(part(geo('rinonera-strap',()=>taper([[-.12,.32,.2],[-.2,.42,.15],[-.22,.56,.0],[-.12,.66,-.12],[.05,.5,-.2],[.17,.3,-.18],[.22,.2,.0],[.16,.24,.17]],.01,.01,{rad:6,seg:40})),dark));
+  spine.add(part(rbox(.26,.11,.07,.04),leather,{y:.3,z:.215,rz:-.35}),part(G.box,buckle,{y:.32,z:.252,sx:.2,sy:.006,sz:.004,rz:-.35}));}
+ // On the wrist (the left one).
+ const w=look.wrist,{elbow}=arms[-1];
+ if(w==='reloj'||w==='dorado'){const gold=w==='dorado';elbow.add(part(ring(.066,.011),gold?buckle:M('#2a1d14',{roughness:.8}),{y:-.27,rx:PI/2,sz:.9}));
+  elbow.add(part(geo('watch-face',()=>new THREE.CylinderGeometry(.024,.024,.012,20)),gold?buckle:M('#c9ced3',GOLD),{x:-.068,y:-.27,rz:PI/2}),part(geo('watch-glass',()=>new THREE.CircleGeometry(.019,20)),M('#f4f1ea',{roughness:.2}),{x:-.0745,y:-.27,ry:-PI/2}));}
+ if(w==='smart'){elbow.add(part(ring(.066,.012),M('#1e1e22',{roughness:.6}),{y:-.27,rx:PI/2,sz:.9}),part(rbox(.012,.045,.04,.006),M('#111'),{x:-.068,y:-.27}),part(G.box,M('#38d8ff',{emissive:'#1a6f8a',emissiveIntensity:.8}),{x:-.0745,y:-.27,sx:.002,sy:.034,sz:.03}));}
+ if(w==='pulsera'){const list=[];for(let i=0;i<14;i++){const a=2*PI*i/14;list.push([Math.cos(a)*.07,-.27,Math.sin(a)*.063,.011]);}
+  elbow.add(part(geo('beads',()=>balls(list,G.lowSphere)),M(look.accent,{roughness:.4})));}
+ // Headphones: over the head, or around the neck when a hat is on.
+ if(look.phones){const pad=M('#1e1e22',{roughness:.6}),band=M(look.accent,{roughness:.4});
+  if(look.phones==='cuello'||look.hat){spine.add(part(geo('phones-neck',()=>new THREE.TorusGeometry(.15,.012,8,28,PI)),band,{y:.67,z:-.01,rx:PI/2,sz:.9,rz:PI}));
+   for(const side of [-1,1])spine.add(part(geo('cup',()=>new THREE.CylinderGeometry(.06,.06,.045,20)),pad,{x:side*.13,y:.66,z:.1,rx:.9,rz:side*.5}));}
+  else{head.add(part(geo('phones-band',()=>new THREE.TorusGeometry(.31,.018,8,28,PI)),band,{y:-.03,sy:1.04}));
+   for(const side of [-1,1])head.add(part(geo('cup',()=>new THREE.CylinderGeometry(.06,.06,.045,20)),pad,{x:side*.29,y:-.04,rz:PI/2}),part(geo('cup-ring',()=>new THREE.CylinderGeometry(.064,.064,.02,20)),band,{x:side*.305,y:-.04,rz:PI/2}));}}
+ return {mate};
 }
 // Legs: jeans with seams and turned-up hems, chinos, joggers with a stripe, or shorts.
 function buildLegs(legs,look,m,skirt){
@@ -507,13 +607,15 @@ export function buildPerson(look,{waiter=false}={}){
  const robot=look.robot,person=!robot&&!waiter;
  if(waiter)look={...look,outfit:'camisa',legs:'chino',feet:'mocasin',shirt:'#f4f1ea',pants:'#1e1e22',shoes:'#2a1d14',accent:'#7a2f2f'};
  const skin=M(robot?'#b9c4cc':look.skin,{roughness:robot?.35:.62,metalness:robot?.5:0});
- const shirt=robot?M('#8e9aa4',{metalness:.4}):look.outfit==='rayas'?stripes(look.shirt):look.outfit==='sueter'?texMat('wool',look.shirt,ribs(),{roughness:.95}):M(look.shirt,{roughness:.8});
+ // Under a vest the arms and chest show the T-shirt (in the detail color); a flannel is checked.
+ const shirt=robot?M('#8e9aa4',{metalness:.4}):look.outfit==='rayas'?stripes(look.shirt):look.outfit==='sueter'?texMat('wool',look.shirt,ribs(),{roughness:.95})
+  :look.outfit==='cuadros'?plaid(look.shirt):look.outfit==='chaleco'?M(!look.detail||look.detail===look.shirt?'#f4f1ea':look.detail,{roughness:.8}):M(look.shirt,{roughness:.8});
  const pants=M(robot?'#5d6873':look.pants,{metalness:robot?.4:0,roughness:.85}),shoe=M(robot?'#3b444c':look.shoes||'#2a1d14',{roughness:.6});
  const female=person&&look.female,dress=person&&look.outfit==='vestido',skirt=person&&look.outfit==='pollera';
  const hips=new THREE.Group();hips.position.y=HIP_H;body.add(hips);
  hips.add(part(G.sphere,dress?shirt:pants,{y:.02,sx:female?.265:.25,sy:.15,sz:.18}));
  const spine=new THREE.Group();spine.position.y=.08;hips.add(spine);
- spine.add(part(capsule(female?.21:.23,.36),shirt,{y:.3,sx:female?.95:1,sz:.78}));
+ spine.add(part(capsule(female?.21:.23,.36),person&&TANKS.has(look.outfit)?skin:shirt,{y:.3,sx:female?.95:1,sz:.78}));
  if(dress||skirt)hips.add(part(geo('skirt'+(dress?1:0),()=>{const pts=[];for(let i=0;i<=10;i++){const t=i/10;pts.push(new THREE.Vector2(lerp(.235,dress?.42:.38,t)+Math.sin(t*PI)*.02,-t*(dress?.62:.5)));}
   const g=new THREE.LatheGeometry(pts,36);g.translate(0,.08,0);return g;}),M(dress?look.shirt:look.pants,{side:THREE.DoubleSide,roughness:.8})));
  if(waiter){spine.add(part(rbox(.4,.5,.05,.02),M('#1e1e22'),{y:.26,z:.15}));spine.add(part(G.box,M('#7a2f2f'),{y:.6,z:.2,sx:.12,sy:.05,sz:.03}));}
@@ -524,7 +626,7 @@ export function buildPerson(look,{waiter=false}={}){
  if(robot){head.add(part(rbox(.46,.4,.42,.06),skin));const eye=M('#7ff0ff',{emissive:'#38d8ff',emissiveIntensity:1.6});
   head.add(part(rbox(.36,.14,.02,.01),M('#2e3b44'),{y:.03,z:.21}),part(G.lowSphere,eye,{x:-.08,y:.03,z:.225,sx:.04,sy:.04,sz:.02}),part(G.lowSphere,eye,{x:.08,y:.03,z:.225,sx:.04,sy:.04,sz:.02}),
    part(G.box,skin,{y:.28,sx:.03,sy:.16,sz:.03}),part(G.lowSphere,M('#ff6b6b',{emissive:'#ff3b3b',emissiveIntensity:1}),{y:.38,sx:.05,sy:.05,sz:.05}));}
- else{const L={hair:look.hair||'#1f1a17',style:look.style||'short',face:look.face??'',hat:waiter?'':look.hat||'',accent:look.accent,female};
+ else{const L={hair:look.hair||'#1f1a17',beard:look.beard,style:look.style||'short',face:look.face??'',hat:waiter?'':look.hat||'',accent:look.accent,female};
   buildFace(head,skull,{...L,hair:L.hair},skin);
   tail=buildHair(skull,L,L.hat);
   if(L.hat)buildHat(head,skull,L);
@@ -544,7 +646,9 @@ export function buildPerson(look,{waiter=false}={}){
   knee.userData.joint=part(G.sphere,legMat,{sx:.093,sy:.093,sz:.093});knee.add(knee.userData.joint);
   legs[side]={thigh,knee};
  }
+ let carried={mate:null};
  if(person||waiter){buildTop(spine,arms,look,{shirt,skin});buildLegs(legs,look,{pants,skin},dress||skirt);}
+ if(person)carried=buildExtras(spine,arms,head,look,female);
  for(const side of [-1,1]){const knee=legs[side].knee;
   if(robot)knee.add(part(rbox(.16,.09,.3,.03),shoe,{y:FLOOR+.045,z:.06}));else buildShoe(knee,look,{shoe});}
  const h=person?look.height||1:1;body.scale.setScalar(h);
@@ -552,7 +656,7 @@ export function buildPerson(look,{waiter=false}={}){
  const shadowBlob=new THREE.Mesh(geo('blob',()=>new THREE.CircleGeometry(.42,24)),blobMat);shadowBlob.rotation.x=-PI/2;shadowBlob.position.y=.015;root.add(shadowBlob);
  root.traverse(o=>{if(o.isMesh&&o!==shadowBlob)o.castShadow=true;});
  const dispose=()=>root.traverse(o=>{if(o.isMesh&&o.userData.own)o.geometry.dispose();});
- return {root,body,hips,spine,neck,head,arms,legs,tails:tail||[],robot,dispose,height:h,phase:Math.random()*6,t:Math.random()*10,sit:0,lean:0,side:0,look:0,sway:0};
+ return {root,body,hips,spine,neck,head,arms,legs,tails:tail||[],robot,dispose,height:h,mate:carried.mate,termo:person&&!!look.mate,phase:Math.random()*6,t:Math.random()*10,sit:0,lean:0,side:0,look:0,sway:0};
 }
 const blobMat=new THREE.MeshBasicMaterial({color:'#000',transparent:true,opacity:.22,depthWrite:false});
 
@@ -607,6 +711,8 @@ export function animate(p,{speed=0,accel=0,turn=0,sit=0,carry=false,playing=fals
   if(rr>0){sx=lerp(sx,restBack?.55:-1.2,rr);ex=lerp(ex,restBack?-.12:-1.05,rr);sz=lerp(sz,side*(restBack?.2:.22),rr);}
   if(b>0){if(handsDown){sx=lerp(sx,-.42,b);ex=lerp(ex,-.62,b);sz=lerp(sz,side*.1,b);}
    else{const rx=playing?-1.05+Math.max(0,Math.sin(p.t*1.7+side*1.3))*-.25:-.95;sx=lerp(sx,rx,b);ex=lerp(ex,-.75,b);sz=lerp(sz,side*.12,b);}}
+  // The left arm keeps the thermos pressed to the side; with a mate the forearm stays forward.
+  if(side===-1&&p.termo&&!carry){sz=lerp(side*.2,sz,b);if(p.mate){sx=lerp(-.18+Math.sin(p.t*1.3)*.03+armWalk*.25,sx,b*.6);ex=lerp(-1.3,-1.2,b);}else sx=lerp(armWalk*.2,sx,b);}
   // The right arm throws a card (reach forward and flick) or deals (quick flicks toward each player).
   const g=p.gesture,gk=g?(now-g.start)/g.dur:2;
   const pose=g&&gk>=0&&gk<1&&EMOTE_POSE[g.kind]?EMOTE_POSE[g.kind](side,now/1000):null;
@@ -620,5 +726,6 @@ export function animate(p,{speed=0,accel=0,turn=0,sit=0,carry=false,playing=fals
   if(holding&&side===1&&!pose&&!(gk>=0&&gk<1)){sx=lerp(-.15+Math.sin(p.t*1.3)*.03,sx,b*.5);ex=-1.35;sz=.08;}
   A.shoulder.rotation.x=sx;A.shoulder.rotation.z=sz;A.elbow.rotation.x=ex;
   if(side===1&&p.heldMesh)p.heldMesh.rotation.x=-(sx+ex);
+  if(side===-1&&p.mate)p.mate.rotation.x=-(sx+ex);
  }
 }
