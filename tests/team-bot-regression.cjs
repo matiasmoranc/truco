@@ -102,6 +102,9 @@ test('Rivals use the declared envido and shown cards: 35 with a 12 and a 5 shown
  r.playedBy={player1:2,player2:2,player3:2,player4:1};
  s.hands={player1:[c('♣',6)],player2:[c('♠',3)],player3:[c('♦',2)],player4:[c('♥',2),c('♣',5)]};
  r.turn='player4';r.envidoClosed=true;r.flors={};
+ // The random deal of newTeamSession sometimes (about 1 in 40) has a flor: its pending song would make the bot
+ // wait instead of answering. The hands are replaced above, so no flor is left from that deal.
+ Object.assign(r,{florFollow:null,florDeferred:null,florWinner:null,florPaid:{},florSettled:true,florClosed:true,florCompared:false});
  r.envidoAudit={winner:'player3',value:35,stake:2,reveals:{player3:35,player4:-1,player1:-1,player2:-1},order:['player3','player4','player1','player2'],settled:true};
  const options=rivalOptions(s,'player2',unseenCards(s,'player2'));
  assert.deepEqual(options.player3.map(h=>h.map(x=>x.id)),[['oro-2']]);
