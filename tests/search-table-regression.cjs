@@ -23,3 +23,10 @@ test('"Buscar gente en línea": with nobody joining, a bot takes the other seat 
  const joined=joinTable(make(),{code:'ABCDE',uid:'b',name:'Beto',now:1500});
  assert.throws(()=>act(joined,'a',{kind:'add-bot'}));
 });
+
+test('A tournament names the bot that sits down (it must match its uid in the bracket)',()=>{
+ const m=act(make(),'a',{kind:'add-bot',botName:'Bot Inés'}).matches.m1;
+ assert.equal(m.players.player2.name,'Bot Inés');assert.equal(m.players.player2.uid,'house_Bot_In_s');
+ // Any other name is ignored: a random house bot sits instead.
+ assert.match(act(make(),'a',{kind:'add-bot',botName:'Mati93'}).matches.m1.players.player2.name,/^Bot /);
+});

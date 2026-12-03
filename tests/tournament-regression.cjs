@@ -39,7 +39,6 @@ test('Only an approved payment in pesos for the full price counts',()=>{
  assert.ok(!core.paymentCounts({status:'approved',currency_id:'UYU',transaction_amount:199},200));
  assert.deepEqual(core.parseReference('tabc:uid_1'),{tid:'tabc',uid:'uid_1'});
  assert.equal(core.parseReference('x:y:z'),null);
- assert.equal(core.phoneDigits('099 123 456'),'099 123 456');assert.equal(core.phoneDigits('abc'),null);
 });
 
 // A tiny in-memory database with the calls the service uses.
@@ -62,14 +61,14 @@ test('A Mercado Pago notice marks the person as paid only after reading the paym
   if(url.endsWith('/v1/payments/55'))return {ok:true,json:async()=>({status:'approved',currency_id:'UYU',transaction_amount:200,external_reference:'t1:u1'})};
   return {ok:false,status:404,json:async()=>({})};};
  const service=createTournamentService({db,mpToken:()=>'TEST',liveSecret:()=>'s',webhookUrl:'https://hook',fetchImpl,now:()=>1000});
- const pay=await service.startPayment({uid:'u1',name:'Ana'},{tid:'t1',phone:'099123456'});
+ const pay=await service.startPayment({uid:'u1',name:'Ana'},{tid:'t1'});
  assert.equal(pay.url,'https://mp/pay');
  assert.equal(db.data.tournamentEntries.t1.u1.status,'pending');
- await assert.rejects(service.startPayment({uid:'u2',name:'Bea'},{tid:'t1',phone:'099123456'}),/acceso/);
+ await assert.rejects(service.startPayment({uid:'u2',name:'Bea'},{tid:'t1'}),/acceso/);
  await service.paymentNotice('55');
  assert.equal(db.data.tournamentEntries.t1.u1.status,'paid');
  assert.deepEqual(db.data.tournaments.t1.players,{u1:{name:'Ana'}});
- assert.deepEqual((await service.startPayment({uid:'u1',name:'Ana'},{tid:'t1',phone:'099123456'})),{paid:true});
+ assert.deepEqual((await service.startPayment({uid:'u1',name:'Ana'},{tid:'t1'})),{paid:true});
 });
 
 test('Starting draws the bracket with the people who paid and opens the table',async()=>{
@@ -86,4 +85,179 @@ test('Starting draws the bracket with the people who paid and opens the table',a
  db.data.tournamentResults={t1:{r0m0:{winner:'u2',reason:'played'}}};
  await service.step('t1');
  const done=db.data.tournaments.t1;assert.equal(done.status,'done');assert.equal(done.champion.uid,'u2');assert.equal(db.data.tournamentIndex.t1,'done');
+});
+
+// ---- Grupos + Copa ----
+function playAll(t,pick=m=>m.a.uid,limit=400){
+ const results={};let open=core.advance(t,results,1000,seq());
+ for(let guard=0;guard<limit&&t.status==='playing';guard++){
+  if(!open.length)break;
+  for(const m of open)results[m.key]={winner:pick(m),reason:'played',points:{[m.a.uid]:30,[m.b.uid]:12}};
+  open=core.advance(t,results,2000,seq());
+ }
+ return results;
+}
+test('Groups: everyone plays everyone once, one match per player per fecha',()=>{
+ const groups=core.buildGroups(people(10),4,seq());
+ assert.deepEqual(groups.map(g=>g.players.length).sort(),[3,3,4]);
+ for(const g of groups){
+  const n=g.players.length;assert.equal(g.matches.length,n*(n-1)/2);
+  const pairs=new Set(g.matches.map(m=>[m.a.uid,m.b.uid].sort().join('-')));assert.equal(pairs.size,g.matches.length);
+  for(const f of new Set(g.matches.map(m=>m.fecha))){const ids=g.matches.filter(m=>m.fecha===f).flatMap(m=>[m.a.uid,m.b.uid]);assert.equal(new Set(ids).size,ids.length);}
+ }
+});
+test('Groups: a player only gets the next fecha once both are free',()=>{
+ const t={status:'playing',format:'groups',phase:'groups',qualify:2,targetPoints:30,groups:core.buildGroups(people(4),4,seq())};
+ const open=core.advance(t,{},0,seq());
+ assert.equal(open.length,2);assert.ok(open.every(m=>m.fecha===0));
+ const [m0]=open;
+ const next=core.advance(t,{[m0.key]:{winner:m0.a.uid,reason:'played',points:{[m0.a.uid]:30,[m0.b.uid]:10}}},0,seq());
+ assert.ok(next.every(m=>m.fecha===0),'fecha 2 waits: each fecha 2 match has a player still busy in fecha 1');
+ const g=t.groups[0];assert.equal(g.table[0].uid,m0.a.uid);assert.equal(g.table[0].tf,30);
+});
+test('Groups + Copa with 40 players: 10 groups, 20 to the cup, cross-group first round, a champion',()=>{
+ const t={status:'playing',format:'groups',phase:'groups',qualify:2,targetPoints:30,groups:core.buildGroups(people(40),4,seq())};
+ assert.equal(t.groups.length,10);
+ playAll(t,m=>m.a.uid<m.b.uid?m.a.uid:m.b.uid);
+ assert.equal(t.phase,'cup');assert.equal(t.status,'done');assert.ok(t.champion?.uid);
+ const first=t.rounds[0];assert.equal(first.length,16);
+ const real=first.filter(m=>m.a&&m.b);assert.equal(real.length,4);
+ for(const m of real)assert.notEqual(m.a.from.split(' ')[1],m.b.from.split(' ')[1]);
+ assert.equal(t.rounds.length,5);
+});
+test('Groups with 4 players and 1 qualifier is a league: the group winner is the champion',()=>{
+ const t={status:'playing',format:'groups',phase:'groups',qualify:1,targetPoints:30,groups:core.buildGroups(people(4),4,seq())};
+ playAll(t,m=>m.a.uid<m.b.uid?m.a.uid:m.b.uid);
+ assert.equal(t.status,'done');assert.equal(t.champion.uid,'u0');assert.equal(t.rounds,undefined);
+});
+test('Groups with 4 players and 2 qualifiers ends in a final between the top two',()=>{
+ const t={status:'playing',format:'groups',phase:'groups',qualify:2,targetPoints:30,groups:core.buildGroups(people(4),4,seq())};
+ playAll(t,m=>m.a.uid<m.b.uid?m.a.uid:m.b.uid);
+ assert.equal(t.rounds.length,1);assert.deepEqual([t.rounds[0][0].a.uid,t.rounds[0][0].b.uid].sort(),['u0','u1']);
+ assert.equal(t.champion.uid,'u0');
+});
+test('Table: wins first, then tantos difference; a walkover counts as a win by the full score',()=>{
+ const g={players:people(3),matches:[
+  {key:'g0m0',fecha:0,a:{uid:'u0'},b:{uid:'u1'},status:'done',winner:'u0',points:{u0:30,u1:28}},
+  {key:'g0m1',fecha:1,a:{uid:'u1'},b:{uid:'u2'},status:'done',winner:'u1',points:{u1:30,u2:5}},
+  {key:'g0m2',fecha:2,a:{uid:'u2'},b:{uid:'u0'},status:'done',winner:'u2',points:{u2:30,u0:29}}]};
+ const table=core.standings(g);
+ assert.deepEqual(table.map(r=>r.uid),['u1','u0','u2']);assert.equal(table[0].pg,1);
+ const t={status:'playing',format:'groups',phase:'groups',qualify:1,targetPoints:20,groups:core.buildGroups(people(2),4,seq())};
+ const open=core.advance(t,{},0,seq());
+ core.advance(t,{[open[0].key]:{winner:open[0].b.uid,reason:'walkover'}},0,seq());
+ assert.equal(t.groups[0].matches[0].points[open[0].b.uid],20);assert.equal(t.champion.uid,open[0].b.uid);
+});
+test('Starting a groups tournament draws groups and opens the fecha 1 tables',async()=>{
+ const entries={};for(let i=0;i<8;i++)entries['u'+i]={name:'P'+i,status:'paid'};
+ const db=memoryDb({tournaments:{t1:{name:'Liga',price:10,size:8,targetPoints:10,status:'open',startsAt:0,format:'groups',groupSize:4,qualify:2}},tournamentIndex:{t1:'open'},tournamentEntries:{t1:entries}});
+ const opened=[];
+ const fetchImpl=async(url,init)=>{opened.push(JSON.parse(init.body));return {ok:true,json:async()=>({ok:true})};};
+ const service=createTournamentService({db,mpToken:()=>'TEST',liveSecret:()=>'s',webhookUrl:'https://hook',fetchImpl,now:()=>5000});
+ await service.clock();
+ const t=db.data.tournaments.t1;
+ assert.equal(t.phase,'groups');assert.equal(t.groups.length,2);assert.equal(opened.length,4);
+ assert.ok(opened.every(o=>/^g\d+m\d+$/.test(o.key)));
+ assert.ok(t.groups.every(g=>g.matches.filter(m=>m.status==='ready').length===2));
+ await service.decide('t1',opened[0].key,opened[0].players[0].uid);
+ assert.equal(db.data.tournamentResults.t1[opened[0].key].winner,opened[0].players[0].uid);
+});
+test('The form: cupo 4 to 64, groups need a size and 1 or 2 qualifiers',()=>{
+ const base={name:'Copa',rules:'x',prize:'y',price:100,targetPoints:30,startsAt:Date.UTC(2027,0,1)};
+ assert.equal(core.cleanTournament({...base,size:40}).format,'knockout');
+ assert.throws(()=>core.cleanTournament({...base,size:3}),/cupo/);
+ assert.throws(()=>core.cleanTournament({...base,size:65}),/cupo/);
+ const g=core.cleanTournament({...base,size:40,format:'groups',groupSize:4,qualify:2});assert.equal(g.groupSize,4);assert.equal(g.qualify,2);
+ assert.throws(()=>core.cleanTournament({...base,size:12,format:'groups',groupSize:7,qualify:2}),/grupos/);
+ assert.throws(()=>core.cleanTournament({...base,size:12,format:'groups',groupSize:4,qualify:3}),/Pasan/);
+});
+test('Empezar ahora without 2 paid keeps it open; a canceled one can be reopened with a new hour',async()=>{
+ const db=memoryDb({tournaments:{t1:{name:'Copa',rules:'x',prize:'y',price:10,size:4,targetPoints:10,status:'open',startsAt:9e12,format:'knockout'}},tournamentIndex:{t1:'open'},tournamentEntries:{t1:{u1:{name:'Ana',status:'pending'}}}});
+ const service=createTournamentService({db,mpToken:()=>'T',liveSecret:()=>'s',webhookUrl:'h',fetchImpl:async()=>({ok:true,json:async()=>({})}),now:()=>Date.UTC(2026,5,1)});
+ await assert.rejects(service.startNow('t1'),/sigue abierto/);
+ assert.equal(db.data.tournaments.t1.status,'open');
+ Object.assign(db.data.tournaments.t1,{status:'canceled',cancelReason:'Menos de 2 inscriptos.'});db.data.tournamentIndex.t1='canceled';
+ const input={id:'t1',name:'Copa',rules:'x',prize:'y',price:10,size:4,targetPoints:10,format:'knockout'};
+ await assert.rejects(service.save({...input,startsAt:Date.UTC(2026,1,1)}),/todavía no pasaron/);
+ await service.save({...input,startsAt:9e12});
+ assert.equal(db.data.tournaments.t1.status,'open');assert.equal(db.data.tournamentIndex.t1,'open');assert.equal(db.data.tournaments.t1.cancelReason,undefined);
+});
+test('A free tournament: Inscribirme signs up without Mercado Pago, no phone asked even with a prize, and you can leave',async()=>{
+ const base={name:'Copa',rules:'x',price:0,size:4,targetPoints:30,startsAt:Date.UTC(2027,0,1)};
+ const clean=core.cleanTournament({...base,prize:''});assert.equal(clean.price,0);assert.equal(clean.prize,'');
+ assert.throws(()=>core.cleanTournament({...base,price:-1}),/monto/);
+ const db=memoryDb({tournaments:{t1:{...clean,status:'open',startsAt:9e12}},tournamentAccess:{t1:{u1:{name:'Ana'}}}});
+ let calls=0;
+ const service=createTournamentService({db,mpToken:()=>'T',liveSecret:()=>'s',webhookUrl:'h',fetchImpl:async()=>{calls++;return {ok:true,json:async()=>({})};},now:()=>1000});
+ assert.deepEqual(await service.startPayment({uid:'u1',name:'Ana'},{tid:'t1'}),{joined:true});
+ assert.equal(calls,0);assert.equal(db.data.tournamentEntries.t1.u1.status,'paid');assert.deepEqual(db.data.tournaments.t1.players,{u1:{name:'Ana'}});
+ await service.leave({uid:'u1'},'t1');
+ assert.equal(db.data.tournamentEntries.t1.u1,undefined);assert.equal(db.data.tournaments.t1.players.u1,undefined);
+ db.data.tournaments.t1.prize='Una medialuna';
+ assert.deepEqual(await service.startPayment({uid:'u1',name:'Ana'},{tid:'t1'}),{joined:true});
+});
+test('Bots: two bots never get a table (drawn at once); a bot against a person gets one',()=>{
+ const bots=core.BOT_NAMES.slice(0,3).map(name=>({uid:core.botUid(name),name}));
+ const t={status:'playing',format:'groups',phase:'groups',qualify:2,targetPoints:30,groups:core.buildGroups([...bots,{uid:'u1',name:'Ana'}],4,seq())};
+ const open=core.advance(t,{},0,seq());
+ assert.ok(open.every(m=>[m.a.uid,m.b.uid].includes('u1')),'only the matches with the person need a table');
+ assert.ok(t.groups[0].matches.filter(m=>m.status==='done').every(m=>core.isBot(m.a)&&core.isBot(m.b)&&m.points[m.winner]===30));
+ assert.equal(core.botUid('Bot Inés'),'house_Bot_In_s');
+});
+test('The admin fills free seats with bots and can take one out',async()=>{
+ const db=memoryDb({tournaments:{t1:{name:'Copa',price:0,size:4,targetPoints:10,status:'open',startsAt:9e12}},tournamentEntries:{t1:{u1:{name:'Ana',status:'paid'}}}});
+ const service=createTournamentService({db,mpToken:()=>'T',liveSecret:()=>'s',webhookUrl:'h',fetchImpl:async()=>({ok:true,json:async()=>({})}),now:()=>1000});
+ assert.equal(await service.addBots('t1',10),3);
+ const bots=Object.entries(db.data.tournamentEntries.t1).filter(([,e])=>e.bot);
+ assert.equal(bots.length,3);assert.equal(Object.keys(db.data.tournaments.t1.players).length,3);
+ await assert.rejects(service.addBots('t1',1),/completo/);
+ await service.removeBot('t1',bots[0][0]);
+ assert.equal(db.data.tournamentEntries.t1[bots[0][0]],undefined);
+ await assert.rejects(service.removeBot('t1','u1'),/no es un bot/);
+});
+test('Full: the cruces are drawn before the start, the start plays them, a freed seat clears them; the champion is listed',async()=>{
+ const db=memoryDb({tournaments:{t1:{name:'Copa',price:0,size:4,targetPoints:10,status:'open',startsAt:9e12,players:{u1:{name:'Ana'}}}},tournamentIndex:{t1:'open'},
+  tournamentEntries:{t1:{u1:{name:'Ana',status:'paid'}}}});
+ let clock=1000;
+ const service=createTournamentService({db,mpToken:()=>'T',liveSecret:()=>'s',webhookUrl:'h',fetchImpl:async()=>({ok:true,json:async()=>({})}),now:()=>clock});
+ await service.addBots('t1',2);
+ assert.equal(db.data.tournaments.t1.draw,undefined,'3 of 4: no cruces yet');
+ await service.addBots('t1',1);
+ const draw=db.data.tournaments.t1.draw;
+ assert.ok(draw?.rounds?.[0]?.length===2,'4 of 4: the two semifinals are drawn');
+ const bot=Object.keys(db.data.tournaments.t1.players).find(u=>u!=='u1');
+ await service.removeBot('t1',bot);
+ assert.equal(db.data.tournaments.t1.draw,undefined,'a freed seat clears them');
+ await service.addBots('t1',1);
+ const again=structuredClone(db.data.tournaments.t1.draw);assert.ok(again.rounds);
+ db.data.tournaments.t1.startsAt=0;clock=5000;
+ await service.clock();
+ const t=db.data.tournaments.t1;
+ assert.equal(t.status,'playing');assert.equal(t.draw,undefined);
+ assert.deepEqual(t.rounds[0].map(m=>[m.a.uid,m.b.uid]),again.rounds[0].map(m=>[m.a.uid,m.b.uid]),'the start plays the cruces shown');
+ // Finish it by hand: the champion goes to the public list.
+ for(const m of t.rounds[0])db.data.tournamentResults={...db.data.tournamentResults,t1:{...db.data.tournamentResults?.t1,[m.key]:{winner:m.a.uid,reason:'admin'}}};
+ await service.step('t1');
+ const final=db.data.tournaments.t1.rounds[1][0];
+ if(db.data.tournaments.t1.status!=='done'){db.data.tournamentResults.t1[final.key]={winner:final.a.uid,reason:'admin'};await service.step('t1');}
+ assert.equal(db.data.tournaments.t1.status,'done');
+ assert.equal(db.data.tournamentChampions.t1.champion.uid,db.data.tournaments.t1.champion.uid);
+ assert.equal(db.data.tournamentChampions.t1.players,4);
+});
+test('Groups: the draw when full is groups, kept while the same people stay',()=>{
+ const t={status:'open',format:'groups',groupSize:4,size:8,players:Object.fromEntries(Array.from({length:8},(_,i)=>['u'+i,{name:'P'+i}]))};
+ const a=core.drawNow(t,seq());assert.equal(a.groups.length,2);
+ t.draw=a;assert.equal(core.drawNow(t,seq()),a);
+ delete t.players.u3;assert.equal(core.drawNow(t,seq()),null);
+});
+test('Borrar torneo: only a finished or canceled one; it leaves the index, Campeones and everyone\'s list',async()=>{
+ const db=memoryDb({tournaments:{t1:{status:'done',players:{a:{name:'A'}}},t2:{status:'open'}},tournamentIndex:{t1:'done',t2:'open'},
+  tournamentChampions:{t1:{name:'X'}},tournamentAccess:{t1:{b:{name:'B'}}},myTournaments:{a:{t1:true},b:{t1:true,t2:true}},tournamentEntries:{t1:{a:{status:'paid'}}}});
+ const service=createTournamentService({db,mpToken:()=>'TEST',liveSecret:()=>'s',webhookUrl:'https://hook',fetchImpl:async()=>({ok:true,json:async()=>({})}),now:()=>1});
+ await assert.rejects(service.remove('t2'));
+ await service.remove('t1');
+ const v=async p=>(await db.ref(p).get()).val();
+ assert.equal(await v('tournaments/t1'),null);assert.equal(await v('tournamentIndex/t1'),null);assert.equal(await v('tournamentChampions/t1'),null);
+ assert.equal(await v('myTournaments/a/t1'),null);assert.equal(await v('myTournaments/b/t1'),null);assert.equal(await v('myTournaments/b/t2'),true);
+ assert.deepEqual(await v('tournamentEntries/t1/a'),{status:'paid'});
 });

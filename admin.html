@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="es"><head><meta charset="utf-8">
-  <meta name="robots" content="noindex, nofollow"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Administración · Truco Uruguayo</title><link rel="stylesheet" href="admin.css?v=37"></head>
+  <meta name="robots" content="noindex, nofollow"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Administración · Truco Uruguayo</title><link rel="stylesheet" href="admin.css?v=41"><link rel="stylesheet" href="tournament-view.css?v=20261203-torneo9"></head>
 <body>
 <section id="access" class="access"><div class="access-card"><img src="assets/truco-v3.png" alt=""><small class="game-name">TRUCO URUGUAYO</small><h1>Administración</h1><select class="game-picker" aria-label="Juego"><option value="uy">Truco Uruguayo</option><option value="ar">Truco Argentino</option></select><p id="identity"></p><p id="access-status">Verificando sesión…</p><button id="login" class="primary" hidden>Continuar con Google</button><button id="switch-account" hidden>Usar otra cuenta</button><a href="./">Volver al juego</a></div></section>
 <div id="console" class="shell" hidden>
@@ -20,6 +20,7 @@
    <button data-tab="retention"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>Retención</button>
    <button data-tab="chat"><svg viewBox="0 0 24 24"><path d="M3 6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H9l-5 4V6Z"/><path d="M8 9h8M8 13h5"/></svg>Chat</button>
    <button data-tab="tournaments"><svg viewBox="0 0 24 24"><path d="M8 4h8v5a4 4 0 0 1-8 0V4ZM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8 21h8M10 17h4v4"/></svg>Torneos</button>
+   <button data-tab="ads"><svg viewBox="0 0 24 24"><path d="M3 11v2a2 2 0 0 0 2 2h1l4 4V5L6 9H5a2 2 0 0 0-2 2ZM14 8a5 5 0 0 1 0 8M17 5a9 9 0 0 1 0 14"/></svg>Publicidad</button>
    <button data-tab="audit"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Historial</button>
   </nav>
   <div class="sidebar-foot"><button id="logout" hidden>Cerrar sesión</button></div>
@@ -43,7 +44,7 @@
     <article class="panel"><div class="panel-head"><h2>Visitantes · últimos 14 días</h2><div class="legend" data-legend></div></div><div id="visits-mini" class="bar-chart stacked"></div></article>
    </div>
    <article class="panel"><div class="panel-head"><h2>Jugadores con sesión por hora</h2><label>Día<select id="metric-day"></select></label></div><div id="hour-chart" class="bar-chart hours"></div></article>
-   <article class="panel"><div class="panel-head"><h2>Jugadores únicos · últimos 30 días</h2></div><div id="day-chart" class="bar-chart"></div></article>
+   <article class="panel"><div class="panel-head"><h2>Jugadores únicos · últimos 30 días</h2><div class="legend"><span><i style="background:var(--users-old)"></i>Ya registrados</span><span><i style="background:var(--users-new)"></i>Se registraron ese día</span></div></div><div id="day-chart" class="bar-chart"></div></article>
    <article class="panel"><div class="panel-head"><h2>Usuarios registrados · últimos 30 días</h2><div class="legend" data-legend></div></div><div id="signup-day-chart" class="bar-chart stacked"></div></article>
   </section>
 
@@ -106,6 +107,7 @@
    <article class="panel"><div class="panel-head"><h2>Mesas creadas por jugadores · últimos 30 días</h2><div class="legend" data-origin></div></div><div id="table-created-chart" class="bar-chart"></div></article>
    <article class="panel"><div class="panel-head"><h2>Partidas terminadas entre jugadores · últimos 30 días</h2><div class="legend" data-origin></div></div><div id="table-players-chart" class="bar-chart"></div></article>
    <article class="panel"><div class="panel-head"><h2>Partidas terminadas contra la casa · últimos 30 días</h2><div class="legend" data-origin></div></div><div id="table-house-chart" class="bar-chart"></div></article>
+   <article id="house-bot-panel" class="panel house-bot"></article>
    <article id="table-detail" class="panel" hidden><div class="panel-head"><h2 id="table-detail-title"></h2><button id="table-detail-close" type="button">Cerrar</button></div><div id="table-detail-chart" class="bar-chart"></div><div id="table-detail-body"></div></article>
    <div id="reservation-alerts" class="cards"></div>
    <div class="toolbar"><label class="grow">Buscar por jugador o mesa<input id="table-search" type="search" placeholder="Jugador, código o ID"></label><label>Mostrar<select id="table-state"><option value="all">Todas las mesas</option><option value="active">Mesas activas</option><option value="previous">Mesas anteriores</option><option value="finished">Partidas terminadas</option></select></label><label>Ordenar por<select id="table-order"><option value="newest">Más recientes primero</option><option value="oldest">Más antiguas primero</option><option value="points">Más puntos primero</option></select></label></div>
@@ -213,9 +215,10 @@
    <p class="note">Mensajes escritos en las mesas (sin los mensajes rápidos) y en el Lobby Virtual, agrupados por mesa o por día del bar, con todos los jugadores que se sentaron: en dorado los que escribieron. Se guardan 30 días.</p>
   </section>
   <section id="tournaments" hidden></section>
+  <section id="ads" hidden></section>
   <section id="audit" hidden><div id="audit-list" class="cards"></div></section>
   <p id="status" role="status" aria-live="polite"></p>
  </main>
 </div>
 <dialog id="edit"><form id="edit-form"><div class="dialog-head"><h2 id="edit-title"></h2><button type="button" id="close" aria-label="Cerrar">×</button></div><p id="edit-description"></p><label id="value-label">Nuevo valor<input id="value" required></label><div id="level-fields" class="level-fields" hidden><label>Nivel<input id="level-value" type="number" min="1" max="200" step="1"></label><label>Puntos totales<input id="points-value" type="number" min="0" max="1000000" step="0.1"></label><small id="level-preview"></small></div><label id="delete-label" hidden>Escribí el nombre exacto para confirmar<input id="delete-confirm" autocomplete="off"></label><label>Motivo<input id="reason" required minlength="3" maxlength="200" placeholder="Por qué realizás este cambio"></label><p id="edit-error" role="alert"></p><div class="dialog-actions"><button id="cancel" type="button">Cancelar</button><button id="save" class="primary" type="submit">Confirmar cambio</button></div></form></dialog>
-<script type="module" src="admin.js?v=59"></script></body></html>
+<script type="module" src="admin.js?v=73"></script></body></html>

@@ -102,6 +102,10 @@
         "$other": {".validate": false}
       }
     },
+    "adsLive": {
+      ".read": "auth != null && (root.child('adsAccess').child(auth.uid).exists() || root.child('administrators').child(auth.uid).val() === true)",
+      ".write": false
+    },
     "barDecor": {
       ".read": "auth != null",
       ".write": false
@@ -111,6 +115,10 @@
         ".read": "auth != null && root.child('tournamentAccess').child($tid).child(auth.uid).exists()",
         ".write": false
       }
+    },
+    "tournamentChampions": {
+      ".read": "auth != null",
+      ".write": false
     },
     "myTournaments": {
       "$uid": {

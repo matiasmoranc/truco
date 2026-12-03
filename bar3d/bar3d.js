@@ -6,9 +6,12 @@
 import * as THREE from 'three';
 import {CSS2DRenderer,CSS2DObject} from 'three/addons/renderers/CSS2DRenderer.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+import {installDiamondRoom} from './diamond-room.js?v=20261202-diamante1';
+import {installTournamentRoom,drawBoard as drawCruces,TOR,TOR_TABLES} from './tournament-room.js?v=20261203-torneo2';
 import {HEIGHTS,U,SEAT_H,MAX_SPEED,lerp,smooth,clamp01,SKINS,HAIRS,SHIRT_COLORS,PANTS,SHOES,customLooks,defaultLook,looks,lookKey,isBot,hashOf,M,G,geo,capsule,dome,ring,part,buildPerson as makePerson,animate,EMOTES} from './people.js?v=20261128-cambiador1';
 import {openFittingRoom} from './fitting-room.js?v=20261128-cambiador1';
 import {installDecor} from './decor.js?v=20261201-decor1';
+import {installAdWall} from './ad-wall.js?v=20261203-ads1';
 
 import {firebaseConfig} from '/firebase-config.js?v=20261016-auth-domain';
 
@@ -72,7 +75,18 @@ const shirtOf=uid=>{let h=7;for(const c of String(uid))h=(h*31+c.charCodeAt(0))>
 // ---------- tables and the waiter ----------
 // Grid cells for tables, under the counter. A slot keeps its cell while it exists.
 const COLS=[200,500,800,1100,1400],ROW0=560,ROW_H=310,MAX_ROWS=6;
-const cellAt=i=>({x:COLS[i%COLS.length],y:ROW0+Math.floor(i/COLS.length)*ROW_H});
+// The Diamante room (bar3d/diamond-room.js), beside the bar on its left wall: only level 30 or more goes in
+// (the server says so: state.me.diamond). Its three tables are cells 100-102 of the layout.
+const DIA={x0:-820,x1:0,y0:1420,y1:2260,door:{y0:1770,y1:1910}},DIA_CELLS=[100,101,102],DIA_TABLES=[{x:-300,y:1600},{x:-300,y:1840},{x:-300,y:2080}];
+const isDiaCell=i=>DIA_CELLS.includes(i),inDia=(x,y)=>x<0&&x>DIA.x0&&y>DIA.y0&&y<DIA.y1;
+const iAmDiamond=()=>!!state.me?.diamond;
+// The tournament room (bar3d/tournament-room.js), on the same wall closer to the counter: only the people signed up
+// in a tournament see it and go in (state.me.tourney = its id). Its tables are cells 200-205: its matches in play.
+const TOR_CELLS=[200,201,202,203,204,205],isTorCell=i=>TOR_CELLS.includes(i),inTor=(x,y)=>x<0&&x>TOR.x0&&y>TOR.y0&&y<TOR.y1;
+const iAmTourney=()=>!!state.me?.tourney;
+// Which doors one may go through: 1 the Diamante room, 2 the tournament room (others: all, the server checks them).
+const myDoors=()=>(iAmDiamond()?1:0)|(iAmTourney()?2:0);
+const cellAt=i=>isTorCell(i)?{...TOR_TABLES[i-200]}:isDiaCell(i)?{...DIA_TABLES[i-100]}:({x:COLS[i%COLS.length],y:ROW0+Math.floor(i/COLS.length)*ROW_H});
 const tableKind=t=>t?.mode==='2v2'||Object.keys(t?.players||{}).length>2?'2v2':'1v1';
 const botUid=uid=>/^(bot:|house_)/.test(String(uid||''));
 // The server lays the room out (cloudflare/src/bar-core.js barLayout) so every page, 2D or 3D, shows each
@@ -92,16 +106,19 @@ function syncSlots(initial){
   // A table being taken away whose place now holds another one: the old one goes now, and the new one is
   // brought (by the waiter at the back when it was asked for), not swapped in on the spot.
   if(c&&slot.leaving){state.slots=state.slots.filter(o=>o!==slot);state.trips=state.trips.filter(t=>t.slot!==slot);fondo.trips=fondo.trips.filter(t=>t.slot!==slot);continue;}
-  if(c){slot.code=c.c||null;slot.kind=c.k;slot.p=c.c?null:c.p??null;slot.by=c.by||null;slot.leaving=false;continue;}
+  if(slot.tor&&!iAmTourney()){state.slots=state.slots.filter(o=>o!==slot);continue;}
+  if(c){slot.code=c.c||null;slot.kind=c.k==='2v2'?'2v2':'1v1';slot.p=c.c?null:c.p??null;slot.by=c.by||null;slot.leaving=false;continue;}
   if(slot.leaving)continue;slot.code=null;
-  // Gone: the waiter takes it away (on the first look, or not set down yet, it just goes).
-  if(initial||!slot.placed){state.slots=state.slots.filter(o=>o!==slot);state.trips=state.trips.filter(t=>t.slot!==slot);fondo.trips=fondo.trips.filter(t=>t.slot!==slot);}
+  // Gone: the waiter takes it away (on the first look, or not set down yet, it just goes). A tournament table just goes.
+  if(initial||!slot.placed||slot.tor){state.slots=state.slots.filter(o=>o!==slot);state.trips=state.trips.filter(t=>t.slot!==slot);fondo.trips=fondo.trips.filter(t=>t.slot!==slot);}
   else{slot.leaving=true;(slot.p?fondo.trips:state.trips).push({type:'take',slot});}
  }
  for(const [cell,c] of Object.entries(cells)){
-  const i=Number(cell);if(!(i>=0&&i<COLS.length*MAX_ROWS)||state.slots.some(o=>o.cell===i))continue;
-  const slot={id:++slotSeq,kind:c.k==='2v2'?'2v2':'1v1',cell:i,...cellAt(i),code:c.c||null,p:c.c?null:c.p??null,by:c.by||null,placed:!!initial};
-  state.slots.push(slot);if(!initial)(slot.p?fondo.trips:state.trips).push({type:'bring',slot});
+  const i=Number(cell);if(!(i>=0&&i<COLS.length*MAX_ROWS||isDiaCell(i)||isTorCell(i)&&iAmTourney())||state.slots.some(o=>o.cell===i))continue;
+  // The tournament room's tables are there with their match (no waiter brings them).
+  const tor=isTorCell(i);
+  const slot={id:++slotSeq,kind:c.k==='2v2'?'2v2':'1v1',...(isDiaCell(i)?{diamond:true}:{}),...(tor?{tor:true}:{}),cell:i,...cellAt(i),code:c.c||null,p:c.c?null:c.p??null,by:c.by||null,placed:!!initial||tor};
+  state.slots.push(slot);if(!initial&&!tor)(slot.p?fondo.trips:state.trips).push({type:'bring',slot});
  }
  checkMyChair();
  renderCount();
@@ -163,6 +180,22 @@ function stepFondo(now,dt){
  animate(v.person,{speed:Math.hypot(b.vx,b.vy),accel:b.accel||0,turn:b.turnRate||0,carry:carrying,dt,now});
 }
 function fondoSays(text){fondo.say=text;fondo.sayUntil=performance.now()+3500;}
+// The doorman of the Diamante room: he welcomes by name whoever goes in (at most once a minute each), and tells
+// anyone else who comes to the door that it is only for Diamante.
+const doorman={say:'',until:0,greeted:new Map(),warnedAt:0,label:null};
+function doormanSays(text){doorman.say=text;doorman.until=performance.now()+3500;}
+function stepDoorman(now,dt){
+ const at=diaRoom.doormanAt;
+ doorman.label??=(()=>{const l=label('bubble');l.o.position.copy(P(at.x,at.y,2.55));return l;})();
+ for(const w of state.walkers.values()){
+  if(inDia(w.dx,w.dy)&&w.wasOut&&now-(doorman.greeted.get(w.uid)||0)>60000){doorman.greeted.set(w.uid,now);doormanSays('¡Adelante, '+w.name+'! 💎');}
+  w.wasOut=!inDia(w.dx,w.dy);
+ }
+ const me=state.me&&state.walkers.get(state.me.uid);
+ if(me&&!iAmDiamond()&&me.dx<140&&Math.abs(me.dy-diaRoom.door.y)<170&&now-doorman.warnedAt>10000){doorman.warnedAt=now;doormanSays('Solo nivel Diamante 💎');}
+ doorman.label.el.hidden=now>doorman.until;if(!doorman.label.el.hidden)doorman.label.set(doorman.say);
+ animate(diaRoom.doorman,{dt,now});
+}
 const nearFondo=me=>!!me&&Math.hypot(me.dx-fondo.body.dx,me.dy-fondo.body.dy)<190&&!fondo.job;
 function openTableOrder(){
  let k='1v1',p=20;
@@ -234,6 +267,8 @@ const counterMats=[mat('#8a5c34'),mat('#a8703f',{roughness:.4})];for(const m of 
 scene.add(box((WORLD.w-260)*U,1.3,66*U,counterMats[0],(30+(WORLD.w-260)/2)*U,.65,151*U));
 scene.add(box((WORLD.w-260)*U,.08,80*U,counterMats[1],(30+(WORLD.w-260)/2)*U,1.33,151*U));
 const doorMat=mat('#5a3820',{roughness:.7});wallMats.push(doorMat);scene.add(box(.2,3.2,160*U,doorMat,WORLD.w*U-.1,1.6,DOOR.y*U));
+// The Diamante room beside the bar (bar3d/diamond-room.js): walls, sofas, the doorman.
+const diaRoom=installDiamondRoom({scene});
 for(const m of wallMats)m.transparent=true;
 let wallFade=1;
 function fadeWalls(dt){const behind=camera.position.z<.7||camera.position.x>WORLD.w*U-.3;wallFade+=((behind?.12:1)-wallFade)*Math.min(1,dt*8);for(const m of wallMats){m.opacity=wallFade;m.depthWrite=wallFade>.95;}
@@ -317,28 +352,42 @@ const wallClock={hands:[]};
 // stays a few seconds) or for TV_HOLD_MS when there are others to show. Tapping it watches that table.
 const TV_ON=true;
 const TV_HOLD_MS=90000,TV_RESULT_MS=7000,TV_W=768,TV_H=432,TV_SCALE=2,TV_AT={x:715,y:3.9,w:2.2};
-const tv={code:null,since:0,endedAt:0,drawn:'',mesh:null,canvas:null,tex:null,images:{}};
+// Every TV (the bar's, and the tournament room's giant one) shares the card pictures.
+const tvImages={},TVS=[];
+function newTv(o){const t={code:null,since:0,endedAt:0,drawn:'',mesh:null,canvas:null,tex:null,images:tvImages,filter:()=>true,hint:'Tocá la tele para mirar',
+ empty:['Sin partidas en este momento','¡Sentate en una mesa y armá una!'],...o};
+ t.canvas=document.createElement('canvas');t.canvas.width=TV_W*TV_SCALE;t.canvas.height=TV_H*TV_SCALE;
+ t.tex=new THREE.CanvasTexture(t.canvas);t.tex.colorSpace=THREE.SRGBColorSpace;t.tex.anisotropy=renderer.capabilities.getMaxAnisotropy();
+ TVS.push(t);return t;}
+// The bar's TV never shows the tournament's matches: those are for the tournament room.
+const tv=newTv({filter:L=>!L.tournament});
 if(TV_ON){
  const fr=mat('#141414',{roughness:.35,metalness:.3});wallMats.push(fr);
  const h=TV_AT.w*TV_H/TV_W;scene.add(box(TV_AT.w+.14,h+.14,.08,fr,TV_AT.x*U,TV_AT.y,.08));
  // Drawn at twice its layout size (TV_SCALE), so text and cards stay sharp up close.
- tv.canvas=document.createElement('canvas');tv.canvas.width=TV_W*TV_SCALE;tv.canvas.height=TV_H*TV_SCALE;
- tv.tex=new THREE.CanvasTexture(tv.canvas);tv.tex.colorSpace=THREE.SRGBColorSpace;tv.tex.anisotropy=renderer.capabilities.getMaxAnisotropy();
  const screenMat=new THREE.MeshBasicMaterial({map:tv.tex,toneMapped:false});wallMats.push(screenMat);
  tv.mesh=new THREE.Mesh(new THREE.PlaneGeometry(TV_AT.w,h),screenMat);tv.mesh.position.set(TV_AT.x*U,TV_AT.y,.125);scene.add(tv.mesh);
  // A small arm holding it to the wall.
  scene.add(box(.3,.06,.06,fr,TV_AT.x*U,TV_AT.y+h/2+.1,.05));
 }
+// The tournament room: its two giant screens are drawn on canvases (the cruces, and a match at random).
+const cruces={canvas:document.createElement('canvas'),t:null,drawn:'',at:0};cruces.canvas.width=1536;cruces.canvas.height=864;
+cruces.tex=new THREE.CanvasTexture(cruces.canvas);cruces.tex.colorSpace=THREE.SRGBColorSpace;cruces.tex.anisotropy=4;
+const torTv=newTv({filter:L=>!!L.tournament&&(state.me?.tourney==='dev'||L.tournament.tid===state.me?.tourney),off:()=>!iAmTourney(),
+ empty:['Ningún partido del torneo ahora','Cuando se juegue uno, lo ves acá'],hint:'Partido del torneo · tocá para mirar',label:L=>tourneyMatchName(L)});
+const torRoom=installTournamentRoom({scene,boardTexture:cruces.tex,tvTexture:torTv.tex});
+// The ad wall (ad-wall.js): shown only to those who can read adsLive (see start()); it fades like the other walls.
+const adWall=installAdWall({scene});for(const m of adWall.mats){m.transparent=true;wallMats.push(m);}
 // A card picture for the TV: the same sheets as the game, four cards per file.
-function tvCard(r,suit){
+function tvCard(tv,r,suit){
  const group={'♦':0,'♥':3,'♠':6,'♣':9}[suit]??6,i=r-1,file=group+Math.floor(i/4)+1;
- let img=tv.images[file];if(!img){img=tv.images[file]=new Image();img.onload=()=>{tv.drawn='';};img.src='/assets/cards/'+file+'.jpg';}
+ let img=tvImages[file];if(!img){img=tvImages[file]=new Image();img.onload=()=>{for(const t of TVS)t.drawn='';};img.src='/assets/cards/'+file+'.jpg';}
  return img.complete&&img.naturalWidth?{img,col:i%4}:null;
 }
 const tvPeople=L=>Object.values(L?.players||{}).every(p=>p?.uid&&!botUid(p.uid));
 // Which game the TV shows: the current one while it lasts; else a random one, people before bots.
-function tvPick(now){
- const live=state.live||{},cur=tv.code&&live[tv.code];
+function tvPick(tv,now){
+ const live=Object.fromEntries(Object.entries(state.live||{}).filter(([,L])=>L&&tv.filter(L))),cur=tv.code&&live[tv.code];
  if(cur&&!cur.finished){tv.endedAt=0;
   const others=Object.entries(live).filter(([c,L])=>c!==tv.code&&!L.finished);
   const better=!tvPeople(cur)&&others.some(([,L])=>tvPeople(L));
@@ -366,24 +415,24 @@ function tvSeatOrder(L){const two=L.mode==='2v2',order=two?['player1','player2',
 function tvBacks(L,seat){const two=L.mode==='2v2',cx=tvTeam(seat)==='player1'?95:673;
  if(!two)return {cx,y:290,w:42,h:63,gap:30};
  const i=seat==='player1'||seat==='player2'?0:1;return {cx:cx-28,y:205+i*140,w:32,h:48,gap:22};}
-function tvTrack(L,now){
+function tvTrack(tv,L,now){
  const t=tv.track;const fresh=!(L.played||[]).length&&!(L.tricks||[]).length&&!L.finished;
  if(!t||t.code!==tv.code){tv.track={code:tv.code,hand:L.hand,stale:new Set()};tv.deal=fresh?tvDealStart(L,now):null;return;}
  if(L.hand!==t.hand){t.hand=L.hand;t.stale=new Set((L.says||[]).map(x=>x.id));tv.deal=tvDealStart(L,now);}
 }
 function tvDealStart(L,now){const order=tvSeatOrder(L),cards=[];for(let r=0;r<3;r++)for(const seat of order)cards.push(seat);
  const end=now+(cards.length-1)*TV_DEAL_STEP+TV_DEAL_FLY;return {start:now,cards,end,done:end+TV_FLIP_MS};}
-function tvDraw(now){
- const L=tv.code?state.live?.[tv.code]:null,blink=Math.floor(now/700)%2;
- if(L)tvTrack(L,now);
+function tvDraw(tv,now){
+ const L=tv.code&&state.live?.[tv.code]&&tv.filter(state.live[tv.code])?state.live[tv.code]:null,blink=Math.floor(now/700)%2;
+ if(L)tvTrack(tv,L,now);
  const dealing=tv.deal&&now<tv.deal.done+40;
- const key=JSON.stringify([tv.code,L,blink,Object.keys(tv.images).filter(k=>tv.images[k].complete).length]);
+ const key=JSON.stringify([tv.code,L,blink,Object.keys(tvImages).filter(k=>tvImages[k].complete).length,tv.label?.(L)||'']);
  if(!dealing&&key===tv.drawn)return;tv.drawn=dealing?'':key;if(!dealing)tv.deal=null;
  const g=tv.canvas.getContext('2d'),W2=TV_W,H2=TV_H,CX=W2/2;g.setTransform(TV_SCALE,0,0,TV_SCALE,0,0);const font=(w,px)=>w+' '+px+'px "DM Sans",sans-serif';
  const bg=g.createRadialGradient(CX,H2*.55,40,CX,H2*.55,W2*.7);bg.addColorStop(0,'#1f6b48');bg.addColorStop(1,'#0c2e21');g.fillStyle=bg;g.fillRect(0,0,W2,H2);
  g.textAlign='center';g.textBaseline='middle';
- if(!L){g.fillStyle='#f3cf73';g.font=font(900,40);g.fillText('Sin partidas en este momento',CX,H2/2-24);
-  g.fillStyle='#e9efe9';g.font=font(700,28);g.fillText('¡Sentate en una mesa y armá una!',CX,H2/2+28);tv.tex.needsUpdate=true;return;}
+ if(!L){g.fillStyle='#f3cf73';g.font=font(900,40);g.fillText(tv.empty[0],CX,H2/2-24);
+  g.fillStyle='#e9efe9';g.font=font(700,28);g.fillText(tv.empty[1],CX,H2/2+28);tv.tex.needsUpdate=true;return;}
  const two=L.mode==='2v2',name=seat=>String(L.players?.[seat]?.name||'');
  const sideName=t=>two?tvShort(name(t))+' y '+tvShort(name(t==='player1'?'player3':'player4')):tvShort(name(t));
  const fit=(text,max,px,weight=800)=>{let size=px;g.font=font(weight,size);while(g.measureText(text).width>max&&size>12){size-=1;g.font=font(weight,size);}};
@@ -392,12 +441,12 @@ function tvDraw(now){
  g.textAlign='left';g.font=font(900,21);
  if(L.finished){g.fillStyle='#f3cf73';g.fillText('TERMINÓ',16,21);}
  else{g.fillStyle=blink?'#ff4d4d':'#a33';g.beginPath();g.arc(24,21,8,0,Math.PI*2);g.fill();g.fillStyle='#fff';g.fillText('EN VIVO',40,21);}
- g.textAlign='center';g.fillStyle='#ffffff99';g.font=font(700,15);g.fillText('Tocá la tele para mirar',CX,21);
+ g.textAlign='center';g.fillStyle='#ffffff99';g.font=font(700,15);g.fillText(tv.label?.(L)||tv.hint,CX,21);
  g.textAlign='right';g.fillStyle='#cfe3d6';g.font=font(800,19);g.fillText((two?'2 vs 2':'1 vs 1')+' · a '+(Number(L.targetPoints)||30),W2-16,21);
  // Cards: a face (the game's pictures) or a back.
  const face=(c,x,y,w,h,rot=0,glow=false)=>{g.save();g.translate(x,y);g.rotate(rot);
   if(glow){g.shadowColor='#f3cf73';g.shadowBlur=22;}g.fillStyle=glow?'#f3cf73':'#fff';tvRound(g,-w/2-4,-h/2-4,w+8,h+8,9);g.fill();g.shadowBlur=0;
-  const pic=c&&tvCard(c.r,c.s);if(pic){const sw=pic.img.naturalWidth/4,sh=pic.img.naturalHeight;g.drawImage(pic.img,pic.col*sw,0,sw,sh,-w/2,-h/2,w,h);}else{g.fillStyle='#8a2b2b';g.fillRect(-w/2,-h/2,w,h);}g.restore();};
+  const pic=c&&tvCard(tv,c.r,c.s);if(pic){const sw=pic.img.naturalWidth/4,sh=pic.img.naturalHeight;g.drawImage(pic.img,pic.col*sw,0,sw,sh,-w/2,-h/2,w,h);}else{g.fillStyle='#8a2b2b';g.fillRect(-w/2,-h/2,w,h);}g.restore();};
  const back=(x,y,w,h,rot=0)=>{g.save();g.translate(x,y);g.rotate(rot);g.fillStyle='#f4efe2';tvRound(g,-w/2-2,-h/2-2,w+4,h+4,6);g.fill();
   g.fillStyle='#9b2d2d';tvRound(g,-w/2+2,-h/2+2,w-4,h-4,4);g.fill();g.strokeStyle='#e7b45a88';g.lineWidth=1.5;tvRound(g,-w/2+6,-h/2+6,w-12,h-12,3);g.stroke();
   g.fillStyle='#e7b45a';g.beginPath();g.moveTo(0,-h/5);g.lineTo(w/6,0);g.lineTo(0,h/5);g.lineTo(-w/6,0);g.closePath();g.fill();g.restore();};
@@ -477,9 +526,9 @@ function tvDraw(now){
   g.fillStyle='#000c';tvRound(g,200,230,368,90,20);g.fill();g.fillStyle='#f3cf73';g.textAlign='center';fit(text,340,36,900);g.fillText(text,CX,275);}
  tv.tex.needsUpdate=true;
 }
-function tickTv(now){if(!TV_ON)return;const dealing=tv.deal&&now<tv.deal.done+40;if(!dealing&&now-(tickTv.at||0)<250)return;tickTv.at=now;tvPick(now);tvDraw(now);}
+function tickTv(now){if(!TV_ON)return;for(const tv of TVS){if(tv.off?.())continue;const dealing=tv.deal&&now<tv.deal.done+40;if(!dealing&&now-(tv.at||0)<250)continue;tv.at=now;tvPick(tv,now);tvDraw(tv,now);}}
 // Tapping the TV: watch that table (if it is in the room), or say there is none.
-function tapTv(){
+function tapTv(tv){
  const slot=tv.code&&state.slots.find(s=>s.placed&&s.code===tv.code);
  if(slot&&state.live?.[tv.code]&&!state.live[tv.code].finished){closeSheet();startWatching(slot);return;}
  const L=tv.code&&state.live?.[tv.code];toast(!tv.code?'No hay partidas en este momento.':L&&!L.finished?'El mozo está trayendo esa mesa. Probá en un momento.':'Esa partida ya terminó.');
@@ -494,8 +543,11 @@ function tickClock(){const d=new Date(),m=d.getMinutes()+d.getSeconds()/60,hr=(d
 function chairMesh(){const g=new THREE.Group();g.add(box(.6,.07,.58,darkWood,0,SEAT_H,0),box(.6,.7,.07,darkWood,0,SEAT_H+.36,-.28));for(const [x,z] of [[-.25,-.24],[.25,-.24],[-.25,.24],[.25,.24]])g.add(box(.06,SEAT_H,.06,darkWood,x,SEAT_H/2,z));return g;}
 const ringGeo=new THREE.RingGeometry(.5,.66,40),ringMat=()=>new THREE.MeshBasicMaterial({color:'#f3cf73',transparent:true,opacity:.8,side:THREE.DoubleSide,depthWrite:false});
 const cardGeo=new THREE.BoxGeometry(.3,.012,.44),cardBack=mat('#8a2b2b'),cardFace=mat('#f7f1e3');
-function tableMesh(kind){
+const diaFelt=mat('#1c2f6e',{roughness:.95}),diaGold=mat('#d9b45a',{metalness:.9,roughness:.22}),diaWood=mat('#2a1a12',{roughness:.4});
+function tableMesh(kind,diamond=false){
  const g=new THREE.Group(),w=(kind==='2v2'?148:140)*U,d=(kind==='2v2'?148:104)*U;
+ if(diamond){g.add(box(w,.09,d,diaWood,0,TABLE_H,0),box(w-.25,.02,d-.25,diaFelt,0,TABLE_H+.055,0),box(w+.04,.04,.06,diaGold,0,TABLE_H+.03,d/2),box(w+.04,.04,.06,diaGold,0,TABLE_H+.03,-d/2),box(.06,.04,d,diaGold,w/2,TABLE_H+.03,0),box(.06,.04,d,diaGold,-w/2,TABLE_H+.03,0));
+  for(const [x,z] of [[-1,-1],[1,-1],[-1,1],[1,1]])g.add(box(.09,TABLE_H,.09,diaGold,x*(w/2-.15),TABLE_H/2,z*(d/2-.15)));return g;}
  g.add(box(w,.09,d,wood,0,TABLE_H,0),box(w-.25,.02,d-.25,felt,0,TABLE_H+.055,0));
  for(const [x,z] of [[-1,-1],[1,-1],[-1,1],[1,1]])g.add(box(.09,TABLE_H,.09,darkWood,x*(w/2-.15),TABLE_H/2,z*(d/2-.15)));
  const light=new THREE.Mesh(new THREE.PlaneGeometry(7,7),poolMat);light.rotation.x=-Math.PI/2;light.position.y=.01;g.add(light);
@@ -609,7 +661,7 @@ function clearLiveCards(v){const a=v.play;if(!a)return;for(const c of [...a.card
 function drawSlot(slot,now,dt){
  if(!slot.placed)return;
  const t=slot.code?tableOf(slot.code):null,seats=SEATS[slot.kind],people=t?(t.live?.players||t.room?.players||{}):{};
- const v=view('slot'+slot.id+slot.kind,()=>{const group=new THREE.Group();group.position.copy(P(slot.x,slot.y));group.add(tableMesh(slot.kind));
+ const v=view('slot'+slot.id+slot.kind,()=>{const group=new THREE.Group();group.position.copy(P(slot.x,slot.y));group.add(tableMesh(slot.kind,!!slot.diamond));
   const rings={};for(const [seat,[dx,dy]] of Object.entries(seats)){const ch=chairMesh();ch.position.set(dx*U,0,dy*U);ch.rotation.y=Math.atan2(-dx,-dy);group.add(ch);
    const ring=new THREE.Mesh(ringGeo,ringMat());ring.rotation.x=-Math.PI/2;ring.position.set(dx*U,.02,dy*U);group.add(ring);rings[seat]=ring;}
   const cards=new THREE.Group();for(const [x,z,r,face] of [[-.28,-.08,-.3,1],[.22,.12,.25,1],[0,.32,.1,0],[.45,-.25,0,0]]){const c=new THREE.Mesh(cardGeo,face?cardFace:cardBack);c.position.set(x,TABLE_H+.075,z);c.rotation.y=r;c.castShadow=true;cards.add(c);}group.add(cards);
@@ -625,7 +677,8 @@ function drawSlot(slot,now,dt){
  else v.fin=undefined;
  const mode=slot.kind==='2v2'?'2 vs 2':'1 vs 1',near=nearTable(slot);v.sign.el.hidden=false;
  if(!t&&armer){v.sign.el.hidden=!near||armer.uid===state.me?.uid;v.sign.set(armer.name+' arma una mesa · '+armer.points+' pts');v.sign.el.className='sign wait';}
- else if(!t){v.sign.set('LIBRE · '+mode+(slot.p?' · '+slot.p+' pts':''));v.sign.el.className='sign free';}
+ // The free tables of the Diamante room show no sign: the room says what they are.
+ else if(!t){v.sign.el.hidden=!!slot.diamond;v.sign.set('LIBRE · '+mode+(slot.p?' · '+slot.p+' pts':''));v.sign.el.className='sign free';}
  // A table in play shows no sign over it: the score is on the scorer lying on the table.
  else if(t.live){v.sign.el.hidden=true;tableTalk(v,slot,t.live,now,near);}
  else{v.sign.set((t.room.creditMatch?.hasPassword?'🔒 ':'')+'Sentate · '+(t.room.targetPoints||20)+' pts');v.sign.el.className='sign wait';}
@@ -802,6 +855,7 @@ function drawWalkers(now,dt){
  for(const w of state.walkers.values()){
   const me=w.uid===state.me?.uid;
   if(me&&LOCAL&&globalThis.barHideMe)continue;
+  if(!me&&!iAmTourney()&&inTor(w.dx,w.dy))continue;
   const v=view('walker'+w.uid+lookKey(w.uid),()=>{const person=buildPerson(looks(w.uid,w.name)),tag=nameLabel(),bubble=label('bubble');
    const ring=new THREE.Mesh(new THREE.RingGeometry(HEAR_RADIUS*U-.05,HEAR_RADIUS*U,64),new THREE.MeshBasicMaterial({color:'#9fd3ff',transparent:true,opacity:.16,side:THREE.DoubleSide,depthWrite:false}));ring.rotation.x=-Math.PI/2;ring.visible=me;scene.add(ring);
    return {person,labels:[tag,bubble],tag,bubble,ring,dispose(){scene.remove(ring);}};});
@@ -834,9 +888,17 @@ function drawMozo(now,dt){
  v.carried.visible=m.carrying;v.cup.visible=!!m.cup;animate(v.person,{speed:m.shuffle??Math.hypot(b.vx,b.vy),accel:b.accel||0,turn:b.turnRate||0,carry:m.carrying,reach:m.reach||null,dt});
 }
 
-const CELL=30;
+const CELL=30,GX0=DIA.x0-20;
+// Inside the bar, inside the Diamante room or the tournament room, or in their doors (door: 1 Diamante, 2 tournament).
+function walkable(x,y,r,top,door){
+ if(x>=r&&x<=WORLD.w-r&&y>=top&&y<=worldBottom()-r)return true;
+ if(x>=DIA.x0+r&&x<=DIA.x1-r&&y>=DIA.y0+r&&y<=DIA.y1-r)return true;
+ if(x>=TOR.x0+r&&x<=TOR.x1-r&&y>=TOR.y0+r&&y<=TOR.y1-r)return true;
+ if(!(x>-r-1&&x<r+1))return false;
+ return !!(door&1)&&y>=DIA.door.y0+r&&y<=DIA.door.y1-r||!!(door&2)&&y>=TOR.door.y0+r&&y<=TOR.door.y1-r;
+}
 function blockedAt(x,y,obs,r=BODY){
- if(x<r||x>WORLD.w-r||y<(obs.top??200)||y>worldBottom()-r)return true;
+ if(!walkable(x,y,r,obs.top??200,obs.door))return true;
  return obs.some(o=>x>o.x0-r&&x<o.x1+r&&y>o.y0-r&&y<o.y1+r);
 }
 function clearLine(a,b,obs){const d=Math.hypot(b.x-a.x,b.y-a.y),n=Math.ceil(d/10);for(let i=1;i<=n;i++)if(blockedAt(a.x+(b.x-a.x)*i/n,a.y+(b.y-a.y)*i/n,obs))return false;return true;}
@@ -844,15 +906,15 @@ function findPath(from,to,depth=0,self=null,staff=false){
  // Standing inside something (a table the waiter just set down): first step out to the nearest free spot.
  if(!depth&&blockedAt(from.x,from.y,obstacles(staff))){
   const obs=obstacles(staff);let best=null,bd=1e9;
-  for(let y=staff?40:200;y<worldBottom();y+=CELL)for(let x=CELL/2;x<WORLD.w;x+=CELL)if(!blockedAt(x,y,obs)){const d=Math.hypot(x-from.x,y-from.y);if(d<bd){bd=d;best={x,y};}}
+  for(let y=staff?40:200;y<worldBottom();y+=CELL)for(let x=GX0+CELL/2;x<WORLD.w;x+=CELL)if(!blockedAt(x,y,obs)){const d=Math.hypot(x-from.x,y-from.y);if(d<bd){bd=d;best={x,y};}}
   return best?[best,...findPath(best,to,1,null,staff)]:[];
  }
- const obs=obstacles(staff),cols=Math.ceil(WORLD.w/CELL),rows=Math.ceil(worldBottom()/CELL),N=cols*rows;
+ const obs=obstacles(staff),cols=Math.ceil((WORLD.w-GX0)/CELL),rows=Math.ceil(worldBottom()/CELL),N=cols*rows;
  // Someone standing in the way counts as a small obstacle (only for the path, not where they go).
  if(self)for(const o of movingBodies())if(o!==self&&!((o.sit||0)>.5)&&!o.ghost&&Math.hypot(o.dx-to.x,o.dy-to.y)>40)obs.push({x0:o.dx-14,y0:o.dy-14,x1:o.dx+14,y1:o.dy+14});
- const center=i=>({x:(i%cols)*CELL+CELL/2,y:Math.floor(i/cols)*CELL+CELL/2});
+ const center=i=>({x:GX0+(i%cols)*CELL+CELL/2,y:Math.floor(i/cols)*CELL+CELL/2});
  const freeCell=new Uint8Array(N);for(let i=0;i<N;i++){const c=center(i);freeCell[i]=blockedAt(c.x,c.y,obs)?0:1;}
- const idx=p=>Math.min(rows-1,Math.max(0,Math.floor(p.y/CELL)))*cols+Math.min(cols-1,Math.max(0,Math.floor(p.x/CELL)));
+ const idx=p=>Math.min(rows-1,Math.max(0,Math.floor(p.y/CELL)))*cols+Math.min(cols-1,Math.max(0,Math.floor((p.x-GX0)/CELL)));
  // The goal: the tapped point, or the nearest free spot to it.
  let goal=idx(to);
  if(!freeCell[goal]){let best=-1,bd=1e9;for(let i=0;i<N;i++)if(freeCell[i]){const c=center(i),d=Math.hypot(c.x-to.x,c.y-to.y);if(d<bd){bd=d;best=i;}}if(best<0)return [];goal=best;to=center(goal);}
@@ -891,7 +953,9 @@ function obstacles(staff=false){
  const list=[staff?{x0:20,y0:112,x1:WORLD.w-225,y1:COUNTER_FRONT}:{x0:0,y0:0,x1:WORLD.w-225,y1:COUNTER_FRONT}];
  for(let i=0;i<STOOLS;i++)list.push({x0:90+i*90-STOOL_HALF,y0:222-STOOL_HALF,x1:90+i*90+STOOL_HALF,y1:222+STOOL_HALF});
  list.push({x0:SIGN.x-60,y0:SIGN.y-40,x1:SIGN.x+60,y1:SIGN.y+40});
- list.top=staff?40:200;
+ for(const b of diaRoom.blocks)list.push(b);
+ if(iAmTourney())for(const b of torRoom.blocks)list.push(b);
+ list.top=staff?40:200;list.door=staff?0:myDoors();
  for(const s of state.slots)if(s.placed){
   const hw=s.kind==='2v2'?74:70,hh=s.kind==='2v2'?74:52;list.push({x0:s.x-hw,y0:s.y-hh,x1:s.x+hw,y1:s.y+hh});
   for(const [dx,dy] of Object.values(SEATS[s.kind]))list.push({x0:s.x+dx-CHAIR_HALF,y0:s.y+dy-CHAIR_HALF,x1:s.x+dx+CHAIR_HALF,y1:s.y+dy+CHAIR_HALF});
@@ -907,7 +971,12 @@ function collide(w){
   if(d<BODY){if(d>.001){w.dx+=dx/d*(BODY-d);w.dy+=dy/d*(BODY-d);nx+=dx/d;ny+=dy/d;}else{w.dy=o.y1+BODY;ny+=1;}}
  }
  if(!w.passPeople)for(const o of movingBodies()){if(o===w||(o.sit||0)>.5||o.ghost)continue;const dx=w.dx-o.dx,dy=w.dy-o.dy,d=Math.hypot(dx,dy);if(d<BODY*2&&d>.001){w.dx+=dx/d*(BODY*2-d);w.dy+=dy/d*(BODY*2-d);nx+=dx/d;ny+=dy/d;}}
- w.dx=Math.min(WORLD.w-BODY,Math.max(BODY,w.dx));w.dy=Math.min(worldBottom()-BODY,Math.max(w.staff?40:200,w.dy));
+ if(!walkable(w.dx,w.dy,BODY-1,w.staff?40:200,w.uid!==state.me?.uid?3:myDoors())){
+  // Out of the bar and the room: back along the wall (sliding on whichever axis still fits).
+  const top=w.staff?40:200,door=w.uid!==state.me?.uid?3:myDoors(),ox=w.px??w.dx,oy=w.py??w.dy;
+  if(walkable(ox,w.dy,BODY-1,top,door))w.dx=ox;else if(walkable(w.dx,oy,BODY-1,top,door)){w.dy=oy;}else{w.dx=ox;w.dy=oy;}
+  w.vx*=.2;w.vy*=.2;
+ }
  const n=Math.hypot(nx,ny);if(n>0){nx/=n;ny/=n;const into=(w.vx||0)*nx+(w.vy||0)*ny;if(into<0){w.vx-=into*nx;w.vy-=into*ny;}}
 }
 // Move toward a wanted velocity with limited acceleration; face where you go, turning smoothly.
@@ -916,7 +985,7 @@ function physics(w,want,dt){
  const dvx=want.x-w.vx,dvy=want.y-w.vy,dv=Math.hypot(dvx,dvy),speeding=Math.hypot(want.x,want.y)>Math.hypot(w.vx,w.vy);
  const max=(speeding?ACCEL:BRAKE)*dt,k=dv>max?max/dv:1;
  const before=Math.hypot(w.vx,w.vy);w.vx+=dvx*k;w.vy+=dvy*k;
- w.dx+=w.vx*dt;w.dy+=w.vy*dt;if(!w.ghost)collide(w);
+ w.px=w.dx;w.py=w.dy;w.dx+=w.vx*dt;w.dy+=w.vy*dt;if(!w.ghost)collide(w);
  const sp=Math.hypot(w.vx,w.vy);w.accel=(sp-before)/Math.max(dt,.001);
  if(sp>12){const target=Math.atan2(w.vx,w.vy);let da=Math.atan2(Math.sin(target-w.heading),Math.cos(target-w.heading));const step=Math.max(-TURN_RATE*dt,Math.min(TURN_RATE*dt,da*Math.min(1,dt*10)));w.heading+=step;w.turnRate=step/Math.max(dt,.001);}
  else w.turnRate=0;
@@ -966,6 +1035,15 @@ function sitOn(slot,seat){
  if(sitting&&sitting.phase!=='going'){if(sitting.slot===slot&&sitting.seat===seat){openTable(slot);return;}standUp(()=>sitOn(slot,seat));return;}
  me.path=findPath({x:me.dx,y:me.dy},spot.side,0,null,!!me.staff);unstick(me,null,0);me.ghost=false;sitting={slot,seat,spot,phase:'going'};state.follow=true;$('hint').hidden=true;
 }
+// The sofas of the Diamante room: a free seat near where one tapped (diaRoom.seats).
+function sofaTaken(j){const st=diaRoom.seats[j];if(sitting?.sofa===j)return false;for(const w of state.walkers.values())if(w.uid!==state.me?.uid&&w.ts&&Math.abs((w.tx??w.x)-st.x)<20&&Math.abs((w.ty??w.y)-st.y)<20)return true;return false;}
+function sofaAt(x,y){if(!inDia(x,y))return null;let best=null,bd=60;diaRoom.seats.forEach((st,j)=>{const d=Math.hypot(st.x-x,st.y-y);if(d<bd&&!sofaTaken(j)){bd=d;best=j;}});return best;}
+function sitOnSofa(j){
+ const me=state.me&&state.walkers.get(state.me.uid);if(!me)return;
+ if(sitting&&sitting.phase!=='going'){if(sitting.sofa===j)return;standUp(()=>sitOnSofa(j));return;}
+ const st=diaRoom.seats[j],spot={x:st.x,y:st.y,face:st.face,side:{...st.side}};
+ me.path=findPath({x:me.dx,y:me.dy},spot.side,0,null,!!me.staff);unstick(me,null,0);me.ghost=false;sitting={sofa:j,spot,phase:'going'};state.follow=true;$('hint').hidden=true;
+}
 let afterStand=null;
 function checkMyChair(){
  const s=sitting;if(!s?.slot)return;
@@ -980,7 +1058,7 @@ function moveMe(w,dt){
  if(c&&sitting?.phase==='going'){sitting=null;w.path=null;}
  if(sitting&&sitting.phase!=='going'){
   const sp=sitting.spot;w.seatSpot=sp;w.vx=w.vy=0;w.accel=0;w.turnRate=0;
-  if(sitting.phase==='down'){const off=turnToward(w,sp.face,dt);if(off<.5)w.sit=Math.min(1,(w.sit||0)+dt/.9);if(w.sit>=1){sitting.phase='seated';if(sitting.slot)openTable(sitting.slot);else toast('Tocá el banco otra vez para darte vuelta.');}}
+  if(sitting.phase==='down'){const off=turnToward(w,sp.face,dt);if(off<.5)w.sit=Math.min(1,(w.sit||0)+dt/.9);if(w.sit>=1){sitting.phase='seated';if(sitting.slot)openTable(sitting.slot);else if(sitting.stool!=null)toast('Tocá el banco otra vez para darte vuelta.');}}
   else if(sitting.phase==='seated'&&sitting.stool!=null)turnToward(w,sp.face,dt);
   else if(sitting.phase==='up'){w.sit=Math.max(0,(w.sit||0)-dt/.75);if(w.sit<=0){w.dx=sp.side.x;w.dy=sp.side.y;w.seatSpot=null;sitting=null;const then=afterStand;afterStand=null;then?.();}}
   return;
@@ -1046,11 +1124,11 @@ function lookDrag(d){
  else if(cam.lift>0){const back=Math.min(cam.lift,d*3);cam.lift-=back;cam.pitch=Math.min(1.3,cam.pitch+(d-back/3));}
  else cam.pitch=Math.min(1.3,cam.pitch+d);
 }
-function clampTarget(){const b=worldBottom();cam.target.x=Math.min(WORLD.w*U,Math.max(0,cam.target.x));cam.target.z=Math.min(b*U,Math.max(3,cam.target.z));}
+function clampTarget(){const b=worldBottom();cam.target.x=Math.min(WORLD.w*U,Math.max(DIA.x0*U,cam.target.x));cam.target.z=Math.min(b*U,Math.max(3,cam.target.z));}
 // The whole floor can be walked, to the back of the room, with tables or without.
 function worldBottom(){return WORLD.h;}
 const clock=new THREE.Clock();
-if(LOCAL)Object.assign(globalThis,{barFrame:t=>frame(t),barDemo:()=>({lastWalkerPos,customLooks,actors,held,renderer,openPerson}),barState:state,barTv:tv,barLobby:m=>onLobby(m),barEvent:m=>onBar(m),barPerf:()=>perf,barWalk:(x,y)=>walkTo(x,y),bar3d:{cam,views,scene,camera,THREE,stick,sitOn,sitOnStool:i=>sitOnStool(i),actors,get sitting(){return sitting;}}});
+if(LOCAL)Object.assign(globalThis,{barFrame:t=>frame(t),barDemo:()=>({lastWalkerPos,customLooks,actors,held,renderer,openPerson}),barState:state,barTv:tv,barLobby:m=>onLobby(m),barEvent:m=>onBar(m),barPerf:()=>perf,barWalk:(x,y)=>walkTo(x,y),barSofa:j=>sitOnSofa(j),barDia:()=>diaRoom,barTor:()=>({room:torRoom,cruces,torTv,setT:t=>{cruces.t=t;cruces.drawn='';}}),bar3d:{cam,views,scene,camera,THREE,stick,sitOn,sitOnStool:i=>sitOnStool(i),actors,get sitting(){return sitting;}}});
 function frame(now){
  const raw=clock.getDelta(),dt=Math.min(LOCAL&&globalThis.barDtCap||.05,raw);adaptQuality(raw,now);
  for(const w of state.walkers.values())w.uid===state.me?.uid?moveMe(w,dt):moveOther(w,dt);
@@ -1063,11 +1141,11 @@ function frame(now){
   cam.target.lerp(P(me.dx,me.dy,1.1),Math.min(1,dt*5));}
  else if(state.watchCam)cam.target.lerp(P(state.watchCam.x,state.watchCam.y,1.1),Math.min(1,dt*3));
  if(now-(tickClock.at||0)>1000){tickClock.at=now;tickClock();}
- tickTv(now);sharpView();decor?.tick(now,dt);
+ tickTv(now);tickBoard(now);sharpView();decor?.tick(now,dt);
  clampTarget();placeCamera();fadeWalls(dt);
  sun.position.set(cam.target.x+6,22,cam.target.z+14);sun.target.position.copy(cam.target);
  for(const slot of state.slots)drawSlot(slot,now,dt);
- updateActors(now,dt);drawWalkers(now,dt);drawMozo(now,dt);stepBarman(now,dt);stepFondo(now,dt);sweep();
+ updateActors(now,dt);drawWalkers(now,dt);drawMozo(now,dt);stepBarman(now,dt);stepFondo(now,dt);stepDoorman(now,dt);sweep();
  if(!state.fitting){renderer.render(scene,camera);labels.render(scene,camera);}
  if(me)sendMyStep(me,now);
  updateNear(now);tendCounter(now);tendArming();renderNet(now);if(state.joining)checkJoin();
@@ -1127,13 +1205,21 @@ canvas.addEventListener('pointerup',up);canvas.addEventListener('pointercancel',
 canvas.addEventListener('wheel',e=>{e.preventDefault();zoomBy(e.deltaY<0?1.12:1/1.12);},{passive:false});
 $('zoom-in').onclick=()=>zoomBy(1.25);$('zoom-out').onclick=()=>zoomBy(1/1.25);
 function tap(sx,sy){
+ // A picture of the ad wall: the business's page, or how to advertise there.
+ {ray.setFromCamera(new THREE.Vector2(sx/W*2-1,-(sy/H)*2+1),camera);const ad=adWall.hit(ray);if(ad){closeSheet();openAd(ad);return;}}
  // The TV on the wall first: looking up at it, the tap may not reach the floor.
- if(tv.mesh){ray.setFromCamera(new THREE.Vector2(sx/W*2-1,-(sy/H)*2+1),camera);if(ray.intersectObject(tv.mesh).length){closeSheet();tapTv();return;}}
+ if(tv.mesh){ray.setFromCamera(new THREE.Vector2(sx/W*2-1,-(sy/H)*2+1),camera);if(ray.intersectObject(tv.mesh).length){closeSheet();tapTv(tv);return;}
+  // The tournament room's screens: the match on the giant TV, the cruces in the tournament's own screen.
+  if(torRoom.group.visible){if(ray.intersectObject(torRoom.screens.tv).length){closeSheet();tapTv(torTv);return;}
+   if(ray.intersectObject(torRoom.screens.board).length){closeSheet();openTourney();return;}}}
  const p=toWorld(sx,sy);closeSheet();if(!p)return;
  if(state.watching){const sl=state.watching;if(Math.abs(sl.x-p.x)<(sl.kind==='2v2'?140:100)&&Math.abs(sl.y-p.y)<(sl.kind==='2v2'?140:125))return;stopWatching();}
  ray.setFromCamera(new THREE.Vector2(sx/W*2-1,-(sy/H)*2+1),camera);if(ray.intersectObject(boardMesh).length){openBoard();return;}
  const walker=[...state.walkers.values()].find(w=>w.uid!==state.me?.uid&&Math.hypot(w.dx-p.x,w.dy-p.y)<34);
  if(walker){openPerson(walker);return;}
+ // The Diamante room: only for level 30 or more; the doorman says so.
+ if(inDia(p.x,p.y)&&!iAmDiamond()){doormanSays('Solo nivel Diamante 💎');toast('El salón Diamante es solo para jugadores de nivel 30 o más.');return;}
+ {const seat=sofaAt(p.x,p.y);if(seat!=null){sitOnSofa(seat);return;}}
  const slot=state.slots.find(s=>s.placed&&Math.abs(s.x-p.x)<(s.kind==='2v2'?140:100)&&Math.abs(s.y-p.y)<(s.kind==='2v2'?140:125));
  if(slot){
   const t=slot.code?tableOf(slot.code):null,people=t?(t.live?.players||t.room?.players||{}):{};
@@ -1162,11 +1248,12 @@ function openTable(slot){
  if(!t&&sitting?.slot===slot&&sitting.phase==='seated'){closeSheet();startArming(slot);return;}
  if(!t){
   let points=slot.p||20;
-  const s=sheet(`<h3>Mesa libre · ${mode}</h3><p class="sub">${slot.p?'Te sentás y esperás rival. Se juega a '+slot.p+' puntos.':'Te sentás y esperás rival. Elegí a cuántos puntos:'}</p>
+  if(slot.diamond&&!iAmDiamond()){toast('Las mesas del salón Diamante son solo para nivel 30 o más.');return;}
+  const s=sheet(`<h3>${slot.diamond?'💎 Mesa Diamante':'Mesa libre'} · ${mode}</h3><p class="sub">${slot.p?'Te sentás y esperás rival. Se juega a '+slot.p+' puntos.':'Te sentás y esperás rival. Elegí a cuántos puntos:'}</p>
    ${slot.p?'':`<div class="points">${[10,20,30,40].map(n=>`<button type="button" data-p="${n}" aria-pressed="${n===20}">${n}</button>`).join('')}</div>`}
    <div class="row"><button class="btn ghost" data-close>Cancelar</button><button class="btn" data-sit>Sentarme</button></div>`);
   s.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{points=Number(b.dataset.p);s.querySelectorAll('[data-p]').forEach(o=>o.setAttribute('aria-pressed',String(o===b)));});
-  s.querySelector('[data-sit]').onclick=()=>{if(!state.slots.includes(slot)||slot.leaving){closeSheet();toast('Esa mesa ya no está. Elegí otra.');return;}if(slot.code){openTable(slot);return;}location.href='/?crear='+slot.kind+'&puntos='+points+'&desde=bar';};
+  s.querySelector('[data-sit]').onclick=()=>{if(!state.slots.includes(slot)||slot.leaving){closeSheet();toast('Esa mesa ya no está. Elegí otra.');return;}if(slot.code){openTable(slot);return;}location.href='/?crear='+slot.kind+'&puntos='+points+'&desde=bar'+(slot.diamond?'&diamante=1':'');};
   s.querySelector('[data-close]').onclick=closeSheet;return;
  }
  const players=Object.values((t.live||t.room).players||{}).filter(p=>p?.uid),names=players.map(p=>esc(p.name)).join(', ');
@@ -1654,6 +1741,41 @@ function renderCount(){
   if($('count'))$('count').textContent=`${playing} en juego · ${waiting} esperando · ${state.walkers.size} en el bar · ${state.online.length} en línea`;
 }
 
+// ---------- the tournament room ----------
+// Someone signed up: the room shows, its tables come, and the tournament is followed for the cruces screen.
+let torFollow=null;
+function enterTourney(){
+ torRoom.group.visible=iAmTourney();syncSlots(false);
+ const tid=state.me?.tourney;if(!tid||tid==='dev'||torFollow===tid)return;torFollow=tid;
+ services?.then(fb=>fb.onValue(fb.ref(fb.db,'tournaments/'+tid),s=>{cruces.t=s.val();cruces.drawn='';},()=>{})).catch(()=>{});
+}
+function tickBoard(now){
+ if(!torRoom.group.visible||now-cruces.at<500)return;cruces.at=now;
+ const t=cruces.t,codes=new Set();
+ for(const r of [...Object.values(t?.rounds||{}),...Object.values(t?.groups||{}).map(g=>g?.matches)])for(const m of Object.values(r||{}))if(m?.code)codes.add(m.code);
+ const live=Object.fromEntries(Object.entries(state.live||{}).filter(([c])=>codes.has(c)));
+ const key=JSON.stringify([t,live,Math.floor(now/700)%2]);if(key===cruces.drawn)return;cruces.drawn=key;
+ const g=cruces.canvas.getContext('2d');g.setTransform(2,0,0,2,0,0);drawCruces(g,768,432,t,live,now);cruces.tex.needsUpdate=true;
+}
+// The name of a tournament match on the giant TV: the round (or the group) it belongs to.
+function tourneyMatchName(L){
+ const key=L?.tournament?.key,t=cruces.t;if(!key||!t)return '';
+ const g=/^g(\d+)m/.exec(key);if(g){const gr=Object.values(t.groups||{})[Number(g[1])];return gr?'Grupo '+gr.name:'';}
+ const r=/^r(\d+)m/.exec(key);if(!r)return '';const total=Object.keys(t.rounds||{}).length,left=total-Number(r[1]);
+ return ({1:'Final',2:'Semifinal',3:'Cuartos de final',4:'Octavos de final'})[left]||'Ronda '+(Number(r[1])+1);
+}
+// Tapping the cruces screen opens the tournament in the game, where all of it is.
+function openTourney(){
+ const tid=state.me?.tourney;if(!tid||tid==='dev'){toast('Los cruces del torneo.');return;}
+ location.href=(globalThis.Capacitor?.isNativePlatform?.()?'/index.html':'/')+'?torneo='+encodeURIComponent(tid);
+}
+
+// Tapping a picture of the ad wall.
+function openAd({slot,ad}){
+ if(ad?.link){window.open(ad.link,'_blank','noopener');return;}
+ location.href=(globalThis.Capacitor?.isNativePlatform?.()?'https://trucouruguayo.uy':'')+'/publicidad.html?lugar='+encodeURIComponent(slot);
+}
+
 // ---------- entering ----------
 function showStatus(text,actions=[]){
  $('status').hidden=false;$('status-text').textContent=text;const box=$('status-actions');box.innerHTML='';
@@ -1669,6 +1791,8 @@ async function start(){
  // Local: ?decor=all or ?decor=navidad,gato to see them without the database.
  if(DEV_NAME){openDecor();const want=new URLSearchParams(location.search).get('decor');if(want)decor.apply(want==='all'?['navidad','findeano','carnaval','nostalgia','uruguay','pizarra','lluvia','gato','vitrina','confeti','globos']:want.split(','));}
  if(DEV_NAME)token=async()=>'dev:'+DEV_NAME;
+ // Local: ?ads shows the ad wall (?ads=demo with one picture taken).
+ if(DEV_NAME&&new URLSearchParams(location.search).has('ads')){adWall.group.visible=true;if(new URLSearchParams(location.search).get('ads')==='demo')adWall.set({bar2:{name:'Pizzería Sol',until:Date.now()+864e5}});}
  else{
   services=(async()=>{
    const [{initializeApp},A,{getDatabase,ref,get,onValue}]=await Promise.all([
@@ -1687,6 +1811,8 @@ async function start(){
   const fb=await services.catch(()=>null);
   if(!fb?.user){showStatus('Para entrar al bar, primero iniciá sesión en el juego con tu cuenta y después volvé a esta página.',[['Ir al juego',null,'/']]);return;}
   token=()=>fb.auth.currentUser.getIdToken();
+  // Ads (first stage): adsLive is readable only by the people added in admin → Publicidad; refused, no wall.
+  fb.onValue(fb.ref(fb.db,'adsLive'),s=>{adWall.group.visible=true;adWall.set(s.val());},()=>{adWall.group.visible=false;});
   openDecor();fb.onValue(fb.ref(fb.db,'barDecor'),s=>{const v=s.val()||{};decor.apply(Object.keys(v).filter(k=>v[k]===true));},()=>{});
  }
  let blocked=false,gotTables=false;
@@ -1701,7 +1827,7 @@ async function start(){
  setInterval(()=>{if(!gotTables&&!blocked&&lobby?.ws?.readyState!==0){lobby.closed=true;try{lobby.ws.close();}catch{}lobby=openLobby();}},10000);
  bar=new Channel('/bar',token,{},onBar,(status,data)=>{
   if(status==='ready'){net.bar=true;state.me=data;if(!state.walkers.has(data.uid))addWalker(data);if(!blocked)$('status').hidden=true;
-   cam.target.copy(P(data.x,data.y));}
+   cam.target.copy(P(data.x,data.y));enterTourney();}
   else if(status==='refused')refused(data);
   else if(status==='reconnecting'||status==='closed')net.bar=false;
  });

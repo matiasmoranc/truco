@@ -20,7 +20,8 @@ function checkWallet(ledger,uid,stake){if(stake===0)return null;const w=ledger.w
 function tableFor(ledger,code){validCode(code);const id=ledger.tables?.[code],m=id&&ledger.matches?.[id];if(!m)fail('La mesa ya no está disponible.');return m;}
 function findPlayer(m,uid){return Object.keys(m.players||{}).find(p=>m.players[p]?.uid===uid)||null;}
 // via: 'bar' when the table was opened from the Lobby Virtual (admin statistics); otherwise from the lobby.
-function createTable(ledger,{code,id,uid,name,stake,targetPoints,mode='1v1',secret=null,house=false,via=null,now}){
+// diamond: a table of the Diamante room in the Lobby Virtual (only level 30 or more sits there; the caller checks).
+function createTable(ledger,{code,id,uid,name,stake,targetPoints,mode='1v1',secret=null,house=false,via=null,diamond=false,now}){
  if(!['1v1','2v2'].includes(mode))fail('Modalidad inválida.');
  validCode(code);if(![10,20,30,40,50,60].includes(targetPoints))fail('Puntaje inválido.');
  const next=structuredClone(ledger||{});if(next.tables?.[code])fail('La mesa cambió. Volvé a intentar.');
@@ -28,7 +29,7 @@ function createTable(ledger,{code,id,uid,name,stake,targetPoints,mode='1v1',secr
  if(house){if(mode!=='1v1'||!isHouseUid(uid)||!Number.isSafeInteger(stake)||stake<0)fail('Mesa inválida.');}
  else{const wallet=checkWallet(next,uid,stake);if(wallet){wallet.balance-=stake;wallet.locked=stake;}}
  next.matches??={};next.tables??={};next.tables[code]=id;
- next.matches[id]={id,code,mode,player1:uid,player2:null,stake,targetPoints,status:'waiting',createdAt:now,secret,revision:1,players:{player1:{uid,name,online:true}},requests:{},matchNumber:1,...(house?{house:'player1'}:{}),...(via==='bar'?{via:'bar'}:{})};return next;
+ next.matches[id]={id,code,mode,player1:uid,player2:null,stake,targetPoints,status:'waiting',createdAt:now,secret,revision:1,players:{player1:{uid,name,online:true}},requests:{},matchNumber:1,...(house?{house:'player1'}:{}),...(via==='bar'?{via:'bar'}:{}),...(diamond===true&&mode==='1v1'?{diamond:true}:{})};return next;
 }
 // friends: the person joining and the one who created the table are friends (read by the caller).
 // A house table taken from the Lobby Virtual counts as played from there (via 'bar').
@@ -104,7 +105,8 @@ function tableOperation(ledger,{code,uid,command,requestId,expectedMatchId,prese
  if(m.status==='waiting'&&command.kind==='add-bot'){
   if(player!=='player1'||m.house)fail('Solo quien creó la mesa puede sumar un bot.');
   if(now-m.createdAt>=waitFor(m))fail('La mesa ya no está disponible.');
-  const name=BOT_NAMES[crypto.randomInt(BOT_NAMES.length)],uid=houseUid(name);
+  // A tournament names its bot (Bot + a name); otherwise one is picked at random.
+  const name=typeof command.botName==='string'&&/^Bot [A-Za-zÀ-ÿ]{2,14}$/.test(command.botName)?command.botName:BOT_NAMES[crypto.randomInt(BOT_NAMES.length)],uid=houseUid(name);
   m.player2=uid;m.players.player2={uid,name,online:true};m.house='player2';m.status='reserved';
   m.session=newSession(code,m.players,m.targetPoints,{id:m.id,stake:m.stake,pot:m.stake*2,hasPassword:!!m.secret,matchNumber:1},now);m.revision++;if(requestId)m.requests[requestId]=true;return next;
  }
@@ -155,7 +157,8 @@ function tableOperation(ledger,{code,uid,command,requestId,expectedMatchId,prese
  if(requestId){m.requests[requestId]=true;const ids=Object.keys(m.requests);if(ids.length>100)delete m.requests[ids[0]];}
  next=finishAccounting(next,m,now);return next;
 }
-function publicTable(m){
+function publicTable(m){const room=publicTableOf(m);if(room&&m.diamond)room.diamond=true;return room;}
+function publicTableOf(m){
  if(m.mode==='2v2'){
   const room=m.session?structuredClone(m.session.room):{mode:'2v2',managedCredits:true,creditMatch:{id:m.id,stake:m.stake,pot:4*m.stake,hasPassword:!!m.secret},status:m.status==='waiting'?'waiting':'closed',matchNumber:m.matchNumber||1,deviceMode:'two',createdAt:m.createdAt,targetPoints:m.targetPoints,table:m.players.player1,players:m.players,scores:{player1:0,player2:0},handNumber:0,trickCards:[],feed:[],lobbyChat:m.lobbyChat||{}};
   // Who sings the next flower stays private until it is sung.

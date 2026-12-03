@@ -14,6 +14,8 @@ export function levelFor(tenths=0){
 export const winPoints=(winnerLevel,rivalLevel)=>rivalLevel>winnerLevel?POINTS_HIGHER:POINTS_SAME_OR_LOWER;
 // Total points (tenths) needed to reach a level.
 export function pointsToReach(level){let total=0;for(let l=1;l<level;l++)total+=pointsForLevel(l);return total;}
+// The Diamante room of the Lobby Virtual: level 30 or more (2280 points, in tenths).
+export const DIAMOND_LEVEL=30,DIAMOND_TENTHS=pointsToReach(DIAMOND_LEVEL);
 // House players named "Bot …" show the robot (players cannot pick it); the others, an icon their level has.
 export function houseIcon(name){if(String(name||'').startsWith('Bot '))return 'robot';const level=houseLevel(name),open=ICONS.filter(i=>i.level<=level);let h=7;for(const ch of String(name||''))h=(h*17+ch.charCodeAt(0))>>>0;return open[h%open.length].id;}
 // House players (the lobby's open tables) have a fixed level from their name, 1 to 5.

@@ -4,9 +4,10 @@
 // it never touches a game.
 import {DurableObject} from 'cloudflare:workers';
 import chatLog from '../../functions/chat-log.cjs';
+import {DIAMOND_TENTHS} from '../../levels.js';
 import {verifyIdToken,createDatabase,createDevDatabase,playerIdentity,usersBlockEachOther,isAdministrator} from './firebase.js';
 import {lobbyStub} from './routing.js';
-import {spawnPosition,acceptMove,acceptSay,hears,cleanLook,acceptGesture,acceptInvite,inviteOpen,cleanArming,acceptOrder,BAR_MAX,barOpen,barFull,cleanProblem,barStaff} from './bar-core.js';
+import {spawnPosition,tourneySpawn,acceptMove,acceptSay,hears,cleanLook,acceptGesture,acceptInvite,inviteOpen,cleanArming,acceptOrder,BAR_MAX,barOpen,barFull,cleanProblem,barStaff} from './bar-core.js';
 
 const send=(ws,message)=>{try{ws.send(JSON.stringify(message));}catch{}};
 const BLOCK_CACHE_MS=10*60000;
@@ -32,7 +33,7 @@ export class Bar extends DurableObject{
  }
  uids(){return new Set(this.inside().map(e=>e.p.uid));}
  inside(){return this.ctx.getWebSockets().map(ws=>({ws,p:ws.deserializeAttachment()})).filter(e=>e.p?.uid);}
- walker(p){return {uid:p.uid,name:p.name,x:p.x,y:p.y,a:p.a||0,s:!!p.s,look:p.look||null,arm:p.arm||null,hold:p.hold||null,food:p.food||null,left:p.left||null,...(p.staff?{staff:true}:{})};}
+ walker(p){return {uid:p.uid,name:p.name,x:p.x,y:p.y,a:p.a||0,s:!!p.s,look:p.look||null,arm:p.arm||null,hold:p.hold||null,food:p.food||null,left:p.left||null,...(p.staff?{staff:true}:{}),...(p.diamond?{diamond:true}:{}),...(p.tourney?{tor:true}:{})};}
  others(ws,message){for(const {ws:other} of this.inside())if(other!==ws)send(other,message);}
  async webSocketMessage(ws,raw){
   let message;try{message=JSON.parse(raw);}catch{return;}
@@ -148,19 +149,34 @@ export class Bar extends DurableObject{
    if(!barOpen(this.env,user.uid)&&!(await admin())){send(ws,{t:'res',id:message.id,ok:false,error:'El bar todavía no está abierto.',code:'bar-closed'});return;}
    // At most BAR_MAX people at once (bots are never inside); an administrator can always come in.
    if(barFull(this.uids(),user.uid)&&!(await admin())){send(ws,{t:'res',id:message.id,ok:false,error:'Lobby lleno '+BAR_MAX+'/'+BAR_MAX+'. Probá en un rato.',code:'bar-full'});return;}
-   const {name}=await playerIdentity(db,user.uid);
+   const [{name},points]=await Promise.all([playerIdentity(db,user.uid),db.get('levels/'+user.uid+'/points').catch(()=>0)]);
+   // Level 30 or more: the Diamante room is open to them.
+   // Local development (wrangler dev): a dev account with "Diamante" in its id counts as level 30.
+   const diamond=Number(points)>=DIAMOND_TENTHS||this.env.DEV_MODE==='1'&&/diamante/i.test(user.uid);
+   // Signed up in a tournament that is open or being played: its room is theirs and they come in there.
+   const tourney=await this.tourneyOf(db,user.uid);
    const look=await this.ctx.storage.get('look:'+user.uid).catch(()=>null)||null;
    // One body per person: an older tab of the same account leaves.
    for(const e of this.inside())if(e.p.uid===user.uid&&e.ws!==ws){send(e.ws,{t:'replaced'});try{e.ws.close(4000,'Abriste el bar en otra pestaña.');}catch{}}
-   const at=spawnPosition(),person={uid:user.uid,name,...at,movedAt:0,said:[],look,...(barStaff(this.env,user.uid)?{staff:true}:{})};
+   const at=tourney?tourneySpawn():spawnPosition(),person={uid:user.uid,name,...at,movedAt:0,said:[],look,...(barStaff(this.env,user.uid)?{staff:true}:{}),...(diamond?{diamond:true}:{}),...(tourney?{tourney}:{})};
    ws.serializeAttachment(person);
-   send(ws,{t:'res',id:message.id,ok:true,data:this.walker(person)});
+   send(ws,{t:'res',id:message.id,ok:true,data:{...this.walker(person),...(tourney?{tourney}:{})}});
    // Who came in and when (Uruguay day and hour), for the admin's "Lobby Virtual" tab: one record per person and day.
    {const uy=new Date(Date.now()-3*3600000),day=uy.toISOString().slice(0,10),hour=String(uy.getUTCHours()).padStart(2,'0');
     this.ctx.waitUntil(db.patch('barVisits/'+day+'/'+user.uid,{name:String(name||'').slice(0,40),last:Date.now(),['h'+hour]:true}).catch(error=>console.warn('bar visit',error.message)));}
    send(ws,{t:'walkers',list:this.inside().map(e=>this.walker(e.p))});
    this.others(ws,{t:'walker',walker:this.walker(person)});
   }catch(error){send(ws,{t:'res',id:message.id,ok:false,error:error.message});}
+ }
+ // The tournament someone is signed up in (myTournaments/{uid} → tournaments/{tid}): one being played first,
+ // else one still open; null when none. Local development: a dev account with "torneo" in its id is in 'dev'.
+ async tourneyOf(db,uid){
+  if(this.env.DEV_MODE==='1')return /torneo/i.test(uid)?'dev':null;
+  try{
+   const mine=Object.keys((await db.get('myTournaments/'+uid))||{}).filter(tid=>/^[A-Za-z0-9_-]{1,40}$/.test(tid)).slice(0,10);
+   const found=await Promise.all(mine.map(async tid=>{const [status,me]=await Promise.all([db.get('tournaments/'+tid+'/status'),db.get('tournaments/'+tid+'/players/'+uid)]);return me&&['playing','open'].includes(status)?{tid,status}:null;}));
+   const list=found.filter(Boolean);return (list.find(x=>x.status==='playing')||list[0])?.tid||null;
+  }catch(error){console.warn('bar tourney',error.message);return null;}
  }
  // People who blocked each other in the game do not hear each other in the bar either.
  async blocked(a,b){

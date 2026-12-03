@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {WORLD,HEAR_RADIUS,clampPosition,spawnPosition,acceptMove,acceptSay,hears,allowListed,liveTableEntry,presenceActive,weekKey,topOf,spokenWords,acceptOrder,BAR_MAX,barOpen,barFull,cleanProblem,barTables,barLayout,cleanLook,acceptGesture,acceptInvite,inviteOpen,cleanArming,barRequest,REQUEST_MS,barStaff,barHouseCount} from '../src/bar-core.js';
+import {TOURNEY_ROOM,TOURNEY_CELLS,tourneySpawn,DIAMOND_ROOM,clampWalk,WORLD,HEAR_RADIUS,clampPosition,spawnPosition,acceptMove,acceptSay,hears,allowListed,liveTableEntry,presenceActive,weekKey,topOf,spokenWords,acceptOrder,BAR_MAX,barOpen,barFull,cleanProblem,barTables,barLayout,cleanLook,acceptGesture,acceptInvite,inviteOpen,cleanArming,barRequest,REQUEST_MS,barStaff,barHouseCount} from '../src/bar-core.js';
 
 test('BAR: steps stay on the floor and not faster than allowed',()=>{
  assert.deepEqual(clampPosition(-50,99999),{x:20,y:WORLD.h-20});
@@ -96,7 +96,7 @@ test('BAR: every page sees each table in the same place',()=>{
  const person=(uid,mode='1v1',extra={})=>({status:'waiting',mode,players:{player1:{uid,name:uid}},...extra});
  // An empty bar: one free table of each kind.
  let layout=barLayout(null,barTables({},{}));
- assert.deepEqual(layout,{cells:{0:{k:'1v1',c:null},1:{k:'2v2',c:null}}});
+ assert.deepEqual(layout,{cells:{0:{k:'1v1',c:null},1:{k:'2v2',c:null},100:{k:'dia',c:null},101:{k:'dia',c:null},102:{k:'dia',c:null}}});
  // Someone sits at the free 1 vs 1 and opens a table: it is that same table; a new free one is brought.
  layout=barLayout(layout,barTables({AAAA:person('ana')},{}));
  assert.deepEqual(layout.cells[0],{k:'1v1',c:'AAAA'});
@@ -117,7 +117,20 @@ test('BAR: every page sees each table in the same place',()=>{
  layout=barLayout(layout,barTables({},{}));
  const values=Object.values(layout.cells);
  assert.equal(values.filter(v=>v.c).length,0);
- assert.deepEqual(values.map(v=>v.k).sort(),['1v1','2v2']);
+ assert.deepEqual(values.map(v=>v.k).sort(),['1v1','2v2','dia','dia','dia']);
+});
+
+test('BAR: the Diamante room has its three tables; a Diamante table goes there and keeps its place',()=>{
+ const dia=(uid,extra={})=>({status:'waiting',mode:'1v1',diamond:true,players:{player1:{uid,name:uid}},...extra});
+ let layout=barLayout(null,barTables({DDDD:dia('ana')},{}));
+ assert.deepEqual(layout.cells[100],{k:'dia',c:'DDDD'});assert.deepEqual(layout.cells[101],{k:'dia',c:null});
+ assert.ok(!Object.entries(layout.cells).some(([i,v])=>Number(i)<100&&v.c==='DDDD'),'never at the bar');
+ const live={DDDD:{mode:'1v1',diamond:true,players:{player1:{uid:'ana'},player2:{uid:'beto'}},finished:false},EEEE:{mode:'1v1',diamond:true,players:{player1:{uid:'caro'},player2:{uid:'dani'}},finished:false}};
+ layout=barLayout(layout,barTables({},live));
+ assert.equal(layout.cells[100].c,'DDDD');assert.equal(layout.cells[101].c,'EEEE');
+ layout=barLayout(layout,barTables({},{EEEE:live.EEEE}));
+ assert.deepEqual(layout.cells[100],{k:'dia',c:null});assert.equal(layout.cells[101].c,'EEEE');
+ assert.deepEqual(cleanArming(101,30),{cell:101,points:30});assert.equal(cleanArming(103,30),null);
 });
 
 test('BAR: a free table asked from the waiter at the back',()=>{
@@ -259,4 +272,36 @@ test('BAR: 2 to 5 tables of the house wait for a rival; one taken comes back a w
  h.taken=[60000];assert.equal(barHouseCount(h,1000),4);
  assert.equal(barHouseCount(h,60001),5);
  h.taken=[9e9,9e9,9e9,9e9];assert.equal(barHouseCount(h,1000),2);
+});
+
+test('BAR: only a Diamante player may stand in the Diamante room',()=>{
+ const inside={x:-300,y:1840};
+ assert.deepEqual(clampWalk(inside.x,inside.y,190,true),{x:-300,y:1840});
+ assert.equal(clampWalk(inside.x,inside.y,190,false).x,20);
+ assert.equal(acceptMove({diamond:true,movedAt:0},{x:-300,y:1840},1000).x,-300);
+ assert.equal(acceptMove({movedAt:0},{x:-300,y:1840},1000).x,20);
+ // Far from the room (beside the counter) nobody leaves the bar on the left.
+ assert.equal(clampWalk(-300,600,190,true).x,20);
+ assert.equal(clampWalk(DIAMOND_ROOM.x0-100,1840,190,true).x,DIAMOND_ROOM.x0+20);
+});
+test('BAR: the tournament room is only for its people, who come in inside it; its tables are its matches',()=>{
+ const T=TOURNEY_ROOM;
+ assert.deepEqual(clampWalk(-400,900,190,false,true),{x:-400,y:900});
+ assert.equal(clampWalk(-400,900,190,false,false).x,20,'someone not signed up is kept in the bar');
+ assert.equal(clampWalk(-400,900,190,true,false).x,20,'a Diamante player is not let in either');
+ assert.equal(clampWalk(-400,1840,190,false,true).x,20,'and the tournament people do not get into the Diamante room');
+ for(let i=0;i<20;i++){const p=tourneySpawn();assert.ok(p.x<0&&p.x>T.x0&&p.y>T.door.y0&&p.y<T.door.y1,'comes in by its door, inside');}
+ assert.equal(acceptMove({tourney:'t1'},{x:-600,y:700},1e6).x,-600);
+ // Tournament tables take the room's cells, keep them, and never take a cell of the bar.
+ const live={AAAAA:{players:{player1:{uid:'a'},player2:{uid:'b'}},tournament:{tid:'t1',key:'r0m0'}},BBBBB:{players:{player1:{uid:'c'},player2:{uid:'d'}}}};
+ const tables=barTables({},live);
+ assert.equal(tables.get('AAAAA'),'tor');assert.equal(tables.get('BBBBB'),'1v1');
+ const layout=barLayout(null,tables);
+ const cellOf=code=>Number(Object.entries(layout.cells).find(([,v])=>v.c===code)?.[0]);
+ assert.ok(TOURNEY_CELLS.includes(cellOf('AAAAA')));assert.ok(cellOf('BBBBB')<30);
+ assert.ok(!TOURNEY_CELLS.some(i=>layout.cells[i]&&!layout.cells[i].c),'no free tables in the tournament room');
+ const more={...live,CCCCC:{players:{player1:{uid:'e'},player2:{uid:'f'}},tournament:{tid:'t1',key:'r0m1'}}};
+ const next=barLayout(layout,barTables({},more));
+ assert.equal(next.cells[cellOf('AAAAA')].c,'AAAAA','a match keeps its table');
+ assert.equal(Object.values(next.cells).filter(v=>v.k==='tor').length,2);
 });

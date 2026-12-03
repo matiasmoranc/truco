@@ -366,3 +366,19 @@ test('Not friends: no notebook and the turn clock starts at once',()=>{
  const r=join(create()).matches.game1.session.room;
  assert.equal(r.introUntil,undefined);assert.equal(r.turnClock.startedAt,200);
 });
+
+test('A flor that wins the match shows "Flor" for 3 seconds before the flower and the end',()=>{
+ const s=fixture();s.hands={player1:[card('♥',3),card('♥',6),card('♥',7)],player2:[card('♦',1),card('♦',4),card('♣',5)]};s.originals=structuredClone(s.hands);
+ s.room.scores={player1:8,player2:0};
+ createReferee(s,{now:200}).action('player1',{kind:'call',value:'flor'});
+ assert.equal(s.room.status,'started');assert.match(s.room.pendingNextHand.id,/^flor:/);assert.equal(s.room.scores.player1,8);
+ assert.ok(!s.room.endReveal);
+ createReferee(s,{now:2000}).advance();assert.equal(s.room.status,'started');assert.equal(s.room.scores.player1,8);
+ createReferee(s,{now:3300}).advance();
+ assert.equal(s.room.status,'revealing');assert.equal(s.room.scores.player1,10);assert.equal(s.room.endReveal.groups[0].label,'Flor');
+ createReferee(s,{now:9000}).advance();assert.equal(s.room.status,'complete');
+ // Far from the end, the flower scores at once and play goes on.
+ const t=fixture();t.hands={player1:[card('♥',3),card('♥',6),card('♥',7)],player2:[card('♦',1),card('♦',4),card('♣',5)]};t.originals=structuredClone(t.hands);
+ createReferee(t,{now:200}).action('player1',{kind:'call',value:'flor'});
+ assert.equal(t.room.scores.player1,3);assert.equal(t.room.pendingNextHand??null,null);assert.equal(t.room.turn,'player1');
+});

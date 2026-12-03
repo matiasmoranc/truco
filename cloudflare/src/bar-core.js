@@ -15,11 +15,25 @@ export const SAY_MIN_MS=700,SAY_WINDOW_MS=15000,SAY_WINDOW_MAX=6,SAY_MAX_CHARS=1
 const clamp=(v,lo,hi)=>Math.min(hi,Math.max(lo,v));
 // Everyone stays in front of the counter (y 190 on); the staff (BAR_STAFF) can also go behind it.
 export const clampPosition=(x,y,top=190)=>({x:Math.round(clamp(x,20,WORLD.w-20)),y:Math.round(clamp(y,top,WORLD.h-20))});
+// The Diamante room, beside the bar on its left wall (x below 0), with its door on that wall. Only someone at
+// level 30 or more (diamond) may stand in it; anyone else is kept in the bar.
+export const DIAMOND_ROOM={x0:-820,x1:0,y0:1420,y1:2260,door:{y0:1770,y1:1910}};
+// The tournament room, on the same wall closer to the counter: only the people signed up in a tournament that is
+// open or being played (tourney) may stand in it. It shows that tournament's tables and two giant screens.
+export const TOURNEY_ROOM={x0:-820,x1:0,y0:500,y1:1340,door:{y0:860,y1:1000}};
+export function clampWalk(x,y,top=190,diamond=false,tourney=false){
+ const R=DIAMOND_ROOM,T=TOURNEY_ROOM;
+ if(diamond&&x<20&&y>=R.y0&&y<=R.y1)return {x:Math.round(clamp(x,R.x0+20,20)),y:Math.round(clamp(y,R.y0+20,R.y1-20))};
+ if(tourney&&x<20&&y>=T.y0&&y<=T.y1)return {x:Math.round(clamp(x,T.x0+20,20)),y:Math.round(clamp(y,T.y0+20,T.y1-20))};
+ return clampPosition(x,y,top);
+}
 export const BEHIND_COUNTER_TOP=40;
 export const barStaff=(env,uid)=>!!uid&&String(env?.BAR_STAFF||'').split(',').map(s=>s.trim()).includes(uid);
 
 // New people come in by the door (right wall, near the counter), a little apart from each other.
 export function spawnPosition(random=Math.random){return clampPosition(1480-random()*80,300+random()*120);}
+// Someone signed up in a tournament comes in straight into its room, by its door.
+export function tourneySpawn(random=Math.random){return clampWalk(-70-random()*50,890+random()*80,190,false,true);}
 
 // A step: a finite point, not more often than MOVE_MIN_MS, with where the person faces (radians)
 // and whether they sit on a chair. Returns {x, y, a, s} or null.
@@ -28,7 +42,7 @@ export function acceptMove(person,message,now){
  if(!Number.isFinite(x)||!Number.isFinite(y))return null;
  if(now-(person.movedAt||0)<MOVE_MIN_MS)return null;
  const turn=Number(message?.a),a=Number.isFinite(turn)?Math.round(Math.atan2(Math.sin(turn),Math.cos(turn))*100)/100:0;
- return {...clampPosition(x,y,person?.staff?BEHIND_COUNTER_TOP:190),a,s:message?.s===true};
+ return {...clampWalk(x,y,person?.staff?BEHIND_COUNTER_TOP:190,!!person?.diamond,!!person?.tourney),a,s:message?.s===true};
 }
 
 // Links, e-mails and phone numbers stay out of a chat with strangers.
@@ -107,7 +121,7 @@ export function liveTableEntry(m,presence={}){
  const bet=room.pendingBet;
  return {mode:m.mode==='2v2'?'2v2':'1v1',players,scores:{player1:Number(room.scores?.player1)||0,player2:Number(room.scores?.player2)||0},
   targetPoints:Number(room.targetPoints)||null,finished:room.status==='complete'||m.status==='settled',
-  call:bet?.called&&typeof bet.called==='string'?bet.called:null,house:!!m.house,
+  call:bet?.called&&typeof bet.called==='string'?bet.called:null,house:!!m.house,...(m.diamond?{diamond:true}:{}),
   here:Object.fromEntries(Object.entries(players).map(([seat,p])=>[seat,presence?.[seat]?.uid===p.uid?presence[seat].online!==false:true])),
   hand:Number(room.handNumber)||1,dealer:typeof room.dealer==='string'?room.dealer:null,muestra:cardOf(room.muestra),played:playedCards(room),says:saysOf(room,players),sign:signOf(room),
   // For the TV: who won each trick (null: tied), who sang flor (never its points) and whether the hand is over.
@@ -140,9 +154,17 @@ export function topOf(values,count=10){
 // seated at a free 1 vs 1 shows up at a 2 vs 2 for everyone else. The lobby lays the room out and sends
 // it; the pages only draw it. Cells are 0..BAR_CELLS-1 (5 per row, under the counter).
 export const BAR_CELLS=30;
+// The Diamante room beside the bar: three tables of its own (cells 100 to 102, kind 'dia': 1 vs 1 for level 30
+// or more). They are always there; a free one waits for a Diamante player to sit down.
+export const DIAMOND_CELLS=[100,101,102];
+const isDiamondCell=i=>DIAMOND_CELLS.includes(i);
+// The tournament room: six tables (cells 200 to 205, kind 'tor') with the tournament's matches being played.
+// They are never free: a cell holds a table only while that match is on.
+export const TOURNEY_CELLS=[200,201,202,203,204,205];
+const isTourneyCell=i=>TOURNEY_CELLS.includes(i);
 const isHouseUid=uid=>String(uid||'').startsWith('house_');
 const isBotUid=uid=>/^(bot:|house_)/.test(String(uid||''));
-const kindOfLive=t=>t?.mode==='2v2'||Object.keys(t?.players||{}).length>2?'2v2':'1v1';
+const kindOfLive=t=>t?.tournament?'tor':t?.diamond?'dia':t?.mode==='2v2'||Object.keys(t?.players||{}).length>2?'2v2':'1v1';
 // The tables the BAR shows, code → '1v1' | '2v2':
 // - waiting tables with a person (a bot waiting alone is not shown),
 // - house: tables of the house at 20 points to sit down and play, 2 by default (the ones already shown first;
@@ -150,7 +172,7 @@ const kindOfLive=t=>t?.mode==='2v2'||Object.keys(t?.players||{}).length>2?'2v2':
 // - tables in play, and a game over until every person at it has left.
 export function barTables(rooms,live,shown=new Set(),{house=2}={}){
  const all=new Map(),onlyHouse=room=>Object.values(room.players||{}).every(p=>!p?.uid||isHouseUid(p.uid));
- for(const [code,room] of Object.entries(rooms||{}))if(room?.status==='waiting'&&!onlyHouse(room))all.set(code,room.mode==='2v2'?'2v2':'1v1');
+ for(const [code,room] of Object.entries(rooms||{}))if(room?.status==='waiting'&&!onlyHouse(room))all.set(code,room.diamond?'dia':room.mode==='2v2'?'2v2':'1v1');
  Object.entries(rooms||{}).filter(([,room])=>room?.status==='waiting'&&room.mode!=='2v2'&&onlyHouse(room)&&Number(room.targetPoints)===20)
   .sort(([a],[b])=>(shown.has(b)-shown.has(a))||a.localeCompare(b)).slice(0,Math.max(0,house)).forEach(([code])=>all.set(code,'1v1'));
  for(const [code,t] of Object.entries(live||{}))if(t&&!(t.finished&&!Object.entries(t.players||{}).some(([seat,p])=>p?.uid&&!isBotUid(p.uid)&&t.here?.[seat]!==false)))all.set(code,kindOfLive(t));
@@ -174,13 +196,13 @@ export const REQUEST_MS=10*60000,REQUEST_MAX=4;
 const isRequest=v=>!v?.c&&Number.isFinite(v?.p);
 export function barLayout(prev,tables,{points=new Map(),now=Date.now()}={}){
  const before=prev?.cells||{},cells={},used=new Set(),free={},asked=[];
- for(const [cell,v] of Object.entries(before)){const i=Number(cell);if(v?.c&&tables.has(v.c)&&i>=0&&i<BAR_CELLS){cells[i]={k:tables.get(v.c),c:v.c};used.add(i);}}
+ for(const [cell,v] of Object.entries(before)){const i=Number(cell);if(v?.c&&tables.has(v.c)&&!['dia','tor'].includes(tables.get(v.c))&&i>=0&&i<BAR_CELLS){cells[i]={k:tables.get(v.c),c:v.c};used.add(i);}}
  for(const [cell,v] of Object.entries(before)){const i=Number(cell);if(used.has(i)||!(i>=0&&i<BAR_CELLS)||!(v?.k==='1v1'||v?.k==='2v2'))continue;
   if(isRequest(v)){if(now-v.at<REQUEST_MS){asked.push([i,v]);used.add(i);}}
   else if(!v?.c)free[v.k]??=i;}
  const next=()=>{for(let i=0;i<BAR_CELLS;i++)if(!used.has(i)&&free['1v1']!==i&&free['2v2']!==i)return i;return null;};
  const placed=new Set(Object.values(cells).map(v=>v.c));
- for(const [code,k] of [...tables].filter(([code])=>!placed.has(code)).sort(([a],[b])=>a.localeCompare(b))){
+ for(const [code,k] of [...tables].filter(([code,k])=>!placed.has(code)&&k!=='dia'&&k!=='tor').sort(([a],[b])=>a.localeCompare(b))){
   // A table opened at the points of one asked for takes that one (the oldest first).
   const p=Number(points.get(code)),j=asked.findIndex(([,v])=>v.k===k&&v.p===p);
   let i;if(j>=0){i=asked[j][0];asked.splice(j,1);}else{i=free[k];if(i!=null)delete free[k];else i=next();}
@@ -188,6 +210,17 @@ export function barLayout(prev,tables,{points=new Map(),now=Date.now()}={}){
  }
  for(const [i,v] of asked)cells[i]={k:v.k,c:null,p:v.p,by:v.by,at:v.at};
  for(const k of ['1v1','2v2']){if(free[k]==null){const i=next();if(i==null)continue;free[k]=i;}cells[free[k]]={k,c:null};}
+ // The Diamante room: its tables keep their cell; a new one takes a free cell there; every cell left is a free table.
+ for(const [cell,v] of Object.entries(before)){const i=Number(cell);if(isDiamondCell(i)&&v?.c&&tables.get(v.c)==='dia')cells[i]={k:'dia',c:v.c};}
+ for(const [code,k] of [...tables].filter(([code,k])=>k==='dia'&&!Object.values(cells).some(v=>v.c===code)).sort(([a],[b])=>a.localeCompare(b))){
+  const i=DIAMOND_CELLS.find(c=>!cells[c]);if(i!=null)cells[i]={k:'dia',c:code};
+ }
+ for(const i of DIAMOND_CELLS)cells[i]??={k:'dia',c:null};
+ // The tournament room: a match keeps its table; a new one takes a free cell (more than six: the rest wait).
+ for(const [cell,v] of Object.entries(before)){const i=Number(cell);if(isTourneyCell(i)&&v?.c&&tables.get(v.c)==='tor')cells[i]={k:'tor',c:v.c};}
+ for(const [code] of [...tables].filter(([code,k])=>k==='tor'&&!Object.values(cells).some(v=>v.c===code)).sort(([a],[b])=>a.localeCompare(b))){
+  const i=TOURNEY_CELLS.find(c=>!cells[c]);if(i!=null)cells[i]={k:'tor',c:code};
+ }
  return {cells};
 }
 // Asking the waiter at the back for a free table: one per person (a new one replaces theirs), at most 4.
@@ -241,7 +274,7 @@ export const inviteOpen=(inviter,to,now)=>inviter?.invitedTo===to&&now-(inviter.
 // Someone sitting at a free table, choosing the points: the table (its cell) is theirs for a moment.
 export function cleanArming(cell,points){
  if(cell==null)return null;
- if(!Number.isInteger(cell)||cell<0||cell>=BAR_CELLS)return null;
+ if(!Number.isInteger(cell)||(cell<0||cell>=BAR_CELLS)&&!isDiamondCell(cell))return null;
  return {cell,points:[10,20,30,40].includes(points)?points:20};
 }
 

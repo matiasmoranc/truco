@@ -22,6 +22,7 @@ export function visitPlatform(nav=globalThis.navigator,native=nativePlatform()){
  return 'web-desktop';
 }
 export function visitPage(path=globalThis.location?.pathname||''){
+ if(/descargar/.test(path))return 'descargar';
  if(/anotador/.test(path))return 'anotador';
  if(/aprender/.test(path))return 'aprender';
  if(/\/$|index\.html$/.test(path))return 'juego';

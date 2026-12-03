@@ -3,7 +3,8 @@ import { visitPlatform,takeVisit,markTestDevice,markGuestVisit,trackUsage,journe
 import { installFriends } from './friends.js?v=20261119-amigos5';
 import { installPlayerPanel } from './player-panel.js?v=20261124-bots2';
 import { createVersus,installMatchNotebook,installFriendCard } from './friend-notebook.js?v=20261130-cuaderno2';
-import { installTournamentScreen } from './tournament-ui.js?v=20261130-torneo1';
+import { installTournamentScreen } from './tournament-ui.js?v=20261203-torneo10';
+import { installAdsBanner } from './ads-banner.js?v=20261203-ads2';
 import { installAppReview } from './app-review.js?v=20261130-review3';
 import { installScorer,renderCompactTally } from './scorer.js?v=20261129-audios3';
 import { installActivity } from './activity.js?v=20261010-adminstats32';
@@ -959,6 +960,8 @@ async function firebaseServices() {
       account.observe(state.firebase,user);
       // Private tournaments follow the signed-in person (the Torneo button shows only for those invited).
       setTimeout(()=>{try{tournamentScreen?.follow().catch(error=>console.error('[truco:tournament]',error));}catch{}},0);
+      // The ads banner (first stage: only for the people added in admin → Publicidad).
+      setTimeout(()=>{try{adsBanner?.follow().catch(error=>console.error('[truco:ads]',error));}catch{}},0);
     });
     dbSdk.onValue(dbSdk.ref(state.firebase.db,'.info/serverTimeOffset'),snapshot=>{state.serverTimeOffset=Number(snapshot.val())||0;},error=>console.error('[truco:clock]',error));
     dbSdk.onValue(dbSdk.ref(state.firebase.db,'.info/connected'),snapshot=>{
@@ -1103,7 +1106,10 @@ let fromBar=new URLSearchParams(location.search).get('desde')==='bar';
 // (only a private table still asks for its key), and leaving without sitting goes back to the BAR.
 const barTableCode=fromBar?new URLSearchParams(location.search).get('mesa'):null;
 if(fromBar){const url=new URL(location.href);url.searchParams.delete('desde');history.replaceState(null,'',url);}
-const takeBarOrigin=()=>{const via=fromBar?{via:'bar'}:{};fromBar=false;return via;};
+// A free table of the Diamante room (?diamante=1): the table created is one of them.
+let barDiamond=fromBar&&new URLSearchParams(location.search).get('diamante')==='1';
+if(barDiamond){const url=new URL(location.href);url.searchParams.delete('diamante');history.replaceState(null,'',url);}
+const takeBarOrigin=()=>{const via=fromBar?{via:'bar',...(barDiamond?{diamond:true}:{})}:{};fromBar=false;barDiamond=false;return via;};
 function openTableFromBar(){
   const params=new URLSearchParams(location.search),mode=params.get('crear'),points=params.get('puntos');
   if(!['1v1','2v2'].includes(mode)||account.isGuest()||state.room)return;
@@ -1299,7 +1305,9 @@ setInterval(()=>{
 function renderLobby(rooms) {
   Object.entries(rooms).forEach(([code,value])=>{if(roomExpired(value?.public))closeExpiredRoom(code);});
   // Tables with credits come from older app versions: they are no longer listed.
-  const open = Object.entries(rooms).filter(([, value]) => value?.public?.status === 'waiting' && !(Number(value.public.creditMatch?.stake)>0) && !roomExpired(value.public) && (value.public.mode==='2v2'?Object.keys(value.public.players||{}).length<4:(!value.public.players?.player1 || !value.public.players?.player2))).sort((a,b) => houseTable(a[1].public)-houseTable(b[1].public) || (b[1].public.createdAt || 0) - (a[1].public.createdAt || 0));
+  // Tables of the Diamante room (Lobby Virtual): only shown to someone at level 30 or more.
+  const diamondOk=profiles.levelOf(profiles.mine()?.points).level>=30;
+  const open = Object.entries(rooms).filter(([, value]) => value?.public?.status === 'waiting' && (!value.public.diamond||diamondOk) && !(Number(value.public.creditMatch?.stake)>0) && !roomExpired(value.public) && (value.public.mode==='2v2'?Object.keys(value.public.players||{}).length<4:(!value.public.players?.player1 || !value.public.players?.player2))).sort((a,b) => houseTable(a[1].public)-houseTable(b[1].public) || (b[1].public.createdAt || 0) - (a[1].public.createdAt || 0));
   const list=$('open-room-list'),paint=html=>{if(list.dataset.html===html)return false;list.innerHTML=html;list.dataset.html=html;return true;};
   const card=([code, value]) => {
     const room = value.public, players = room.players || {}, seats = [['player1','Jugador 1',players.player1],['player2','Jugador 2',players.player2]];
@@ -1313,7 +1321,7 @@ function renderLobby(rooms) {
     const owner=room.table?.uid||room.players?.player1?.uid,ownerProfile=profiles.profileOf(owner,room.table?.name||room.players?.player1?.name),ownerLevel=ownerProfile?profiles.levelOf(ownerProfile.points).level:'—';
     const coins='<svg class="credit-coin-icon" viewBox="-2 -2 52 54" aria-hidden="true"><g transform="rotate(-9 21 35)"><path d="M6 35v7a15 6 0 0 0 30 0v-7"/><ellipse cx="21" cy="35" rx="15" ry="6"/></g><g transform="rotate(9 27 23)"><path d="M12 23v7a15 6 0 0 0 30 0v-7"/><ellipse cx="27" cy="23" rx="15" ry="6"/></g><g transform="rotate(-12 20 12)"><path d="M5 12v7a15 6 0 0 0 30 0v-7"/><ellipse cx="20" cy="12" rx="15" ry="6"/></g></svg>';
     const lock='<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="'+(privateTable?'M8 10V6a4 4 0 0 1 8 0v4':'M8 10V6a4 4 0 0 1 8 0')+'"/><path d="M12 14v3"/></svg>';
-    return `<article class="lobby-card compact-room has-team-seats${houseTable(room)?' bot-room':''}"><div class="compact-room-owner">${profiles.avatarHtml(ownerProfile||{},'player-avatar room-avatar')}<h3>${escapeHtml(title)}</h3></div><div class="compact-room-stat"><strong>${targetPoints(room)}</strong><span>puntos</span></div><div class="compact-room-stat level-stat"><span>nivel</span><strong>${ownerLevel}</strong></div><div class="compact-room-privacy ${privateTable?'is-private':'is-public'}" role="img" aria-label="${privateTable?'Mesa privada':'Mesa pública'}" title="${privateTable?'Mesa privada':'Mesa pública'}">${lock}</div><div class="lobby-join-options">${actions.map(([key,label])=>`<button class="button lobby-player-button" data-room="${escapeHtml(code)}" data-seat="${key}" ${room.managedCredits&&Number(room.creditMatch?.stake)>0&&!roomSeatForUid(room,state.uid)&&((credits.wallet()?.balance??0)<room.creditMatch.stake||(credits.wallet()?.locked??0)>0)?'disabled':''}>${label}</button>`).join('')}</div>${teamSeats}</article>`;
+    return `<article class="lobby-card compact-room has-team-seats${houseTable(room)?' bot-room':''}"><div class="compact-room-owner">${profiles.avatarHtml(ownerProfile||{},'player-avatar room-avatar')}<h3>${room.diamond?'💎 ':''}${escapeHtml(title)}</h3></div><div class="compact-room-stat"><strong>${targetPoints(room)}</strong><span>puntos</span></div><div class="compact-room-stat level-stat"><span>nivel</span><strong>${ownerLevel}</strong></div><div class="compact-room-privacy ${privateTable?'is-private':'is-public'}" role="img" aria-label="${privateTable?'Mesa privada':'Mesa pública'}" title="${privateTable?'Mesa privada':'Mesa pública'}">${lock}</div><div class="lobby-join-options">${actions.map(([key,label])=>`<button class="button lobby-player-button" data-room="${escapeHtml(code)}" data-seat="${key}" ${room.managedCredits&&Number(room.creditMatch?.stake)>0&&!roomSeatForUid(room,state.uid)&&((credits.wallet()?.balance??0)<room.creditMatch.stake||(credits.wallet()?.locked??0)>0)?'disabled':''}>${label}</button>`).join('')}</div>${teamSeats}</article>`;
   };
   const people=open.filter(([,value])=>!houseTable(value.public)),house=open.filter(([,value])=>houseTable(value.public));
   // Without tables from people: one short line, and a button that opens one and looks for someone.
@@ -2010,7 +2018,7 @@ function scheduleLocalNextHand(room){
   state.resolutionTimer=scheduleLocalTransition(room,()=>{
     if(!state.localGame||state.room!==room||room.pendingNextHand?.id!==pending.id)return;
     room.pendingNextHand=null;state.resolutionTimer=null;state.resolutionTimerKey=null;
-    localFinishHand(pending.winner,pending.foldPoints,pending.id.startsWith('fold:')?'fold':pending.id.startsWith('envido:')?'falta':'declined');
+    localFinishHand(pending.winner,pending.foldPoints,pending.id.startsWith('fold:')?'fold':pending.id.startsWith('envido:')?'falta':pending.id.startsWith('flor:')?'flor':'declined');
   },Math.max(0,pending.endsAt-gameTime()));
 }
 
@@ -2271,10 +2279,10 @@ function renderEndEvidence(room,sharedTable){
   if(!active||!sharedTable){el.innerHTML='';return;}
   const award=room.endReveal.groups.find(group=>group.envidoAward)?.envidoAward;
   const incorrect=!!award?.liars?.length;
-  const heading=award&&!incorrect?`<h2 class="end-envido-award">${award.points} ${award.points===1?'punto':'puntos'} para ${escapeHtml(room.players[award.player]?.name||'Jugador')}</h2>`:'';
   const penalty=award?.penalty&&!incorrect?`<div class="end-evidence-penalty">${award.penalty.split(/\n|\. (?=[^ ]+ gana)/).map(text=>`<p>${escapeHtml(text)}</p>`).join('')}</div>`:'';
   el.classList.toggle('multiple-evidence',room.endReveal.groups.length>1);
-  el.innerHTML=heading+penalty+room.endReveal.groups.map(group=>`<section class="end-reveal-group"><h3>${escapeHtml((room.players[group.player]?.name||'Jugador')+(award?.liars?.includes(group.player)?' MINTIÓ':''))}<span>${escapeHtml(award?.liars?.includes(group.player)?group.label.replace(/^Mintió: dijo /,'Dijo ').replace(/ tantos$/,''):group.label)}</span></h3><div class="end-reveal-cards">${group.cards.map(card=>`<div class="end-reveal-card sprite-card" style="${cardImageStyle(card)}" role="img" aria-label="${cardAccessibleName(card)}"></div>`).join('')}</div></section>`).join('');
+  // Only the cards with each one's tantos (no "X puntos para …" line above them).
+  el.innerHTML=penalty+room.endReveal.groups.map(group=>`<section class="end-reveal-group"><h3>${escapeHtml((room.players[group.player]?.name||'Jugador')+(award?.liars?.includes(group.player)?' MINTIÓ':''))}<span>${escapeHtml(award?.liars?.includes(group.player)?group.label.replace(/^Mintió: dijo /,'Dijo ').replace(/ tantos$/,''):group.label)}</span></h3><div class="end-reveal-cards">${group.cards.map(card=>`<div class="end-reveal-card sprite-card" style="${cardImageStyle(card)}" role="img" aria-label="${cardAccessibleName(card)}"></div>`).join('')}</div></section>`).join('');
 }
 
 function scheduleTableResolution() {
@@ -3104,7 +3112,9 @@ function renderMatchEnd(){
   const avatarOf=seat=>{const p=room.players?.[seat],own=seat===player&&state.uid;const profile=(own?profiles.profileOf(state.uid,p?.name):p?.uid?profiles.profileOf(p.uid,p.name):null)||{};return profiles.avatarHtml(profile,'player-avatar match-score-avatar');};
   $('match-end-score').innerHTML=['player1','player2'].map(seat=>`<div class="${seat===winner?'match-score-winner':''}">${avatarOf(seat)}<strong>${capScores(room,room.scores)[seat]||0}</strong><span class="match-score-name">${escapeHtml(room.players?.[seat]?.name||'Jugador')}</span></div>`).join('<b aria-hidden="true">–</b>');
   const request=room.rematch;
-  const canRematch=reason!=='abandon'&&!room.tableClosed;
+  // A tournament match has no rematch: the winner goes on in the tournament.
+  const tourney=!!room.tournament;
+  const canRematch=reason!=='abandon'&&!room.tableClosed&&!tourney;
   const pending=canRematch&&request?.status==='pending',incoming=pending&&request.requester!==player;
   // What the other side is doing: it asks for a rematch, waits for one or left the table.
   const gone=!room.tableClosed&&isPlayer&&!!offlinePeer(room);
@@ -3114,7 +3124,7 @@ function renderMatchEnd(){
   $('request-rematch').classList.toggle('hidden',!isPlayer||!canRematch||pending||gone);
   $('accept-rematch').classList.toggle('hidden',!isPlayer||!canRematch||!incoming||gone);
   $('decline-rematch').classList.toggle('hidden',!isPlayer);
-  $('decline-rematch').textContent=room.tableClosed?'Volver al inicio':'Salir de la mesa';
+  $('decline-rematch').textContent=tourney?'Volver al torneo':room.tableClosed?'Volver al inicio':'Salir de la mesa';
   for(const id of ['request-rematch','accept-rematch'])$(id).disabled=rematchInFlight||liveActionsBlocked();
   $('decline-rematch').disabled=rematchInFlight||(!room.tableClosed&&liveActionsBlocked());
   syncRematchCreditControls();
@@ -3162,7 +3172,7 @@ async function closeFinishedRoom(){
 $('close-match-end').addEventListener('click',()=>closeFinishedRoom());
 $('request-rematch').addEventListener('click',event=>runLiveAction(event.currentTarget,()=>respondRematch('request')));
 $('accept-rematch').addEventListener('click',event=>runLiveAction(event.currentTarget,()=>respondRematch('accept')));
-$('decline-rematch').addEventListener('click',()=>closeFinishedRoom());
+$('decline-rematch').addEventListener('click',async()=>{const tourney=!!state.room?.tournament;await closeFinishedRoom();if(tourney&&!state.roomCode)tournamentScreen?.open();});
 $('match-end').addEventListener('keydown',event=>{
   if(event.key==='Escape'){if(event.target.closest?.('input,textarea')){event.preventDefault();event.target.blur();return;}$('close-match-end').click();return;}
   if(event.key!=='Tab')return;
@@ -3636,9 +3646,15 @@ function localAction(action){
     queueLearningAction('flor');localFeed(`${room.players[player].name} canta flor.`);
     // A rival without a flower has nothing to answer: the flower scores now, the call shows for 3 s and play goes on.
     if(room.flors[other]==null&&!roomHasFlor(room,localHand(other))){
-      room.florSettled=true;room.pendingBet=suspendedBet;
       if(room.callNotice)room.callNotice={...room.callNotice,duration:3000};
-      localScore(player,3,'3 puntos por flor');
+      // A flower that wins the match: "Flor" shows for 3 s, then the hand ends with the flower on view
+      // (its 3 points are added when the hand is settled).
+      if((Number(room.scores?.[player])||0)+3>=targetPoints(room)){
+        Object.assign(room,{pendingBet:null,turn:null,turnClock:null,pendingNextHand:{id:'flor:'+crypto.randomUUID(),winner:player,foldPoints:0,endsAt:gameTime()+3000,message:room.players[player].name+' canta flor.'}});
+      }else{
+        room.florSettled=true;room.pendingBet=suspendedBet;
+        localScore(player,3,'3 puntos por flor');
+      }
     }
     renderGame();
   } else if(['yes','no','raise'].includes(action)||action.startsWith('raise-'))localAnswerAction(action);
@@ -3674,7 +3690,7 @@ function localFinishHand(winner,points,ending='rounds'){
   room.scores=settleAuditedHand(room,room.scores,state.localTruth||{},winner,points);room.envidoAudit=null;
   room.scores=capScores(room,settleSingleFlor(room,room.scores));
   const loserName=room.players[otherPlayer(winner)]?.name||'El rival';
-  const reason=auditResult.liars.length?`${trucoPointsText(points,room.trucoLevel)} (${room.players[auditResult.liars[0]].name} mintió en el envido)`:ending==='fold'?`${loserName} se fue al mazo: ${ptsText(points)}${Number(room.trucoLevel)>1?' del '+trucoName(room.trucoLevel):''}`:ending==='declined'?`${ptsText(points)} por ${trucoName(Number(points)+1)} no querido`:ending==='timeout'?`${loserName} no jugó a tiempo: ${ptsText(points)}`:'';
+  const reason=auditResult.liars.length?`${trucoPointsText(points,room.trucoLevel)} (${room.players[auditResult.liars[0]].name} mintió en el envido)`:ending==='fold'?`${loserName} se fue al mazo: ${ptsText(points)}${Number(room.trucoLevel)>1?' del '+trucoName(room.trucoLevel):''}`:ending==='declined'?`${ptsText(points)} por ${trucoName(Number(points)+1)} no querido`:ending==='timeout'?`${loserName} no jugó a tiempo: ${ptsText(points)}`:ending==='flor'?'3 puntos por flor':'';
   room.lastHandScore=buildHandSummary(before,room.scores,reason,state.localTruth||{});room.handScoreEntries=[];
   room.handScoreHistory=handScoreHistory(room,room.lastHandScore);
   queueLearningPoints(before,room.scores,room.lastHandScore.entries);
@@ -4033,8 +4049,8 @@ const OREJA_KEY='truco-hand-view';
 let orejaPreferred=(()=>{try{return localStorage.getItem(OREJA_KEY)==='oreja';}catch{return false;}})();
 // firstDone: the first pull of the hand happened (in it the second card comes down with the first one).
 const oreja={key:null,drops:new Map(),ys:new Map(),firstDone:false};
-// A card behind always shows at least this much above the one in front of it: never fully covered.
-const OREJA_MIN_PEEK=5;
+// A card left almost on top of another one slides (smoothly) until this much of the other shows.
+const OREJA_MIN_PEEK=4;
 // In the first pull of three cards, the second one starts coming down once the first one went this far.
 const OREJA_FIRST_FOLLOW=15;
 function orejaAllowed(){return !state.learning;}
@@ -4055,8 +4071,8 @@ function layoutOreja(container,visible){
     node.style.zIndex=String(10-i);
   });
 }
-// The pile while a card is pulled: the cards in front of it come down with it, the ones behind never go lower,
-// and the last card never moves. The pulled card follows the finger sideways too; held 0.3 s still off to a
+// The pile while a card is pulled: only that card moves (the others never go up or down with it), except in the
+// first pull of the hand, where the second card comes down with the first one. The last card never goes down. The pulled card follows the finger sideways too; held 0.3 s still off to a
 // side, the pile goes back to the fan.
 function orejaDrag(drag,dx,dy,x,y){
   const ids=drag.originalOrder,k=ids.indexOf(drag.cardId),last=ids.length-1;
@@ -4067,22 +4083,12 @@ function orejaDrag(drag,dx,dy,x,y){
     node?.style.setProperty('--oreja-drop',(drag.baseDrops.get(drag.cardId)||0)+val+'px');node?.style.setProperty('--oreja-dx',dx+'px');
     return;
   }
-  const val=Math.min(drag.h*.6,drag.startDrop+dy),down=Math.max(0,val);
+  const val=Math.min(drag.h*.85,drag.startDrop+dy);
   drag.orejaVal=val;drag.liveDrops=new Map();
   // The first pull of the three cards just dealt, with the front one: past 15 px the second one comes down too.
   const first=!oreja.firstDone&&ids.length===3&&k===0&&ids.every(id=>!(drag.baseDrops.get(id)||0));
-  const drops=ids.map((id,j)=>{
-    // The cards in front (already pulled down, below it on the screen) go down together with it from the start,
-    // keeping their distance; when it goes back up they return to where they were.
-    const pushed=Math.max(0,val-drag.startDrop);
-    const base=drag.baseDrops.get(id)||0;
-    if(first&&j===1)return Math.max(0,val-OREJA_FIRST_FOLLOW);
-    return j===last?base:j===k?val:j<k?Math.min(drag.h*.85,Math.max(base+pushed,down)):Math.min(base,down);
-  });
-  // No card behind may end up fully covered: it keeps at least OREJA_MIN_PEEK above the one in front of it
-  // (lifting a card to play it lifts the ones behind with it).
-  const top=j=>(oreja.ys.get(ids[j])??-j*5)+drops[j];
-  for(let j=1;j<=last;j++)if(j!==k&&top(j)>top(j-1)-OREJA_MIN_PEEK)drops[j]-=top(j)-(top(j-1)-OREJA_MIN_PEEK);
+  drag.firstPull=first;
+  const drops=ids.map((id,j)=>j===k?val:first&&j===1?Math.min(drag.h*.6,Math.max(0,val-OREJA_FIRST_FOLLOW)):drag.baseDrops.get(id)||0);
   ids.forEach((id,j)=>{
     const d=drops[j];drag.liveDrops.set(id,Math.max(0,d));
     const node=handSurface.querySelector('[data-card="'+CSS.escape(id)+'"]');
@@ -4092,6 +4098,27 @@ function orejaDrag(drag,dx,dy,x,y){
   if(drag.exitTimer&&Math.hypot(x-drag.exitX,y-drag.exitY)<14)return;
   clearTimeout(drag.exitTimer);drag.exitX=x;drag.exitY=y;
   drag.exitTimer=setTimeout(()=>{if(handGesture!==drag)return;snapshotHand();endHandGestureQuietly(drag);setOreja(false);renderGame();},300);
+}
+// A card let go almost exactly over another one (less than OREJA_MIN_PEEK apart) would hide it: a card in front
+// slides down until OREJA_MIN_PEEK of the one behind shows above it; a card behind slides up to show above the one
+// in front. Only the cards just moved slide; the CSS transition makes it a soft move.
+function settleOreja(ids,drops,moved){
+  const out=new Map(drops),top=id=>(oreja.ys.get(id)??-ids.indexOf(id)*5)+(out.get(id)||0);
+  for(let round=0;round<4;round++){
+    let changed=false;
+    for(const id of moved){
+      const k=ids.indexOf(id);if(k<0)continue;
+      for(let j=0;j<ids.length;j++){
+        if(j===k)continue;const gap=top(ids[j])-top(id);
+        if(Math.abs(gap)>=OREJA_MIN_PEEK)continue;
+        if(j>k)out.set(id,(out.get(id)||0)+gap+OREJA_MIN_PEEK);
+        else out.set(id,Math.max(0,(out.get(id)||0)+gap-OREJA_MIN_PEEK));
+        changed=true;
+      }
+    }
+    if(!changed)break;
+  }
+  return out;
 }
 // Where each card is now, so the next render slides them from here to their new place (pile ↔ fan without a jump).
 function snapshotHand(){
@@ -4170,7 +4197,7 @@ function finishHandGesture(event,cancelled=false){
       if(played)playCard(played);
       return;
     }
-    if(drag.liveDrops)oreja.drops=drag.liveDrops;
+    if(drag.liveDrops)oreja.drops=settleOreja(drag.originalOrder,drag.liveDrops,drag.firstPull?[drag.cardId,drag.originalOrder[1]]:[drag.cardId]);
     clearHandPreview();renderGame();ignoreHandClickUntil=Date.now()+400;
     return;
   }
@@ -5324,6 +5351,8 @@ var tournamentScreen=installTournamentScreen({document,$,showView,services:fireb
     state.invitePassword=null;state.directJoin=code;await openInvitation(code);
   }});
 void tournamentScreen.follow().catch(()=>{});
+var adsBanner=installAdsBanner({$,services:firebaseServices,getState:()=>state});
+void adsBanner.follow().catch(()=>{});
 $('guest-online-bot').addEventListener('click',()=>$('guest-online-dialog').close());
 for(const id of ['open-friends','level-open'])$(id).addEventListener('click',event=>{if(!account.isGuest())return;event.stopImmediatePropagation();account.askSignIn();},true);
 

@@ -6,9 +6,11 @@ import {createTableEngine,CodeTakenError} from './table-engine.js';
 import {createDatabase,createDevDatabase,verifyIdToken,playerIdentity,usersBlockEachOther} from './firebase.js';
 import {createFirebaseBank} from './firebase-bank.js';
 import {lobbyStub,bankStub} from './routing.js';
-import {levelAwards} from '../../levels.js';
+import {levelAwards,DIAMOND_TENTHS} from '../../levels.js';
 import {weekKey} from './bar-core.js';
 import chatLog from '../../functions/chat-log.cjs';
+import botSeat from '../../functions/bot-seat.cjs';
+const {isHouseUid}=botSeat;
 
 const {passwordHash}=tableService;
 const CLEANUP_MS=30*60*1000;
@@ -74,7 +76,7 @@ export class TableRoom extends DurableObject{
     const m=this.engine.match;
     if(t&&!t.reported||m&&!this.engine.isFinished()&&m.status!=='settled')return Response.json({ok:false,code:'code-taken'},{status:409});
     const players=(body.players||[]).slice(0,2).map(p=>({uid:String(p?.uid||''),name:String(p?.name||'').slice(0,40)}));
-    if(players.length!==2||players.some(p=>!p.uid)||!/^[A-Za-z0-9_-]{1,40}$/.test(String(body.tid||''))||!/^r\d+m\d+$/.test(String(body.key||'')))return Response.json({ok:false,error:'Datos inválidos.'},{status:400});
+    if(players.length!==2||players.some(p=>!p.uid)||!/^[A-Za-z0-9_-]{1,40}$/.test(String(body.tid||''))||!/^(r\d+m\d+|g\d+m\d+)$/.test(String(body.key||'')))return Response.json({ok:false,error:'Datos inválidos.'},{status:400});
     this.tournament={tid:body.tid,key:body.key,name:String(body.name||'').slice(0,60),players,targetPoints:[10,20,30,40,50,60].includes(body.targetPoints)?body.targetPoints:30,deadline:Number(body.deadline)||Date.now()+600000,result:null,reported:false};
     if(m)this.engine.load(null);
     await this.commit();return Response.json({ok:true});
@@ -114,17 +116,19 @@ export class TableRoom extends DurableObject{
   }
   const uid=attachment.uid;
   if(!uid)throw new Error('Iniciá sesión con tu cuenta.');
-  if(message.t==='peek'){this.sendState(ws,uid);return {room:this.engine.publicRoom()};}
+  if(message.t==='peek'){this.sendState(ws,uid);return {room:this.publicRoom()};}
   if(message.t==='create'){
    // A tournament table is opened only by its two players (join).
    if(this.tournament){if(!this.tournament.reported)throw new CodeTakenError();this.tournament=null;}
    this.rateLimit(uid,'seat',SEATINGS_PER_MINUTE);
-   const {stake,targetPoints,visibility,password,mode='1v1'}=message;
+   const {stake,targetPoints,visibility,password,mode='1v1'}=message,diamond=message.diamond===true&&mode==='1v1';
+   // A table of the Diamante room: only someone at level 30 or more opens it.
+   if(diamond&&!(await this.diamondPlayer(uid)))throw new Error('Las mesas del salón Diamante son solo para nivel 30 o más.');
    if(!['public','password'].includes(visibility))throw new Error('Elegí mesa pública o con clave.');
    const secret=visibility==='password'?passwordHash(password):null;
    // Profile checks and the ledger read run together; the transaction reuses the read.
    const [user,initial]=await Promise.all([this.identity(uid),this.bank.prefetch()]);
-   await this.engine.create(user,{id:crypto.randomUUID(),stake,targetPoints,mode,secret,via:message.via==='bar'?'bar':null,initial});
+   await this.engine.create(user,{id:crypto.randomUUID(),stake,targetPoints,mode,secret,via:message.via==='bar'?'bar':null,diamond,initial});
    this.engine.setOnline(uid,true);
    await this.commit();return this.result(uid);
   }
@@ -138,12 +142,17 @@ export class TableRoom extends DurableObject{
     if(!m||this.engine.isFinished()){
      const [user,initial]=await Promise.all([this.identity(uid),this.bank.prefetch()]);
      await this.engine.create(user,{id:crypto.randomUUID(),stake:0,targetPoints:t.targetPoints,mode:'1v1',secret:null,initial});
-     this.engine.setOnline(uid,true);await this.commit();return this.result(uid);
+     this.engine.setOnline(uid,true);
+     // Against a tournament bot: the bot sits down at once and the game starts.
+     const rival=t.players.find(p=>p.uid!==uid);
+     if(rival&&isHouseUid(rival.uid))await this.engine.act(uid,{command:{kind:'add-bot',botName:rival.name},requestId:null});
+     await this.commit();return this.result(uid);
     }
    }else if(t&&!t.reported&&!this.engine.playerFor(uid))throw new Error('Esta partida del torneo ya terminó.');
    const match=this.engine.match;
    if(!match)throw new Error('La mesa ya no está disponible.');
    if(!this.engine.playerFor(uid)){
+    if(match.diamond&&!(await this.diamondPlayer(uid)))throw new Error('Esta mesa es del salón Diamante: solo para nivel 30 o más.');
     const [user,blocked,initial,friends]=await Promise.all([this.identity(uid),this.blockedWithPlayers(uid),this.bank.prefetch(),this.friendsWithHost(uid)]);
     if(blocked)throw new Error('No pueden entrar a la misma mesa porque uno bloqueó al otro.');
     await this.engine.join(user,{password:message.password||'',team:message.team,friends,via:message.via==='bar'?'bar':null,initial});
@@ -155,6 +164,7 @@ export class TableRoom extends DurableObject{
    this.rateLimit(uid,'act',ACTIONS_PER_MINUTE);
    const {command,requestId,expectedMatchId}=message;
    if(!command||typeof command.kind!=='string'||(requestId!=null&&(typeof requestId!=='string'||!/^[a-zA-Z0-9_-]{1,100}$/.test(requestId))))throw new Error('Jugada inválida.');
+   if(command.kind==='add-bot'&&this.tournament)throw new Error('En el torneo no se pueden sumar bots desde la mesa.');
    if(command.kind==='rematch'&&this.tournament)throw new Error('En el torneo no hay revancha: el ganador pasa a la siguiente ronda.');
    if(command.kind==='rematch'&&this.engine.match){
     const people=Object.values(this.engine.match.players||{}).filter(p=>p&&!p.bot);
@@ -184,7 +194,11 @@ export class TableRoom extends DurableObject{
  }
 
  // Entry receipt: the caller gets its private hand with the room, so the table renders without another round trip.
- result(uid){const m=this.engine.match;return {code:this.code,room:this.engine.publicRoom(),privateHand:this.engine.handFor(uid),player1:m?.player1||null,player2:m?.player2||null};}
+ // The room as players see it; a tournament table says so (no rematch, back to the tournament).
+ publicRoom(){const room=this.engine.publicRoom();if(room&&this.tournament)room.tournament={name:this.tournament.name};return room;}
+ // Level 30 or more (the Diamante room of the Lobby Virtual).
+ async diamondPlayer(uid){if(this.env.DEV_MODE==='1'&&/diamante/i.test(uid))return true;try{return Number(await this.db.get('levels/'+uid+'/points'))>=DIAMOND_TENTHS;}catch{return false;}}
+ result(uid){const m=this.engine.match;return {code:this.code,room:this.publicRoom(),privateHand:this.engine.handFor(uid),player1:m?.player1||null,player2:m?.player2||null};}
 
  // Whether an administrator blocked the account (cached a minute; a failed read never blocks anyone).
  async isBlocked(uid){
@@ -224,17 +238,23 @@ export class TableRoom extends DurableObject{
  }
 
  // now: the table's clock, so countdowns use the same time the deadlines were set with.
- sendState(ws,uid){send(ws,{t:'state',room:this.engine.publicRoom(),hand:this.engine.handFor(uid),now:Date.now()});}
+ sendState(ws,uid){send(ws,{t:'state',room:this.publicRoom(),hand:this.engine.handFor(uid),now:Date.now()});}
  sockets(){return this.ctx.getWebSockets();}
 
  // Persist, push the new state to every seat, refresh the lobby and re-arm the timer.
  async commit(){
   for(const ws of this.sockets()){const uid=ws.deserializeAttachment()?.uid;if(uid)this.sendState(ws,uid);}
   // The lobby gets the open table (or null) and, for the BAR, the table in play (or null).
-  // A tournament table stays out of the lobby and the BAR; its finished game is its result.
+  // A tournament table stays out of the lobby (and out of the bar's own room); its finished game is its result.
   const t=this.tournament,tm=this.engine.match;
-  if(t&&!t.result&&tm?.status==='settled'&&t.players.some(p=>p.uid===tm.winner))t.result={winner:tm.winner,reason:'played',scores:tm.session?.room?.scores||null,at:Date.now()};
-  const lobbyRoom=t?null:this.engine.lobbyEntry(),live=t?null:this.engine.liveEntry(),entry=JSON.stringify({room:lobbyRoom,live});
+  if(t&&!t.result&&tm?.status==='settled'&&t.players.some(p=>p.uid===tm.winner)){
+   // points: each player's tantos by uid (player1 is whoever sat first, not the bracket's side a).
+   const scores=tm.session?.room?.scores||null,points={};
+   for(const seat of ['player1','player2'])if(tm.players?.[seat]?.uid)points[tm.players[seat].uid]=Number(scores?.[seat])||0;
+   t.result={winner:tm.winner,reason:'played',scores,points,at:Date.now()};
+  }
+  // A tournament table shows only in the tournament room of the BAR (its live entry says which tournament and match).
+  const own=this.engine.liveEntry(),lobbyRoom=t?null:this.engine.lobbyEntry(),live=t&&own?{...own,tournament:{tid:t.tid,key:t.key}}:own,entry=JSON.stringify({room:lobbyRoom,live});
   const previousLobby=this.lastLobby,lobbyChanged=entry!==previousLobby;this.lastLobby=entry;
   const m=this.engine.match,award=m?.status==='settled'&&m.id!==this.awarded?m:null;if(award)this.awarded=m.id;
   await this.ctx.storage.put('state',{code:this.code,lastLobby:this.lastLobby,awarded:this.awarded||null,tournament:this.tournament||null,...this.engine.snapshot()});
@@ -305,7 +325,9 @@ export class TableRoom extends DurableObject{
   if(this.tournamentStarted()||Date.now()<t.deadline)return false;
   const m=this.engine.match,waiting=m&&!this.engine.isFinished()&&m.status==='waiting'?m.players?.player1?.uid:null;
   if(waiting){try{await this.engine.adminClose({actor:'torneo',requestId:'t'+crypto.randomUUID().replaceAll('-',''),reason:'tournament-walkover'});}catch(error){console.error('tournament close',this.code,error);}}
-  t.result={winner:t.players.some(p=>p.uid===waiting)?waiting:null,reason:waiting?'walkover':'none',at:Date.now()};
+  // Nobody came to a match against a tournament bot: the bot goes on.
+  const bot=t.players.find(p=>isHouseUid(p.uid))?.uid||null,winner=t.players.some(p=>p.uid===waiting)?waiting:bot;
+  t.result={winner,reason:winner?'walkover':'none',at:Date.now()};
   await this.commit();return true;
  }
  // The result goes to tournamentResults/{tid}/{key}; a Cloud Function moves the bracket on.

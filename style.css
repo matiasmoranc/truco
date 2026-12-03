@@ -2776,7 +2776,7 @@ input,textarea,[contenteditable=""],[contenteditable="true"]{-webkit-user-select
 .tourney-entry .vlobby-new{background:#3b6b52}
 .tourney-entry.live .vlobby-new{background:#d67869}
 .tournament-view.active{display:flex;flex-direction:column;min-height:100dvh}
-.tourney-title{margin:0;font-family:'Playfair Display',serif;font-size:22px;color:var(--gold);text-align:center}
+.tourney-title{margin:0;font-family:'DM Sans',system-ui,sans-serif;font-weight:700;font-size:22px;color:var(--gold);text-align:center}
 .tourney-body{width:min(720px,100%);margin:0 auto;padding:12px 16px 40px;display:grid;gap:16px}
 .tourney-card{border:1px solid var(--line);border-radius:18px;background:#00271c66;padding:18px;display:grid;gap:14px}
 .tourney-card h2{margin:0;font-family:'Playfair Display',serif;font-size:26px;line-height:1.1;color:var(--ink)}
@@ -2811,3 +2811,30 @@ input,textarea,[contenteditable=""],[contenteditable="true"]{-webkit-user-select
 .tourney-match small{font-size:12px;color:var(--muted)}
 .search-panel [hidden]{display:none!important}
 #account-rate[hidden]{display:none!important}
+/* Orejear while declaring: the pile reaches up behind the number wheel and SON BUENAS, so they get a solid green
+   ground like the ENVIDO buttons (the far numbers fade their text, not their ground). */
+.game.player-mode.declaring-envido:has(.hand.hand-oreja) .number-wheel button{background:#163a2c;border-radius:9px;opacity:1!important;color:#f3efdf}
+.game.player-mode.declaring-envido:has(.hand.hand-oreja) .number-wheel button[data-distance="1"]{color:#f3efdfc7}
+.game.player-mode.declaring-envido:has(.hand.hand-oreja) .number-wheel button[data-distance="2"]{color:#f3efdf7a}
+.game.player-mode.declaring-envido:has(.hand.hand-oreja) .number-wheel button[data-distance="3"]{color:#f3efdf40}
+.game.player-mode.declaring-envido:has(.hand.hand-oreja) .number-wheel button[data-distance="4"]{color:#f3efdf1a}
+.game.player-mode.declaring-envido:has(.hand.hand-oreja) #good-points{background:#163a2c;border-color:#93aa9a;color:#e9eee5;opacity:1}
+/* Ads banner of the lobby (ads-banner.js): fixed to the bottom of the screen while the lobby shows, grey with white
+   letters; it runs an ad's logo and name or the invitation to advertise. The lobby leaves room for it at its end. */
+.ads-banner{position:fixed;left:0;right:0;bottom:0;z-index:30;display:block;width:100%;margin:0;padding:0 0 env(safe-area-inset-bottom,0px);
+ height:calc(44px + env(safe-area-inset-bottom,0px));border:0;border-top:1px solid #ffffff38;border-radius:0;overflow:hidden;cursor:pointer;
+ background:linear-gradient(90deg,#5a5e5d,#6b6f6e 50%,#5a5e5d);box-shadow:0 -6px 18px #0006;color:#fff;font:inherit}
+.ads-banner[hidden]{display:none}
+.welcome:has(.ads-banner:not([hidden])){padding-bottom:calc(58px + env(safe-area-inset-bottom,0px))!important}
+.ads-banner::after{content:"PUBLICIDAD";position:absolute;right:8px;top:3px;font:700 7px 'DM Sans',sans-serif;letter-spacing:.14em;color:#ffffffb0}
+.ads-track{display:flex;width:max-content;height:44px;animation:ads-run 24s linear infinite}
+.ads-banner:hover .ads-track{animation-play-state:paused}
+.ads-half{display:flex;align-items:center}
+.ads-item{display:flex;align-items:center;gap:8px;padding:0 30px;white-space:nowrap;height:100%}
+.ads-item b{font:700 15px 'DM Sans',sans-serif;color:#fff}
+.ads-item i{font-style:normal;font-size:14px;color:#fff}
+.ads-item i::before{content:"– "}
+.ads-item img{height:32px;max-width:110px;object-fit:contain;border-radius:6px;background:#fff;padding:2px 4px}
+.ads-item+.ads-item::before{content:"";width:5px;height:5px;border-radius:50%;background:#ffffffa0;margin-right:22px;margin-left:-22px}
+@keyframes ads-run{to{transform:translateX(-50%)}}
+@media(prefers-reduced-motion:reduce){.ads-track{animation-duration:60s}}

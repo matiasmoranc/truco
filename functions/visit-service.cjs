@@ -3,7 +3,8 @@
 // browser and origin. No IP, account or device identifier is stored. A device
 // reports "first" once per Uruguay day, so visitors approximate unique devices.
 const {uruguayDate,PLATFORMS}=require('./activity-service.cjs');
-const PAGES=['juego','anotador','aprender','otra'];
+// descargar: the download link of the ads and the Instagram bio (descargar.html), counted before it sends to the store.
+const PAGES=['juego','anotador','aprender','descargar','otra'];
 const VISIT_DAYS=90;
 const DAY=/^\d{4}-\d{2}-\d{2}$/;
 function visitUpdates({platform,page,first,now,increment}){

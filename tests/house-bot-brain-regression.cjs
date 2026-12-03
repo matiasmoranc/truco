@@ -12,12 +12,12 @@ function table({hand,tantos,scores={player1:0,player2:0},target=30,bet=null,truc
 const weak=[card('copa',4),card('basto',5),card('espada',6)];
 const sings=(s,random)=>duel.botCommands(s,'player1',random).filter(c=>c.kind==='call'&&['envido','real','falta'].includes(c.value)).map(c=>c.value);
 
-test('House bot envido: always with 27 or more, never with 22 to 26, a bluff 3 times in 10 under 22',()=>{
+test('House bot envido: always with 27 or more, a bluff 1 time in 4 with 23 to 26, never under 23',()=>{
  assert.deepEqual(sings(table({hand:weak,tantos:27}),()=>0.99),['envido']);
  assert.deepEqual(sings(table({hand:weak,tantos:31}),()=>0.99),['real']);
- for(const t of [22,24,26])assert.deepEqual(sings(table({hand:weak,tantos:t}),()=>0),[]);
- assert.deepEqual(sings(table({hand:weak,tantos:20}),()=>0.29),['envido']);
- assert.deepEqual(sings(table({hand:weak,tantos:20}),()=>0.31),[]);
+ for(const t of [23,24,26])assert.deepEqual(sings(table({hand:weak,tantos:t}),()=>0.24),['envido']);
+ for(const t of [23,24,26])assert.deepEqual(sings(table({hand:weak,tantos:t}),()=>0.26),[]);
+ for(const t of [3,7,20,22])assert.deepEqual(sings(table({hand:weak,tantos:t}),()=>0),[]);
 });
 
 test('House bot reads the score: behind or with the rival about to win it takes chances and sings the falta envido',()=>{
@@ -82,4 +82,53 @@ test('A game against a bot of the house starts without the friends notebook',()=
  let l=T.createTable({wallets:{u2:{balance:5,locked:0}},matches:{},tables:{}},{code:'ABCDE',id:'m1',uid:houseUid('Bot Pepe'),name:'Bot Pepe',stake:0,targetPoints:20,house:true,now:1000});
  l=T.joinTable(l,{code:'ABCDE',uid:'u2',name:'Ana',now:2000});
  assert.equal(l.matches.m1.session.room.introUntil,undefined);
+});
+
+// The rival said 33 in the envido, then played a 3 and a 12: the only card that fits is the 2 of the
+// muestra (30 + 3), the best of the deck. When it calls truco on the last trick the bot says no.
+function readTable(){
+ const muestra=card('oro',6),mine=[card('basto',4),card('basto',1),card('espada',7)];
+ return {hands:{player1:[card('espada',7)],player2:[card('oro',2)]},originals:{player1:mine},truth:{player1:7,player2:33},
+  room:{status:'started',turn:'player2',mano:'player1',handNumber:1,trickNo:3,playedCount:4,scores:{player1:10,player2:10},targetPoints:30,muestra,flors:{},trucoLevel:1,
+   envidoClosed:true,envidoAudit:{handNumber:1,reveals:{player1:7,player2:33},winner:'player2'},trickCards:[],
+   tricks:[{winner:'player2',played:[{playerId:'player1',card:card('basto',4)},{playerId:'player2',card:card('copa',3)}]},
+           {winner:'player1',played:[{playerId:'player2',card:card('espada',12)},{playerId:'player1',card:card('basto',1)}]}],
+   pendingBet:{type:'truco',caller:'player2',responder:'player1',stake:2},players:{player1:{uid:'house_Bot_Pepe',name:'Bot Pepe'},player2:{uid:'u',name:'Ana'}}}};
+}
+test('House bot reads the rival: 33 declared, a 3 and a 12 played, so it holds the 2 of the muestra',()=>{
+ const read=require('../functions/bot-read.cjs'),s=readTable();
+ const hands=read.candidates(s,'player1');
+ assert.deepEqual(hands.map(h=>h.map(c=>c.id)),[['oro-2']]);
+ assert.equal(read.chance(s,'player1'),0);
+ assert.equal(duel.botCommands(s,'player1',()=>0.99)[0].value,'no');
+ // Without that envido the same truco is worth accepting with the 7 of espada.
+ const blind=readTable();blind.room.envidoAudit=null;blind.room.envidoClosed=false;
+ assert.ok(read.chance(blind,'player1')>0.5);
+});
+test('A rival who sang flor most likely holds a piece of the muestra',()=>{
+ const read=require('../functions/bot-read.cjs'),s=readTable();
+ Object.assign(s.room,{envidoAudit:null,flors:{player2:true},tricks:[],trickNo:1,trickCards:[],pendingBet:null,turn:'player1'});
+ s.hands.player1=[card('basto',4),card('basto',1),card('espada',7)];
+ const hands=read.candidates(s,'player1'),m=s.room.muestra,{piece}=require('../functions/team-referee.cjs');
+ const withPiece=hands.filter(h=>h.some(c=>piece(c,m))).length/hands.length;
+ assert.ok(withPiece>0.6,'with flor: '+withPiece);
+});
+test('House bot as mano with good points sometimes keeps quiet, and raises when the rival sings envido',()=>{
+ assert.deepEqual(sings(table({hand:weak,tantos:29}),()=>0.1),[]);
+ assert.deepEqual(sings(table({hand:weak,tantos:29}),()=>0.99),['envido']);
+ const envido={type:'envido',caller:'player2',responder:'player1',called:'envido',calls:['envido'],stake:2};
+ const first=(tantos,bet,scores)=>duel.botCommands(table({hand:weak,tantos,bet,scores}),'player1',()=>0.99)[0].value;
+ // Revirar by its points: another envido under 33, real envido with 33 to 35, falta envido with 36 or more.
+ assert.equal(first(29,envido),'raise-envido');assert.equal(first(32,envido),'raise-envido');
+ assert.equal(first(33,envido),'raise-real');assert.equal(first(36,envido),'raise-falta');
+ assert.equal(first(28,envido),'yes');
+ // By the score: well ahead it waits for 31; behind it goes from 28; the rival about to win, falta from 33.
+ assert.equal(first(30,envido,{player1:20,player2:5}),'yes');
+ assert.equal(first(28,envido,{player1:5,player2:20}),'raise-envido');
+ assert.equal(first(33,envido,{player1:10,player2:27}),'raise-falta');
+ // Each raise goes once: after a real envido only the falta is left (36 or more); after envido envido, no more envido.
+ const real={type:'envido',caller:'player2',responder:'player1',called:'real',calls:['real'],stake:3};
+ assert.equal(first(30,real),'yes');assert.equal(first(34,real),'yes');assert.equal(first(36,real),'raise-falta');
+ const twice={...envido,calls:['envido','envido'],stake:4};
+ assert.equal(first(30,twice),'yes');assert.equal(first(33,twice),'raise-real');
 });

@@ -128,11 +128,11 @@ test('First incorrect declaration is determined by order, including mano player2
  r.envidoAudit.declarationOrder=['player1','player2'];assert.equal(c.envidoAuditResult(r,{player1:28,player2:28}).winner,'player2');
 });
 
-test('Envido reveal heading names the winner and the awarded points',()=>{
+test('Envido reveal shows the cards and tantos, without a points heading',()=>{
  const c=harness(),element={classList:{toggle(){}},innerHTML:''};c.$=()=>element;c.escapeHtml=String;c.cardImageStyle=()=>'';c.cardAccessibleName=()=>'';
  vm.runInContext(extract('renderEndEvidence'),c);
  c.renderEndEvidence({status:'revealing',players:{player1:{name:'Matias'}},endReveal:{groups:[{player:'player1',label:'Envido · 28 tantos',cards:[],envidoAward:{player:'player1',points:2}}]}},true);
- assert.match(element.innerHTML,/2 puntos para Matias/);
+ assert.doesNotMatch(element.innerHTML,/puntos para/);assert.match(element.innerHTML,/Envido · 28 tantos/);
 });
 
 test('Unopened folds award two points from either seat; flor awards four and is revealed',()=>{

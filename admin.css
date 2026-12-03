@@ -2,7 +2,7 @@
 :root{color-scheme:dark;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
  --bg:#0b231b;--side:#0e2a20;--surface:#12332a;--surface-2:#173d32;--line:#ffffff14;--line-2:#ffffff22;
  --text:#eef2ea;--muted:#9db3a7;--gold:#e8c983;--green:#8fd19e;--red:#ff9b8f;
- --usage-page:#6fb7e8;--usage-game:#e8c983;--app-ios:#e8c983;--app-android:#8fd19e;--web-ios:#f0a35e;--web-android:#6fb7e8;--web-desktop:#b79ce8;--unknown:#6b7f78;--via-lobby:#6fb7e8;--via-bar:#e8c983;--via-house:#8fd19e}
+ --usage-page:#6fb7e8;--usage-game:#e8c983;--app-ios:#e8c983;--app-android:#8fd19e;--web-ios:#f0a35e;--web-android:#6fb7e8;--web-desktop:#b79ce8;--unknown:#6b7f78;--via-lobby:#6fb7e8;--via-bar:#e8c983;--via-house:#8fd19e;--users-new:#e8c983;--users-old:#6fb7e8}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--text);font-size:14px;min-height:100dvh}
 a{color:var(--gold)}p{line-height:1.5;color:var(--muted);margin:0 0 12px}
@@ -386,3 +386,33 @@ textarea:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .decor-switch{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--line);border-radius:10px;cursor:pointer}
 .decor-switch input{width:18px;height:18px;min-height:0;margin:2px 0 0;accent-color:var(--gold);flex:none}
 .decor-switch strong{display:block;font-size:14px}.decor-switch small{display:block;color:var(--muted);font-size:12px;margin-top:2px}
+.house-bot .hb-chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:12px}
+.house-bot .hb-chip{border-radius:999px;padding:6px 12px}.house-bot .hb-chip.on{background:var(--gold);border-color:var(--gold);color:#13251d}
+.house-bot .hb-quits{display:flex;align-items:center;gap:4px;font-size:13px;color:var(--muted);margin-left:6px}
+.house-bot .hb-big{display:grid;gap:2px;margin-bottom:12px}.house-bot .hb-big strong{font-size:40px;line-height:1;color:var(--gold)}
+.house-bot .hb-sub{font-size:13px;color:var(--muted)}
+.house-bot .hb-update{display:grid;gap:2px;padding:10px 12px;border:1px dashed #e8c98355;border-radius:10px;margin-bottom:12px}
+.house-bot .hb-title{font-size:14px;margin:14px 0 6px}
+.house-bot .hb-table{width:100%;border-collapse:collapse;font-size:13px}.house-bot .hb-table th,.house-bot .hb-table td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line)}
+.house-bot .hb-quits input{width:16px;height:16px;min-height:0;margin:0;padding:0}
+/* Publicidad tab (admin-ads.js). */
+#ads{display:grid;gap:14px}#ads[hidden]{display:none}
+.ads-panel h2{margin:0 0 12px;font-size:16px}
+.ads-add{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}.ads-add input{flex:1 1 200px;min-width:0}
+.ads-people{display:grid;gap:6px}.ads-person{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 10px;border:1px solid var(--line);border-radius:8px}
+.ads-table td,.ads-table th{text-align:left!important;vertical-align:middle}
+.ads-price{width:110px;margin-right:6px}
+.ads-live{display:inline-flex;align-items:center;gap:8px}.ads-live img{height:28px;max-width:70px;object-fit:contain;background:#fff;border-radius:4px;padding:2px}
+.ads-free{color:#8fd6a6}.ads-held{color:var(--gold)}
+.ads-requests{display:grid;gap:10px}
+.ads-request{display:flex;gap:14px;padding:12px;border:1px solid var(--line);border-radius:10px;align-items:flex-start}
+.ads-request.paid,.ads-request.contact{border-color:#e8c98380}
+.ads-logo{width:96px;height:72px;flex:none;border-radius:8px;background:#fff;display:grid;place-items:center;color:#6b6b6b;font-size:11px;overflow:hidden}
+.ads-logo img{max-width:100%;max-height:100%;object-fit:contain}
+.ads-request-body{min-width:0;flex:1}.ads-request-body p{margin:4px 0;font-size:13px;overflow-wrap:anywhere}
+.ads-request-body b{font-size:15px;margin-right:8px}
+.ads-status{font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;background:#ffffff14}
+.ads-request.paid .ads-status,.ads-request.contact .ads-status{background:#e8c98333;color:var(--gold)}
+.ads-request.approved .ads-status{background:#7fc79a33;color:#9fe0b4}
+.ads-message{font-style:italic;color:var(--muted)}
+@media(max-width:560px){.ads-request{flex-direction:column}}

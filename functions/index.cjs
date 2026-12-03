@@ -287,6 +287,14 @@ exports.adminConsole=onCall({...options,memory:'1GiB',timeoutSeconds:60,secrets:
   return result;
  }
  // The Lobby Virtual: people who came in per day (last 30 days) and per hour of one day, and tables opened from it.
+ // How often the house bots beat people, by the person's level (see house-bot-stats.cjs).
+ if(action==='house-bot'){
+  const stats=require('./house-bot-stats.cjs');
+  const [tests,ledger,levels]=await Promise.all([db.ref('adminConfig/testUsers').get(),creditStore.recentLedger(),db.ref('levels').get()]);
+  const rows=stats.houseGames(ledger.matches,new Set(Object.keys(tests.val()||{})));
+  const minLevel=Math.max(1,Math.min(60,Math.floor(Number(data.minLevel)||1)));
+  return stats.summary(rows,levels.val()||{},{minLevel,includeQuits:data.includeQuits===true});
+ }
  if(action==='bar-stats'){
   const dayOf=at=>new Date(at-3*3600000).toISOString().slice(0,10),now=Date.now();
   const days=Array.from({length:30},(_,i)=>dayOf(now-(29-i)*86400000)),day=/^\d{4}-\d{2}-\d{2}$/.test(String(data.day||''))?String(data.day):days.at(-1);
@@ -326,7 +334,7 @@ exports.adminConsole=onCall({...options,memory:'1GiB',timeoutSeconds:60,secrets:
   const registrations={};recent.forEach((s,i)=>{const day=uruguayDate(s.at).day;(registrations[day]??=[]).push({uid:s.uid,name:signupNames[i].val()||'',email:s.email,at:s.at,platform:signupPlatform(s.uid,s.at)});});
   for(const list of Object.values(registrations))list.sort((a,b)=>a.at-b.at);
   const record=(await db.ref('adminMetrics/concurrentRecord/'+(include?'all':'real')).get()).val()||null;
-  return {registrations,concurrentRecord:record,...activitySummary({registeredUids:counted,now,concurrentKey:include?'all':'real',metrics:{...activity,startedAt:start.val()}}),visits:visitSummary({visits:visitCounters,guests:guestDays(guestLog,{includeTest:include}),users:userDays(guestLog,{exclude:include?null:new Set(testUids)}),now,days:VISIT_DAYS}),testUids,includeTest:include};
+  return {registrations,concurrentRecord:record,...activitySummary({registeredUids:counted,now,concurrentKey:include?'all':'real',signupDays:Object.fromEntries(signups.map(s=>[s.uid,uruguayDate(s.at).day])),metrics:{...activity,startedAt:start.val()}}),visits:visitSummary({visits:visitCounters,guests:guestDays(guestLog,{includeTest:include}),users:userDays(guestLog,{exclude:include?null:new Set(testUids)}),now,days:VISIT_DAYS}),testUids,includeTest:include};
  }
  if(action==='visitors'){
   let range;try{range=visitRange({...data,now:Date.now()});}catch(e){throw new HttpsError('invalid-argument',e.message);}
@@ -737,11 +745,12 @@ const tournaments=require('./tournament.cjs').createTournamentService({db:sdkDb,
  webhookUrl:'https://us-central1-truco-6553d.cloudfunctions.net/mercadoPagoWebhook'});
 const tournamentOptions={region:'us-central1',maxInstances:3,timeoutSeconds:60,secrets:[liveInternalSecret,mercadoPagoToken]};
 const asHttps=error=>error instanceof HttpsError?error:new HttpsError(error?.code==='invalid-argument'?'invalid-argument':'failed-precondition',error?.message||'No se pudo completar.');
-// The player: start the payment of the entry (with the phone to reach them if they win).
+// The player: sign up (free) or start the payment of the entry; leave a free tournament.
 exports.tournamentPlayer=onCall(tournamentOptions,async request=>{
  const user=await identity(request),data=request.data||{};
  await rateLimit(user.uid,10,'tournament');
- if(data.action==='pay'){try{return await tournaments.startPayment(user,{tid:data.tid,phone:data.phone});}catch(error){throw asHttps(error);}}
+ if(data.action==='pay'){try{return await tournaments.startPayment(user,{tid:data.tid});}catch(error){throw asHttps(error);}}
+ if(data.action==='leave'){try{return await tournaments.leave(user,data.tid);}catch(error){throw asHttps(error);}}
  throw new HttpsError('invalid-argument','Acción inválida.');
 });
 // Mercado Pago's notices (webhook or IPN). Always answered 200 so it does not retry forever; the payment is read from Mercado Pago.
@@ -749,13 +758,45 @@ exports.mercadoPagoWebhook=onRequest({region:'us-central1',maxInstances:5,timeou
  const q=req.query||{},body=typeof req.body==='object'&&req.body?req.body:{};
  const type=q.type||q.topic||body.type||body.topic;
  const id=q['data.id']||body.data?.id||(type==='payment'?q.id:null);
- if(type==='payment'&&id){try{await tournaments.paymentNotice(String(id));}catch(error){console.error('mercadopago notice',id,error);res.status(500).send('retry');return;}}
+ if(type==='payment'&&id){try{const ad=await ads.paymentNotice(String(id));if(ad.ignored)await tournaments.paymentNotice(String(id));}catch(error){console.error('mercadopago notice',id,error);res.status(500).send('retry');return;}}
  res.status(200).send('ok');
 });
 // Every minute: tournaments that reach their hour start, and pending tables are retried.
 exports.tournamentClock=onSchedule({schedule:'every 1 minutes',region:'us-central1',maxInstances:1,secrets:[liveInternalSecret,mercadoPagoToken]},()=>tournaments.clock());
 // A match result from the table server moves the bracket on.
 exports.tournamentResult=onValueCreated({ref:'/tournamentResults/{tid}/{key}',region:'us-central1',maxInstances:2,secrets:[liveInternalSecret,mercadoPagoToken]},event=>tournaments.step(event.params.tid));
+// ---- Advertising (ads.cjs), first stage: only for the people added in the admin and the administrators. ----
+// Registered players for the ads page: accounts signed in with Google, Apple or a password, without the test ones.
+async function countRegistered(test){let count=0,token;do{const page=await getAuth().listUsers(1000,token);count+=page.users.filter(u=>!test.has(u.uid)&&u.providerData.some(p=>['google.com','apple.com','password'].includes(p.providerId))).length;token=page.pageToken;}while(token);return count;}
+const ads=require('./ads.cjs').createAdsService({db:sdkDb,mpToken:()=>mercadoPagoToken.value(),dayOf:now=>uruguayDate(now).day,countRegistered,
+ webhookUrl:'https://us-central1-truco-6553d.cloudfunctions.net/mercadoPagoWebhook'});
+const adsOptions={region:'us-central1',maxInstances:3,timeoutSeconds:60,secrets:[mercadoPagoToken]};
+// The publicidad.html page: places, prices and numbers; a business's request (pay now or be contacted); my requests.
+exports.adsPlayer=onCall(adsOptions,async request=>{
+ const user=await identity(request),data=request.data||{};
+ await rateLimit(user.uid,20,'ads');
+ try{
+  if(data.action==='info')return await ads.info(user);
+  if(data.action==='mine')return await ads.mine(user);
+  if(data.action==='request')return await ads.request(user,data.request||{});
+ }catch(error){throw asHttps(error);}
+ throw new HttpsError('invalid-argument','Acción inválida.');
+});
+// The administrator panel's Publicidad tab.
+exports.adminAds=onCall(adsOptions,async request=>{
+ await adminIdentity(request);
+ const data=request.data||{},id=typeof data.id==='string'&&/^[A-Za-z0-9_-]{1,40}$/.test(data.id)?data.id:null;
+ try{
+  if(data.action==='list')return await ads.adminList();
+  if(data.action==='access'){await ads.setAccess({username:data.username,uid:data.uid},data.add!==false);return {ok:true};}
+  if(data.action==='price'){await ads.setPrice(String(data.slot||''),data.price);return {ok:true};}
+  if(data.action==='takeDown'){await ads.takeDown(String(data.slot||''));return {ok:true};}
+  if(!id)throw new HttpsError('invalid-argument','Pedido inválido.');
+  if(data.action==='approve'){await ads.approve(id);return {ok:true};}
+  if(data.action==='reject'){await ads.reject(id);return {ok:true};}
+ }catch(error){throw asHttps(error);}
+ throw new HttpsError('invalid-argument','Acción inválida.');
+});
 // The administrator panel's Torneos tab.
 exports.adminTournament=onCall(tournamentOptions,async request=>{
  await adminIdentity(request);
@@ -768,7 +809,10 @@ exports.adminTournament=onCall(tournamentOptions,async request=>{
   if(data.action==='paid'){if(typeof data.uid!=='string')throw new HttpsError('invalid-argument','Jugador inválido.');await tournaments.markPaid(tid,data.uid,data.paid===true);return {ok:true};}
   if(data.action==='refund'){if(typeof data.uid!=='string')throw new HttpsError('invalid-argument','Jugador inválido.');await tournaments.refund(tid,data.uid);return {ok:true};}
   if(data.action==='start'){await tournaments.startNow(tid);return {ok:true};}
+  if(data.action==='bots'){return {added:await tournaments.addBots(tid,data.count)};}
+  if(data.action==='removeBot'){if(typeof data.uid!=='string')throw new HttpsError('invalid-argument','Jugador inválido.');await tournaments.removeBot(tid,data.uid);return {ok:true};}
   if(data.action==='cancel'){await tournaments.cancel(tid);return {ok:true};}
+  if(data.action==='remove'){await tournaments.remove(tid);return {ok:true};}
   if(data.action==='decide'){await tournaments.decide(tid,data.key,typeof data.winner==='string'?data.winner:null);return {ok:true};}
   if(data.action==='step'){await tournaments.step(tid);return {ok:true};}
  }catch(error){throw asHttps(error);}

@@ -4,6 +4,7 @@
 // move that could be legal; the table tries them in order and keeps the first one
 // the referee accepts, so a misjudged rule never leaves the table waiting.
 const {strength,flower,florValue}=require('./team-referee.cjs');
+const read=require('./bot-read.cjs');
 
 const DECK=[['♦','oro'],['♥','copa'],['♠','espada'],['♣','basto']].flatMap(([suit,name])=>[1,2,3,4,5,6,7,10,11,12].map(rank=>({id:name+'-'+rank,suit,rank})));
 const call=value=>({kind:'call',value});
@@ -26,8 +27,17 @@ const hasFlower=(s,p)=>flower(s.originals?.[p]||s.hands?.[p]||[],s.room.muestra)
 const tantos=(s,p)=>Number(s.truth?.[p])||0;
 const firstRound=(r,p)=>Number(r.trickNo||1)===1&&!(r.trickCards||[]).some(c=>c.playerId===p)&&!r.envidoClosed&&!(Number(r.trucoLevel)>1);
 
-// Cards in the order the bot prefers to play them.
-function cardOrder(s,p){
+// Cards in the order the bot prefers to play them: first by its chance of winning the hand with each one
+// (against every hand the rival could hold, see bot-read.cjs), then by the simple order below.
+function cardOrder(s,p,random=Math.random){
+ const simple=simpleOrder(s,p);
+ if(simple.length<2)return simple;
+ try{
+  const list=read.candidates(s,p,random),score=new Map(simple.map(c=>[c.id,read.chance(s,p,{random,first:c,list})??0]));
+  return [...simple].sort((a,b)=>score.get(b.id)-score.get(a.id)||simple.indexOf(a)-simple.indexOf(b));
+ }catch{return simple;}
+}
+function simpleOrder(s,p){
  const r=s.room,m=r.muestra,hand=[...(s.hands[p]||[])].sort((a,b)=>strength(a,m)-strength(b,m));
  const rival=(r.trickCards||[]).find(c=>c.playerId!==p);
  if(rival){
@@ -71,16 +81,32 @@ function answers(s,p,random,memory){
  if(b.type==='truco'){
   // With envido still open and good points, sing it over the truco first.
   if(firstRound(r,p)&&tantos(s,p)>=28)moves.push(call(tantos(s,p)>=30&&(rivalNear||risk>0)?'falta':tantos(s,p)>=31?'real':'envido'));
-  const strong=power(s,p),level=Number(b.stake)||2;
-  if(level<4&&strong>=0.82-0.05*risk)moves.push(call('raise'));
-  // Behind it wants more; ahead it wants less; a rival who bluffed is believed less.
-  const need=({2:0.42,3:0.5,4:0.58})[level]-0.06*risk-0.14*sus;
-  moves.push(...(strong>=need||random()<0.08+0.1*sus?[call('yes'),call('no')]:[call('no'),call('yes')]));
+  // Its chance of winning the hand, knowing what the rival showed (a rival who calls is believed to hold
+  // good cards, less so if it bluffed before). Accepting pays off from about 1 in 3.
+  const level=Number(b.stake)||2,win=read.chance(s,p,{random,rivalCalled:b.caller===other(p),bluff:sus})??power(s,p);
+  if(level<4&&win>=0.8-0.04*risk)moves.push(call('raise'));
+  const need=({2:0.32,3:0.37,4:0.42})[level]-0.05*risk;
+  moves.push(...(win>=need||random()<0.04+0.06*sus?[call('yes'),call('no')]:[call('no'),call('yes')]));
   return moves;
  }
  if(b.type==='envido'){
   const t=tantos(s,p);
-  if(b.called!=='falta'&&(t>=31||t>=29&&rivalNear))moves.push(call(b.called==='envido'&&!rivalNear?'raise-real':'raise-falta'));
+  // Revirar (also after keeping quiet as mano, waiting for this envido), by its points and the score:
+  // from 29 (31 when well ahead, 28 when behind or the rival is about to win); with 36 or more the falta
+  // envido, with 33 to 35 the real envido, with less another envido. With the rival about to win, the falta
+  // from 33. Each one goes once: no envido after a raise, no real envido after a real envido.
+  const calls=b.calls?.length?b.calls:[b.called||'envido'],from=risk<0?31:risk>0||rivalNear?28:29;
+  if(b.called!=='falta'&&t>=from){
+   let kind=t>=36||rivalNear&&t>=33?'falta':t>=33?'real':'envido';
+   if(kind==='envido'&&(calls.length>1||calls.includes('real'))||kind==='real'&&calls.includes('real'))kind=null;
+   if(kind)moves.push(call('raise-'+kind));
+  }
+  // A rival who already showed cards: its points are worked out from them.
+  if(read.hasClues(s,p)){
+   const win=read.envidoChance(s,p,t,{random,rivalCalled:true,bluff:sus}),need=({envido:0.42,real:0.5,falta:0.56})[b.called]??0.5;
+   moves.push(...(win>=need-0.05*risk?[call('yes'),call('no')]:[call('no'),call('yes')]));
+   return moves;
+  }
   const need=({envido:26,real:28,falta:risk>0?29:risk<0?32:31})[b.called]??28;
   moves.push(...(t>=need-Math.round(2*sus)?[call('yes'),call('no')]:[call('no'),call('yes')]));
   return moves;
@@ -99,7 +125,7 @@ function answers(s,p,random,memory){
 // Commands for the house seat, best first; [] when it is not its move.
 function botCommands(s,p,random=Math.random,memory=null){
  if(!mustAct(s,p))return [];
- const r=s.room,b=r.pendingBet,cards=cardOrder(s,p).map(play);
+ const r=s.room,b=r.pendingBet,cards=cardOrder(s,p,random).map(play);
  const fallback=[call('flor'),call('yes'),call('no'),...cards];
  if(b?.revealMode)return unique([...declarations(s,p),...fallback]);
  // Holding a flower, it is sung before anything else.
@@ -107,16 +133,19 @@ function botCommands(s,p,random=Math.random,memory=null){
  if(b)return unique([...flor,...answers(s,p,random,memory),...fallback]);
  const moves=[...flor];
  if(!flor.length&&firstRound(r,p)){
-  // Envido with 27 or more; with less than 22 it bluffs 3 times out of 10. With 30 or more and the score
+  // Envido with 27 or more; with 23 to 26 it bluffs 1 time in 4; under 23, never. With 30 or more and the score
   // tight (it is behind, or the rival is about to win), the falta envido.
   const t=tantos(s,p),{risk,rivalNear}=scoreMood(s,p);
-  if(t>=27||t<22&&random()<0.3)moves.push(call(t>=30&&(rivalNear||risk>0)?'falta':t>=31?'real':'envido'));
+  // As mano with good points it sometimes keeps quiet: if the rival then sings envido, it raises (answers).
+  const quiet=r.mano===p&&t>=28&&!rivalNear&&random()<0.4;
+  if(!quiet&&(t>=27||t>=23&&random()<0.25))moves.push(call(t>=30&&(rivalNear||risk>0)?'falta':t>=31?'real':'envido'));
  }
- const level=Number(r.trucoLevel)||1,next=level+1,strong=power(s,p),{risk}=scoreMood(s,p);
+ const level=Number(r.trucoLevel)||1,next=level+1,{risk}=scoreMood(s,p);
+ const strong=Number(r.trickNo||1)>1?(read.chance(s,p,{random})??power(s,p)):power(s,p);
  const mayRaise=next<=4&&(level===1||r.lastTrucoCaller!==p);
  // Behind it calls with less and bluffs more; ahead it waits for better cards.
  const bluff=next===2&&random()<(risk>0?0.2:risk<0?0.04:0.1);
- if(mayRaise&&Number(r.trickNo||1)>1&&(strong>=({2:0.62,3:0.72,4:0.8})[next]-0.07*risk||bluff))moves.push(call({2:'truco',3:'retruco',4:'vale4'}[next]));
+ if(mayRaise&&Number(r.trickNo||1)>1&&(strong>=({2:0.66,3:0.74,4:0.82})[next]-0.06*risk||bluff))moves.push(call({2:'truco',3:'retruco',4:'vale4'}[next]));
  return unique([...moves,...cards,...fallback]);
 }
 

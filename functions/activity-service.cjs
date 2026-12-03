@@ -49,11 +49,12 @@ function onlineUids(presence,now){return Object.entries(presence||{}).filter(([,
 // Keeps the highest number of players connected at once (and when it happened).
 const higherPeak=(current,count,now)=>count>0&&count>(Number(current?.count)||0)?{count,at:now}:undefined;
 // concurrentKey: 'all' or 'real' (without test accounts), whichever the panel shows.
-function activitySummary({metrics,registeredUids,now,concurrentKey='all'}){
+// signupDays: {uid: day the account was created}; each day counts how many of its players signed up that day (newUsers).
+function activitySummary({metrics,registeredUids,now,concurrentKey='all',signupDays={}}){
  const registered=new Set(registeredUids);
  const online=Object.entries(metrics.presence||{}).filter(([uid,sessions])=>registered.has(uid)&&Object.values(sessions||{}).some(s=>Number.isFinite(s?.at)&&s.at<=now&&now-s.at<ACTIVE_MS)).map(([uid])=>uid);
  const today=uruguayDate(now).day;
- const days=Object.entries(metrics.days||{}).sort(([a],[b])=>b.localeCompare(a)).map(([day,data])=>({day,users:Object.keys(data.users||{}).length,hours:Array.from({length:24},(_,h)=>({hour:h,users:Object.keys(data.hours?.[String(h).padStart(2,'0')]||{}).length})),concurrent:data.concurrent?.[concurrentKey]||null}));
+ const days=Object.entries(metrics.days||{}).sort(([a],[b])=>b.localeCompare(a)).map(([day,data])=>({day,users:Object.keys(data.users||{}).length,newUsers:Object.keys(data.users||{}).filter(uid=>signupDays[uid]===day).length,hours:Array.from({length:24},(_,h)=>({hour:h,users:Object.keys(data.hours?.[String(h).padStart(2,'0')]||{}).length})),concurrent:data.concurrent?.[concurrentKey]||null}));
  return {total:registered.size,active:online.length,online,todayUsers:days.find(d=>d.day===today)?.users||0,today,days,startedAt:metrics.startedAt||null,updatedAt:now};
 }
 module.exports={lastPlatforms,onlineUids,higherPeak,PLATFORMS,requestPlatform,activityUserIds,ACTIVE_MS,uruguayDate,activityUpdates,activitySummary};

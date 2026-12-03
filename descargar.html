@@ -16,13 +16,31 @@
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
   <script>
     // One link for ads and the Instagram bio: each phone goes straight to its store; a computer sees both buttons.
+    // The visit is counted first (admin → Visitas, page "Descargar"), like visit.js does on the other pages:
+    // the store opens when the count is sent, or after 0.8 s at most.
     (function(){
       var PLAY='https://play.google.com/store/apps/details?id=com.matiasmoranc.truco';
       var APPLE='https://apps.apple.com/app/id6821732363';
       var ua=navigator.userAgent||'';
       var ios=/iPhone|iPad|iPod/i.test(ua)||(/Macintosh/i.test(ua)&&navigator.maxTouchPoints>1);
       var android=/Android/i.test(ua);
-      if(ios)location.replace(APPLE);else if(android)location.replace(PLAY);
+      var store=ios?APPLE:android?PLAY:null,gone=false;
+      function go(){if(gone||!store)return;gone=true;location.replace(store);}
+      try{
+        var local=/^(localhost|127\.0\.0\.1)$/.test(location.hostname),robot=navigator.webdriver||/bot|crawl|spider|headless|Claude\//i.test(ua);
+        if(!local&&!robot){
+          var day=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Montevideo'}).format(new Date()),first=true;
+          try{first=localStorage.getItem('truco-visit-day')!==day;localStorage.setItem('truco-visit-day',day);}catch(e){}
+          var tag='';try{tag=new URLSearchParams(location.search).get('utm_source')||'';}catch(e){}
+          var ref=/^[a-z0-9.-]{1,80}$/i.test(tag)?tag.toLowerCase():'';
+          if(!ref){try{var host=new URL(document.referrer).hostname;if(host&&host!==location.hostname)ref=host.slice(0,80);}catch(e){}}
+          var test=false;try{test=localStorage.getItem('truco-test-device')==='1';}catch(e){}
+          var data={platform:ios?'web-ios':android?'web-android':'web-desktop',page:'descargar',first:first,ref:ref};if(test)data.test=true;
+          fetch('https://us-central1-truco-6553d.cloudfunctions.net/siteVisit',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({data:data}),keepalive:true}).then(go,go);
+        }
+      }catch(e){}
+      if(store)setTimeout(go,800);
+      if(store&&(/^(localhost|127\.0\.0\.1)$/.test(location.hostname)||navigator.webdriver))go();
     })();
   </script>
   <style>

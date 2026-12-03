@@ -107,12 +107,12 @@ export function createTableEngine({code,bank,clock=()=>Date.now()}){
   load(saved){m=saved?.match||null;presence=saved?.presence||{};botDueAt=saved?.botDueAt??null;botKey=saved?.botKey??null;houseMemory=saved?.houseMemory??null;scheduleBot();},
   snapshot(){return {match:m,presence,botDueAt,botKey,houseMemory};},
   playerFor(uid){return findPlayer(m,uid);},
-  async create(user,{id,stake,targetPoints,mode,secret,house=false,via=null,initial}){
+  async create(user,{id,stake,targetPoints,mode,secret,house=false,via=null,diamond=false,initial}){
    if(m&&!(m.closedAt||['settled','refunded'].includes(m.status)))throw new CodeTakenError();
    const previous=m;m=null;presence={};houseMemory=null;
    // A house table moves no credits until someone joins, so it lives only here until then.
    if(house){const next=createTable({wallets:{},matches:{},tables:{}},{code,id,uid:user.uid,name:user.name,stake,targetPoints,mode,secret,house:true,now:clock()});m=next.matches[id];return;}
-   try{await accounting('create',{id,uid:user.uid,name:user.name,stake,targetPoints,mode,secret,...(house?{house:true}:{}),...(via==='bar'?{via:'bar'}:{})},{creating:true,initial});}
+   try{await accounting('create',{id,uid:user.uid,name:user.name,stake,targetPoints,mode,secret,...(house?{house:true}:{}),...(via==='bar'?{via:'bar'}:{}),...(diamond?{diamond:true}:{})},{creating:true,initial});}
    catch(error){if(!m)m=previous;throw error;}
   },
   async join(user,{password='',team,friends=false,via=null,initial}){

@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#10291f">
+<meta name="robots" content="noindex">
+<title>Publicitá en Truco Uruguayo</title>
+<link rel="icon" href="./favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0d2119;--felt:#163a2c;--felt2:#10291f;--ink:#f7f3e9;--muted:#a9b8ad;--line:#ffffff1f;--gold:#e8c983;--gold2:#d8b875;--red:#d67869;--ok:#7fc79a}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at 50% 0,#1b4331 0,#10291f 45%,#0b1b14 100%) fixed;color:var(--ink);font:15px/1.55 'DM Sans',system-ui,sans-serif;min-height:100vh}
+a{color:var(--gold)}
+.wrap{max-width:880px;margin:0 auto;padding:max(20px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) 60px max(16px,env(safe-area-inset-left))}
+header{display:flex;align-items:center;gap:12px;margin-bottom:26px}
+header img{width:46px;height:46px;border-radius:12px}
+header b{font:700 13px 'DM Sans';letter-spacing:.18em;color:var(--gold2)}
+header a{margin-left:auto;font-size:13px;text-decoration:none;border:1px solid #d8b87566;padding:7px 12px;border-radius:999px}
+h1{font:700 clamp(32px,6vw,50px)/1.05 'Playfair Display',serif;margin:0 0 12px;letter-spacing:-.02em;text-wrap:balance}
+h1 em{color:var(--gold);font-style:normal}
+h2{font:700 22px 'Playfair Display',serif;margin:0 0 14px}
+.lead{color:#c7d2c9;font-size:17px;max-width:620px;margin:0 0 22px}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:0 0 34px}
+@media(max-width:560px){.stat{padding:12px 10px}.stat b{font-size:24px!important}.stat span{font-size:12px!important;line-height:1.3;display:block}}
+.stat{background:#ffffff0a;border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+.stat b{display:block;font:700 30px 'Playfair Display',serif;color:var(--gold)}
+.stat span{color:var(--muted);font-size:13px}
+section{margin-bottom:34px}
+.slots{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+.slot{all:unset;box-sizing:border-box;cursor:pointer;display:flex;flex-direction:column;gap:10px;background:linear-gradient(160deg,#173f2f,#0f2a1f);border:1.5px solid var(--line);border-radius:16px;padding:14px;transition:border-color .15s,transform .15s}
+.slot:hover{transform:translateY(-2px)}
+.slot[aria-pressed="true"]{border-color:var(--gold);box-shadow:0 0 0 3px #e8c98326}
+.slot[disabled]{cursor:not-allowed;opacity:.6}
+.slot h3{margin:0;font-size:16px}
+.slot p{margin:0;color:var(--muted);font-size:13px;line-height:1.45}
+.slot .price{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-top:auto}
+.slot .price>span:first-child{white-space:nowrap}
+.tag{white-space:nowrap}
+.slot .price b{font-size:20px;color:var(--gold)}
+.tag{font-size:11px;font-weight:700;letter-spacing:.06em;padding:3px 8px;border-radius:999px;background:#7fc79a26;color:var(--ok)}
+.tag.busy{background:#d6786926;color:var(--red)}
+.preview{height:92px;border-radius:10px;background:#0a1d15;border:1px solid #ffffff14;position:relative;overflow:hidden;display:grid;place-items:center}
+.pv-banner{position:absolute;left:8px;right:8px;top:30px;height:26px;border-radius:7px;background:linear-gradient(90deg,#2a5a43,#1d4a37);border:1px solid #e8c98366;overflow:hidden;display:flex;align-items:center}
+.pv-banner i{white-space:nowrap;font:700 11px 'DM Sans';color:var(--gold);font-style:normal;padding-left:100%;animation:run 7s linear infinite}
+.pv-tiles{position:absolute;left:8px;right:8px;top:8px;height:16px;display:flex;gap:4px}.pv-tiles span{flex:1;border-radius:4px;background:#ffffff12}
+.pv-rows{position:absolute;left:8px;right:8px;top:62px;display:grid;gap:4px}.pv-rows span{height:9px;border-radius:3px;background:#ffffff0f}
+@keyframes run{to{transform:translateX(-100%)}}
+.pv-wall{position:absolute;inset:0;background:linear-gradient(#1d3b2c,#15301f);display:flex;align-items:center;justify-content:center;gap:9px}
+.pv-wall span{width:44px;height:34px;border:3px solid #b08a46;background:#f3ead2;border-radius:2px;display:grid;place-items:center;font:800 7px 'DM Sans';color:#3b2b14;text-align:center;line-height:1.1}
+.pv-wall span.me{border-color:var(--gold);box-shadow:0 0 0 2px #e8c98380,0 0 14px #e8c98366;background:#fff8e2}
+form{background:#ffffff08;border:1px solid var(--line);border-radius:18px;padding:18px;display:grid;gap:14px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:560px){.row{grid-template-columns:1fr}}
+label{display:grid;gap:6px;font-size:13px;font-weight:600;color:#d8e0da}
+label small{font-weight:400;color:var(--muted)}
+input,select,textarea{font:inherit;color:var(--ink);background:#0a1d15;border:1px solid #ffffff26;border-radius:10px;padding:11px 12px;min-width:0;width:100%}
+input:focus,select:focus,textarea:focus{outline:2px solid #e8c98366;border-color:var(--gold)}
+textarea{min-height:76px;resize:vertical}
+.logo-drop{display:flex;align-items:center;gap:14px;border:1.5px dashed #e8c98366;border-radius:12px;padding:12px;cursor:pointer;background:#0a1d15}
+.logo-drop .box{width:88px;height:66px;border-radius:8px;background:#f3ead2;display:grid;place-items:center;overflow:hidden;flex:none;color:#7a6a45;font-size:11px;font-weight:700;text-align:center}
+.logo-drop .box img{max-width:100%;max-height:100%;object-fit:contain}
+.logo-drop input{display:none}
+.total{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 14px;border-radius:12px;background:#e8c9831a;border:1px solid #e8c98340}
+.total b{font:700 24px 'Playfair Display',serif;color:var(--gold)}
+.actions{display:flex;gap:10px;flex-wrap:wrap}
+.btn{flex:1 1 220px;border:0;border-radius:12px;padding:14px 16px;font:700 15px 'DM Sans';cursor:pointer}
+.btn.pay{background:#009ee3;color:#fff}
+.btn.talk{background:transparent;color:var(--ink);border:1.5px solid #93aa9a}
+.btn:disabled{opacity:.5;cursor:wait}
+.note{color:var(--muted);font-size:13px;margin:0}
+.msg{padding:12px 14px;border-radius:12px;font-weight:600;margin:0}
+.msg.ok{background:#7fc79a22;color:#b8ecc9}.msg.err{background:#d6786922;color:#ffc3b9}
+.mine{display:grid;gap:8px}
+.mine div{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 14px;border-radius:12px;background:#ffffff08;border:1px solid var(--line);font-size:14px}
+.mine em{font-style:normal;font-weight:700}
+.center{text-align:center;padding:60px 10px;color:#c7d2c9}
+.hidden{display:none!important}
+</style>
+</head>
+<body>
+<div class="wrap">
+ <header><img src="assets/truco-v3-512.webp" alt=""><b>TRUCO URUGUAYO</b><a href="/">Volver al juego</a></header>
+ <div id="loading" class="center">Cargando…</div>
+ <div id="closed" class="center hidden"><h1>Muy pronto</h1><p id="closed-text">Muy pronto vas a poder poner tu marca en Truco Uruguayo.</p></div>
+ <main id="page" class="hidden">
+  <h1>Tu marca, en la mesa de <em>todo el país</em></h1>
+  <p class="lead">Truco Uruguayo se juega todos los días en celulares y computadoras de todo Uruguay. Poné tu logo donde la gente juega: en el lobby del juego o en los cuadros del Lobby Virtual, el bar 3D.</p>
+  <div class="stats" id="stats"></div>
+
+  <section>
+   <h2>1. Elegí el lugar</h2>
+   <div class="slots" id="slots"></div>
+  </section>
+
+  <section>
+   <h2>2. Contanos de tu marca</h2>
+   <form id="form" novalidate>
+    <div class="row">
+     <label>Nombre de tu marca<input id="business" maxlength="60" autocomplete="organization" required></label>
+     <label>Teléfono o mail<input id="contact" maxlength="120" autocomplete="email" required></label>
+    </div>
+    <div class="row">
+     <label>Semanas<select id="weeks"></select></label>
+     <label>Tu página o Instagram <small>(opcional: al tocar tu aviso se abre)</small><input id="link" maxlength="200" inputmode="url" placeholder="instagram.com/tumarca"></label>
+    </div>
+    <label class="logo-drop" id="logo-drop"><span class="box" id="logo-box">Tu logo</span><span><b>Subí tu logo</b><br><small>PNG, JPG o WEBP. Mejor con fondo blanco o transparente.</small></span><input id="logo" type="file" accept="image/png,image/jpeg,image/webp"></label>
+    <label>¿Algo más? <small>(opcional)</small><textarea id="message" maxlength="500" placeholder="Por ejemplo: quiero hacer un torneo con mi marca."></textarea></label>
+    <div class="total"><span id="total-text">Elegí un lugar</span><b id="total">$ 0</b></div>
+    <p id="form-msg" class="msg hidden"></p>
+    <div class="actions">
+     <button class="btn pay" id="pay" type="submit">Pagar con Mercado Pago</button>
+     <button class="btn talk" id="talk" type="button">Prefiero que me escriban</button>
+    </div>
+    <p class="note">Revisamos cada aviso antes de publicarlo. Si no lo aprobamos, te devolvemos el dinero. ¿No tenés logo o querés ayuda para armarlo? Tocá “Prefiero que me escriban” y te contactamos.</p>
+   </form>
+  </section>
+
+  <section id="mine-box" class="hidden">
+   <h2>Tus pedidos</h2>
+   <div class="mine" id="mine"></div>
+  </section>
+ </main>
+</div>
+<script type="module">
+const $=id=>document.getElementById(id);
+const money=n=>'$ '+Math.round(n).toLocaleString('es-UY');
+const date=t=>new Date(t).toLocaleDateString('es-UY',{timeZone:'America/Montevideo',day:'numeric',month:'long'});
+const STATUS={pending:'Esperando el pago',paid:'Pago recibido · lo estamos revisando',contact:'Te vamos a escribir',approved:'Publicado',rejected:'No aprobado',refunded:'Devuelto'};
+const params=new URLSearchParams(location.search);
+const LOCAL=/^(localhost|127\.0\.0\.1)$/.test(location.hostname),DEMO=LOCAL&&params.has('demo');
+let call,slots=[],chosen=params.get('lugar'),logo='';
+
+// Local preview with made-up numbers (?demo): nothing is sent.
+const demoCall=async(name,data)=>{
+ if(data.action==='info')return {slots:[
+  {id:'lobby',name:'Banner del lobby',where:'Corre en la pantalla principal del juego, arriba de las mesas abiertas. Lo ve todo el que entra a jugar.',price:1500,busyUntil:null,held:false},
+  {id:'bar1',name:'Cuadro 1 del Lobby Virtual',where:'Pared de publicidad del bar 3D, el primero desde la entrada.',price:800,busyUntil:Date.now()+5*864e5,held:false},
+  {id:'bar2',name:'Cuadro 2 del Lobby Virtual',where:'Pared de publicidad del bar 3D, el del medio.',price:800,busyUntil:null,held:false},
+  {id:'bar3',name:'Cuadro 3 del Lobby Virtual',where:'Pared de publicidad del bar 3D, el del fondo.',price:800,busyUntil:null,held:false}],stats:{registered:4120,visitorsWeek:2164,playersWeek:736,weeks:2}};
+ if(data.action==='mine')return {requests:[{id:'x',business:'Pizzería Sol',slot:'lobby',weeks:2,amount:3000,status:'paid',createdAt:Date.now()}]};
+ if(data.action==='request')return data.request.mode==='contact'?{contact:true}:{url:'#pagado'};
+};
+
+async function connect(){
+ if(DEMO)return demoCall;
+ const V='12.4.0';
+ const [{firebaseConfig},{initializeApp},A,F]=await Promise.all([import('/firebase-config.js?v=20261016-auth-domain'),
+  import(`https://www.gstatic.com/firebasejs/${V}/firebase-app.js`),import(`https://www.gstatic.com/firebasejs/${V}/firebase-auth.js`),import(`https://www.gstatic.com/firebasejs/${V}/firebase-functions.js`)]);
+ const app=initializeApp(firebaseConfig);let auth;
+ try{auth=A.initializeAuth(app,{persistence:[A.browserLocalPersistence,A.indexedDBLocalPersistence,A.browserSessionPersistence,A.inMemoryPersistence]});}
+ catch(error){if(error?.code!=='auth/already-initialized')throw error;auth=A.getAuth(app);}
+ await auth.authStateReady();
+ if(!auth.currentUser)return null;
+ const fns=F.getFunctions(app,'us-central1');
+ return async(name,data)=>(await F.httpsCallable(fns,name)(data)).data;
+}
+
+function closed(text){$('loading').classList.add('hidden');$('closed').classList.remove('hidden');if(text)$('closed-text').innerHTML=text;}
+function preview(id){
+ const box=document.createElement('div');box.className='preview';
+ if(id==='lobby')box.innerHTML='<div class="pv-tiles"><span></span><span></span><span></span></div><div class="pv-banner"><i>TU MARCA ACÁ · TU MARCA ACÁ · TU MARCA ACÁ</i></div><div class="pv-rows"><span></span><span></span></div>';
+ else{const n=Number(id.slice(3));box.innerHTML='<div class="pv-wall">'+[1,2,3].map(i=>`<span class="${i===n?'me':''}">${i===n?'TU<br>MARCA':''}</span>`).join('')+'</div>';}
+ return box;
+}
+function renderSlots(){
+ const list=$('slots');list.replaceChildren();
+ for(const s of slots){
+  const taken=s.busyUntil||s.held,b=document.createElement('button');b.type='button';b.className='slot';b.setAttribute('aria-pressed',String(chosen===s.id));
+  const h=document.createElement('h3');h.textContent=s.name;const p=document.createElement('p');p.textContent=s.where;
+  const price=document.createElement('div');price.className='price';
+  price.innerHTML=`<span><b>${money(s.price)}</b> <small>por semana</small></span>`;
+  const tag=document.createElement('span');tag.className='tag'+(taken?' busy':'');tag.textContent=s.busyUntil?'Ocupado hasta el '+date(s.busyUntil):s.held?'Reservado':'Disponible';price.append(tag);
+  b.append(preview(s.id),h,p,price);
+  b.onclick=()=>{chosen=s.id;renderSlots();renderTotal();};
+  list.append(b);
+ }
+}
+function renderTotal(){
+ const s=slots.find(x=>x.id===chosen),w=Number($('weeks').value)||1;
+ $('total-text').textContent=s?s.name+' · '+w+(w===1?' semana':' semanas'):'Elegí un lugar';
+ $('total').textContent=money(s?s.price*w:0);
+ const taken=s&&(s.busyUntil||s.held);
+ $('pay').disabled=!s||!!taken;$('pay').textContent=taken?'Ese lugar está ocupado':'Pagar con Mercado Pago';
+}
+function say(text,ok=false){const m=$('form-msg');m.textContent=text;m.className='msg '+(ok?'ok':'err');}
+// The logo is shrunk here (at most 640 px, PNG keeps transparency) so it travels light.
+async function readLogo(file){
+ if(!/^image\/(png|jpeg|webp)$/.test(file.type))throw new Error('Subí una imagen PNG, JPG o WEBP.');
+ const img=await new Promise((ok,bad)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=()=>bad(new Error('No pude leer la imagen.'));i.src=URL.createObjectURL(file);});
+ const k=Math.min(1,640/Math.max(img.naturalWidth,img.naturalHeight)),c=document.createElement('canvas');
+ c.width=Math.max(1,Math.round(img.naturalWidth*k));c.height=Math.max(1,Math.round(img.naturalHeight*k));c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+ let out=c.toDataURL('image/webp',.85);if(!out.startsWith('data:image/webp'))out=c.toDataURL('image/png');
+ if(out.length>440000)out=c.toDataURL('image/jpeg',.8);
+ if(out.length>440000)throw new Error('El logo es muy pesado. Probá con uno más chico.');
+ return out;
+}
+async function loadMine(){
+ const {requests}=await call('adsPlayer',{action:'mine'});
+ $('mine-box').classList.toggle('hidden',!requests.length);$('mine').replaceChildren(...requests.map(r=>{
+  const d=document.createElement('div'),s=slots.find(x=>x.id===r.slot);
+  d.innerHTML='<span></span><em></em>';d.firstChild.textContent=r.business+' · '+(s?.name||r.slot)+' · '+r.weeks+(r.weeks===1?' semana':' semanas')+(r.mode==='contact'?'':' · '+money(r.amount));
+  d.lastChild.textContent=(STATUS[r.status]||r.status)+(r.status==='approved'&&r.until?' hasta el '+date(r.until):'');
+  d.lastChild.style.color=r.status==='approved'?'var(--ok)':['rejected','refunded'].includes(r.status)?'var(--red)':'var(--gold)';
+  return d;}));
+}
+async function send(mode){
+ const s=slots.find(x=>x.id===chosen);
+ if(!s){say('Elegí un lugar arriba.');return;}
+ const request={business:$('business').value,contact:$('contact').value,slot:chosen,weeks:Number($('weeks').value),link:$('link').value,message:$('message').value,logo,mode};
+ if(request.business.trim().length<2){say('Escribí el nombre de tu marca.');return;}
+ if(request.contact.trim().length<5){say('Dejanos un teléfono o un mail.');return;}
+ if(mode==='pay'&&!logo){say('Subí el logo de tu marca para pagar. Si no tenés, tocá “Prefiero que me escriban”.');return;}
+ $('pay').disabled=$('talk').disabled=true;
+ try{
+  const r=await call('adsPlayer',{action:'request',request});
+  if(r.url){say('Te llevamos a Mercado Pago…',true);location.href=r.url;return;}
+  say('¡Listo! Te vamos a escribir a '+request.contact.trim()+' para armar tu aviso.',true);$('form').reset();logo='';$('logo-box').textContent='Tu logo';await loadMine();
+ }catch(error){say(error?.message||'No se pudo enviar. Probá de nuevo.');}
+ finally{$('talk').disabled=false;renderTotal();}
+}
+async function start(){
+ try{call=await connect();}catch{closed('No pudimos cargar la página. Probá de nuevo en un rato.');return;}
+ if(!call){closed('Para ver esta página, primero <a href="/">iniciá sesión en el juego</a> y después volvé acá.');return;}
+ let info;try{info=await call('adsPlayer',{action:'info'});}catch{closed();return;}
+ slots=info.slots;if(!slots.some(s=>s.id===chosen))chosen=null;
+ const st=info.stats||{};
+ $('stats').innerHTML='';
+ // Counted by the server: registered players now, and per whole week since 16/11 the visitors and the different players.
+ for(const [n,t] of [[st.registered,'jugadores registrados'],[st.visitorsWeek,'visitantes por semana'],[st.playersWeek,'jugadores distintos por semana']]){const d=document.createElement('div');d.className='stat';d.innerHTML='<b></b><span></span>';d.firstChild.textContent=Number(n||0).toLocaleString('es-UY');d.lastChild.textContent=t;$('stats').append(d);}
+ $('weeks').innerHTML=Array.from({length:12},(_,i)=>`<option value="${i+1}">${i+1} ${i?'semanas':'semana'}</option>`).join('');
+ renderSlots();renderTotal();
+ $('loading').classList.add('hidden');$('page').classList.remove('hidden');
+ if(params.get('pedido'))say('¡Gracias! Si el pago se aprobó, en unos minutos lo vas a ver en “Tus pedidos”. Revisamos tu aviso y lo publicamos.',true);
+ loadMine().catch(()=>{});
+}
+$('weeks').onchange=renderTotal;
+$('logo').onchange=async e=>{const f=e.target.files?.[0];if(!f)return;try{logo=await readLogo(f);const i=new Image();i.src=logo;i.alt='Tu logo';$('logo-box').replaceChildren(i);$('form-msg').classList.add('hidden');}catch(error){logo='';say(error.message);}};
+$('form').onsubmit=e=>{e.preventDefault();send('pay');};
+$('talk').onclick=()=>send('contact');
+start();
+</script>
+</body>
+</html>
