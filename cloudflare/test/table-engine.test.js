@@ -220,6 +220,26 @@ test('Only the creator seats bots, and a full bot table starts charging only peo
  assert.equal(bank.economy.wallets.a.locked,1);assert.equal(bank.economy.wallets.b.locked,1);
 });
 
+test('In a 2v2 waiting room whoever joined moves to an empty seat; the creator and taken seats stay put',async()=>{
+ const {bank,engine}=setup();
+ await engine.create({uid:'a',name:'A'},{id:'move1',stake:1,targetPoints:10,mode:'2v2'});
+ await engine.join({uid:'b',name:'B'},{team:'player2'});
+ assert.equal(engine.playerFor('b'),'player2');
+ // B goes to A's team (partner seat), keeping the reserved stake.
+ await engine.act('b',{command:{kind:'move-seat',seat:'player3'},requestId:'m1',expectedMatchId:'move1'});
+ assert.equal(engine.playerFor('b'),'player3');assert.equal(engine.match.players.player2,undefined);
+ assert.equal(engine.match.player3,'b');assert.equal(bank.economy.wallets.b.locked,1);
+ assert.ok(Object.values(engine.match.lobbyChat).some(line=>/B se cambió al equipo 1/.test(line.text)));
+ await assert.rejects(engine.act('a',{command:{kind:'move-seat',seat:'player2'},requestId:'m2',expectedMatchId:'move1'}),/creó la mesa/);
+ await assert.rejects(engine.act('b',{command:{kind:'move-seat',seat:'player1'},requestId:'m3',expectedMatchId:'move1'}),/no existe/);
+ await engine.join({uid:'c',name:'C'},{team:'player2'});
+ await assert.rejects(engine.act('b',{command:{kind:'move-seat',seat:engine.playerFor('c')},requestId:'m4',expectedMatchId:'move1'}),/ocupado/);
+ // Once the table fills, the seats are final.
+ await engine.join({uid:'d',name:'D'},{});
+ assert.equal(engine.match.status,'reserved');
+ await assert.rejects(engine.act('b',{command:{kind:'move-seat',seat:'player2'},requestId:'m5',expectedMatchId:'move1'}));
+});
+
 test('A person with three bots plays a whole match; the bank covers the bots and the rematch starts at once',async()=>{
  const {bank,engine,advance}=setup();
  await engine.create({uid:'a',name:'A'},{id:'bots2',stake:2,targetPoints:10,mode:'2v2'});

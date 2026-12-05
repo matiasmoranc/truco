@@ -16,6 +16,7 @@ import {installTablePeople} from './table-people.js?v=20261112-qa1';
 import {createLiveTables,LiveError,LIVE_SERVER_URL} from './live-tables.js?v=20261112-qa1';
 import {installMatchPhoto} from './share-photo.js?v=20261027-photo2';
 import {installProfiles,SOUND_MESSAGES} from './profile-level.js?v=20261115-people1';
+import {showHowTo,showFeatures,featureTour} from './howto-demos.js?v=20261204-func';
 import {installIosPromo} from './ios-promo.js?v=20261112-qa1';
 import {CARD_SIGNS,signFaceSvg} from './card-signs.js?v=20261109-signs3';
 const FIREBASE_VERSION = '12.4.0';
@@ -307,7 +308,7 @@ function endChatState(){
   return {messages:matchChat.messages||[],pending:matchChat.pendingOwn||[],sending:!!matchChat.sending,unavailable,gone};
 }
 function sendEndChat(text){return sendMatchChat(null,text,true);}
-function showView(id) { if(id==='game-view')journeyStep('played'); if(!$(id).classList.contains('active'))clearToast(); if(id!=='game-view'){state.preparingRoom=null;$('game-view').classList.remove('table-preparing');}document.documentElement.classList.remove('opening-invitation'); views.forEach((name) => $(name).classList.toggle('active', name === id)); if(id!=='game-view'){closeMatchChat(true);closeTableTips();} if(id==='welcome-view')requestAnimationFrame(showLobbyOnboarding); }
+function showView(id) { if(id==='game-view')journeyStep('played'); if(!$(id).classList.contains('active'))clearToast(); if(id!=='game-view'){state.preparingRoom=null;$('game-view').classList.remove('table-preparing');}document.documentElement.classList.remove('opening-invitation'); views.forEach((name) => $(name).classList.toggle('active', name === id)); if(id!=='game-view'){closeMatchChat(true);closeTableTips();} if(id==='welcome-view'){requestAnimationFrame(showLobbyOnboarding);setTimeout(maybeShowFeatures,1500);} }
 function liveActionsBlocked(){
   return !!(state.room&&!state.localGame&&!state.room.tableClosed&&(navigator.onLine===false||!roomTransportConnected()||state.connectionReady!==true));
 }
@@ -1383,7 +1384,7 @@ function watchRoom() {
       state.hand=[];state.handOrder=[];state.renderedHandNumber=null;state.finalEvidenceKey=null;state.verifiedEnvido=null;
       clearTimeout(state.resolutionTimer);state.resolutionTimer=null;state.resolutionTimerKey=null;
     }
-    state.room = incoming;
+    state.room = incoming;followMySeat();
     if(incoming.status==='complete'||state.persistedRoomCreatedAt!==incoming.createdAt)rememberRoomSeat();
     syncRoomPresence();
     if(state.room.status==='closed'||roomExpired(state.room)){if(roomExpired(state.room))closeExpiredRoom(state.roomCode);if(state.unsubscribe){state.unsubscribe();state.unsubscribe=null;}if(keepFinishedResult(state.room))return;const reason=state.room.closeReason;returnToLobby(state.cancelingWaitingRoom===state.roomCode||reason==='waiting-canceled'?'':reason==='creator-left'?(state.playerId==='player1'?'':'Quien creó la sala se fue, así que la sala se cerró.'):reason==='waiting-expired'?'La sala se cerró porque pasaron 10 minutos sin completarse.':reason==='match-left'?'La mesa terminó. Volviste al lobby.':reason==='draw-timeout'?'Se acabó el tiempo para elegir carta. La partida no comenzó.':['draw-left','draw-cancel'].includes(reason)?'Un participante salió del sorteo. La partida no comenzó.':reason==='left-before-start'?'La mesa ya no está disponible: la partida no llegó a empezar.':'La mesa cerró por inactividad.');return;}
@@ -2989,6 +2990,15 @@ function renderGame() {
   renderMatchEnd();tablePeople.renderSeats();syncLiveControls();finishRoomPreparation();
 }
 // One finished game, the same however its end screen changes (a rematch asked, someone leaving).
+// "Funcionalidades" (howto-demos.js): after two games in a day it shows by itself in the lobby, once a day,
+// until the person reaches its last video. It also opens from "Mi cuenta".
+const tour=featureTour();
+function recordFeatureGame(room){tour.recordGame(reviewGameKey(room));}
+function openFeatures(){trackUsage('funcionalidades-abiertas');showFeatures({onLast:()=>{tour.markDone();trackUsage('funcionalidades-completas');}});}
+function maybeShowFeatures(){
+  if(!$('welcome-view').classList.contains('active')||state.room||state.learning||document.querySelector('dialog[open]')||!tour.shouldShow())return;
+  tour.markShown();openFeatures();
+}
 function reviewGameKey(room){return [state.roomCode||'local',room?.creditMatch?.id||'',room?.matchNumber||1,room?.createdAt||''].join(':');}
 function matchEndKey(room=state.room){
   return [state.roomCode,room?.matchNumber||1,room?.rematch?.id||'',room?.rematch?.status||''].join(':');
@@ -3084,6 +3094,7 @@ function syncRematchCreditControls(){
 function renderMatchEnd(){
   // The result never sits under a table tip or the hand history.
   if(matchFinished(state.room)){closeTableTips();if($('score-details').open)$('score-details').close();}
+  if(!state.learning&&matchFinished(state.room))recordFeatureGame(state.room);
   if(state.room?.mode==='2v2'){
     // 2 vs 2 counts as a game played (days and games), without touching the streak.
     if(!state.learning&&matchFinished(state.room))appReview.record(reviewGameKey(state.room),null);
@@ -3518,7 +3529,7 @@ async function startLocalBotGame() {
   drawInFlight=false;finishingDraw=false;
   state.localGame=true;state.roomCode='BOT1';state.playerId=role;const deck=shuffleDeck();
   state.localHands={player1:deck.slice(0,3),player2:deck.slice(3,6)};state.localOriginalHands=structuredClone(state.localHands);state.hand=[...state.localHands[role]];
-  state.room={deviceMode,status:'started',targetPoints:30,muestra:deck[6],table:{name:'La mesa'},players:{player1:{name:cleanName($('player-name').value,'Jugador')},player2:{name:'Bot'}},scores:{player1:0,player2:0},handNumber:1,deckCount:34,turn:'player1',mano:'player1',trickNo:1,trickCards:[],tricks:[],feed:[],playedCount:0,trucoLevel:1,lastTrucoCaller:null,pendingBet:null,flors:{},envidoClosed:false};
+  state.room={deviceMode,status:'started',createdAt:Date.now(),targetPoints:30,muestra:deck[6],table:{name:'La mesa'},players:{player1:{name:cleanName($('player-name').value,'Jugador')},player2:{name:'Bot'}},scores:{player1:0,player2:0},handNumber:1,deckCount:34,turn:'player1',mano:'player1',trickNo:1,trickCards:[],tricks:[],feed:[],playedCount:0,trucoLevel:1,lastTrucoCaller:null,pendingBet:null,flors:{},envidoClosed:false};
   state.room.dealer='player2';state.room.openingDraw=null;
   state.localTruth={player1:handEnvido(state.localHands.player1,deck[6]),player2:handEnvido(state.localHands.player2,deck[6])};
   $('game-room-code').textContent='CONTRA BOT';renderGame();showView('game-view');return true;
@@ -3770,8 +3781,22 @@ function readMobileTallyPosition(){
 function mobileTallyCoordinates(position,width,height,markerWidth,markerHeight){
   return {x:6+Math.max(0,Math.min(1,position.x))*Math.max(0,width-markerWidth-12),y:6+Math.max(0,Math.min(1,position.y))*Math.max(0,height-markerHeight-12)};
 }
+// The tally stays where it was dragged only for that match: every new match (new table or rematch) starts it
+// back at the top left. The match it belongs to is kept too, so a reload in the middle of a match keeps it.
+function tallyMatchKey(){
+  const r=state.room;if(!r)return '';
+  return (state.localGame?'local':state.roomCode||'')+':'+(r.createdAt||'')+':'+(r.creditMatch?.id||'')+':'+(r.matchNumber||0);
+}
+function syncTallyMatch(){
+  const key=tallyMatchKey();if(!key)return;
+  let saved='';try{saved=localStorage.getItem('truco-mobile-tally-match')||'';}catch{}
+  if(saved===key)return;
+  mobileTallyPosition=null;
+  try{localStorage.removeItem('truco-mobile-tally-position');localStorage.setItem('truco-mobile-tally-match',key);}catch{}
+}
 function applyMobileTallyPosition(){
   const marker=document.querySelector('.mobile-score'),felt=$('felt-area');if(!marker||!felt)return;
+  if(!mobileTallyDrag)syncTallyMatch();
   marker.classList.toggle('tally-moved',!!mobileTallyPosition);
   if(!mobileTallyPosition)return;
   const bounds=felt.getBoundingClientRect(),rect=marker.getBoundingClientRect();
@@ -4347,6 +4372,19 @@ for(const type of ['gesturestart','gesturechange','gestureend']){
   document.addEventListener(type,event=>event.preventDefault(),{passive:false});
 }
 document.addEventListener('dblclick',event=>event.preventDefault());
+// Card backs: a short tap on the deck (no drag) switches red ↔ blue; the choice stays on this device.
+const applyCardBack=blue=>document.documentElement.classList.toggle('backs-blue',blue);
+try{applyCardBack(localStorage.getItem('truco-card-back')==='azul');}catch{}
+let deckTap=null;
+$('deck-stack').addEventListener('pointerdown',event=>{if(event.button==null||event.button===0)deckTap={id:event.pointerId,x:event.clientX,y:event.clientY,at:performance.now()};},true);
+window.addEventListener('pointerup',event=>{
+  const tap=deckTap;deckTap=null;
+  if(!tap||tap.id!==event.pointerId||performance.now()-tap.at>450||Math.hypot(event.clientX-tap.x,event.clientY-tap.y)>8)return;
+  const blue=!document.documentElement.classList.contains('backs-blue');applyCardBack(blue);
+  try{localStorage.setItem('truco-card-back',blue?'azul':'rojo');}catch{}
+  const deck=$('deck-stack');deck.classList.remove('back-swap');void deck.offsetWidth;deck.classList.add('back-swap');
+});
+window.addEventListener('pointercancel',()=>{deckTap=null;});
 $('player-sound-toggle').addEventListener('click',()=>{
   soundEnabled=!soundEnabled;
   if(soundEnabled)unlockVoice();
@@ -5020,6 +5058,9 @@ function continueLearningStage(){
 }
 $('learn-game').addEventListener('click',()=>{trackUsage('aprender-game-open');openLearning();});
 $('seats').addEventListener('click',async event=>{
+  // Someone who joined a 2 vs 2 table moves to an empty seat while it fills.
+  const move=event.target.closest('[data-move-seat]');
+  if(move&&!move.disabled){move.disabled=true;try{await creditCommand({kind:'move-seat',seat:move.dataset.moveSeat});}catch{}finally{if(move.isConnected)move.disabled=false;}return;}
   const button=event.target.closest('[data-add-bot]');if(!button||button.disabled)return;
   button.disabled=true;
   // A successful add redraws the seats; otherwise the button must work again.
@@ -5038,6 +5079,9 @@ $('learn-videos-player').addEventListener('click',event=>{const video=event.curr
 $('learn-videos-dialog').addEventListener('close',()=>{const video=$('learn-videos-player');video.pause();video.removeAttribute('src');video.load();});
 $('learn-back').addEventListener('click',()=>{stopBot();showView('welcome-view');openLobby();});
 $('learn-free').addEventListener('click',()=>startLearning(0));
+// "Piques de la mesa": each button opens its short animated demo.
+$('learn-howto')?.addEventListener('click',event=>{const button=event.target.closest('[data-howto]');if(!button)return;trackUsage('howto-'+button.dataset.howto);showHowTo(button.dataset.howto);});
+$('account-features')?.addEventListener('click',openFeatures);
 $('learn-game-modes').addEventListener('click',event=>{const button=event.target.closest('[data-learning-stage]');if(button)startLearning(Number(button.dataset.learningStage));});
 window.addEventListener('resize',()=>{syncMobileGameHeader();positionLearningScoreArrow();positionLearningControls();alignHandWithControls();positionMobileCallNotice();if(state.room)positionDealerDeck($,state.room.dealer||(state.room.mode==='2v2'?'player4':otherPlayer(state.room.mano||'player1')),state.playerId,state.room.mode==='2v2',[state.roomCode,state.room.matchNumber,state.room.handNumber].join(':'));});
 function indicateLearningMessageClose(event){
@@ -5160,9 +5204,15 @@ async function creditApi(name,data){
 function isOlderRoom(incoming,current){
   return !!(incoming?.managedCredits&&current?.managedCredits&&(Number(incoming.matchNumber||1)<Number(current.matchNumber||1)||(incoming.creditMatch?.id===current.creditMatch?.id&&Number(incoming.revision)<Number(current.revision))));
 }
+// 2 vs 2 waiting room: whoever changed seats keeps following their own seat.
+function followMySeat(){
+  const r=state.room;if(!r?.managedCredits||r.status!=='waiting'||!state.uid)return;
+  const seat=roomSeatForUid(r,state.uid);
+  if(seat&&seat!==state.playerId){state.playerId=seat;rememberRoomSeat();}
+}
 function applyActionReceipt(result,code){
   if(state.roomCode!==code||!result?.room||state.room?.tableClosed||isOlderRoom(result.room,state.room))return;
-  state.room={...result.room,...(state.room?.connectionPresence?{connectionPresence:state.room.connectionPresence}:{})};
+  state.room={...result.room,...(state.room?.connectionPresence?{connectionPresence:state.room.connectionPresence}:{})};followMySeat();
   if(result.privateHand&&Number(result.privateHand.revision)>=Number(state.privateDeal?.revision||0))state.privateDeal=result.privateHand;
   // A waiting room (e.g. after "Usar bot") redraws its seats instead of the game table.
   if(state.room.status==='waiting'){renderWaiting();return;}

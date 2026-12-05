@@ -164,6 +164,7 @@ export class TableRoom extends DurableObject{
    this.rateLimit(uid,'act',ACTIONS_PER_MINUTE);
    const {command,requestId,expectedMatchId}=message;
    if(!command||typeof command.kind!=='string'||(requestId!=null&&(typeof requestId!=='string'||!/^[a-zA-Z0-9_-]{1,100}$/.test(requestId))))throw new Error('Jugada inválida.');
+   if(command.kind==='move-seat'&&this.tournament)throw new Error('En el torneo los lugares ya están asignados.');
    if(command.kind==='add-bot'&&this.tournament)throw new Error('En el torneo no se pueden sumar bots desde la mesa.');
    if(command.kind==='rematch'&&this.tournament)throw new Error('En el torneo no hay revancha: el ganador pasa a la siguiente ronda.');
    if(command.kind==='rematch'&&this.engine.match){

@@ -35,6 +35,16 @@ function join(ledger,m,{uid,name,team:requested,now}){if(Object.values(m.players
  startWhenFull(m,now);return ledger;}
 // "Usar bot": only the table's creator fills an empty seat with a bot.
 function addBot(ledger,m,{by,seat,now}){if(by!=='player1')fail('Solo quien creó la mesa puede sumar bots.');if(!SEATS.includes(seat)||m.players[seat])fail('Ese lugar ya está ocupado.');const bot=botPlayer(seat);m[seat]=bot.uid;m.players[seat]=bot;m.revision++;startWhenFull(m,now);return ledger;}
+// Waiting room: someone who joined (never the creator, who keeps the first seat) moves to an empty seat,
+// so friends can pick their team or partner before the table fills.
+function moveSeat(ledger,m,{from,seat,now}){
+ if(from==='player1')fail('Quien creó la mesa no puede cambiar de lugar.');
+ if(!SEATS.includes(seat)||seat==='player1')fail('Ese lugar no existe.');
+ if(m.players[seat])fail('Ese lugar ya está ocupado.');
+ if(seat===from)return ledger;
+ const person=m.players[from];m.players[seat]=person;m[seat]=m[from];delete m.players[from];delete m[from];
+ lobbyLine(m,{system:true,text:(person.name||'Un jugador')+' se cambió al equipo '+(team(seat)==='player1'?'1':'2')},now);m.revision++;return ledger;
+}
 function operation(ledger,m,{uid,command:c,requestId,expectedMatchId,presence,now}){
  const p=SEATS.find(p=>m.players[p]?.uid===uid);if(!p)fail('No pertenecés a esta mesa.');if(expectedMatchId&&expectedMatchId!==m.id)fail('La partida cambió. Esperá la actualización.');m.requests??={};if(requestId&&m.requests[requestId])return ledger;
  if(m.status==='waiting'){
@@ -46,6 +56,7 @@ function operation(ledger,m,{uid,command:c,requestId,expectedMatchId,presence,no
   if(c.kind==='cancel'||c.kind==='abandon'){if(p==='player1')return refund(ledger,m,now,'creator-left');if(m.players[p])leaveSeat(ledger,m,p,now);return ledger;}
   if(!m.players[p])return ledger;
   if(c.kind==='add-bot')return addBot(ledger,m,{by:p,seat:c.seat,now});
+  if(c.kind==='move-seat')return moveSeat(ledger,m,{from:p,seat:c.seat,now});
   if(c.kind==='set-points'){if(p!=='player1')fail('Solo quien creó la mesa puede cambiar los puntos.');if(![10,20,30,40,50,60].includes(c.value))fail('Puntaje inválido.');if(m.targetPoints!==c.value){m.targetPoints=c.value;m.revision++;}return ledger;}
   if(c.kind==='chat'){
    if(typeof c.text!=='string'||!c.text.trim()||c.text.trim().length>40||blockedChatReason(c.text))fail('El mensaje no se puede enviar.');
