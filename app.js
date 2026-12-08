@@ -1,22 +1,22 @@
 import './chat-moderation.js?v=20261013-moderation1';
 import { visitPlatform,takeVisit,markTestDevice,markGuestVisit,trackUsage,journeyStep } from './visit.js?v=20261115-time1';
-import { installFriends } from './friends.js?v=20261119-amigos5';
-import { installPlayerPanel } from './player-panel.js?v=20261124-bots2';
+import { installFriends } from './friends.js?v=20261207-isla1';
+import { installPlayerPanel } from './player-panel.js?v=20261209-copas1';
 import { createVersus,installMatchNotebook,installFriendCard } from './friend-notebook.js?v=20261130-cuaderno2';
-import { installTournamentScreen } from './tournament-ui.js?v=20261203-torneo10';
+import { installTournamentScreen } from './tournament-ui.js?v=20261209-abierto1';
 import { installAdsBanner } from './ads-banner.js?v=20261203-ads2';
-import { installAppReview } from './app-review.js?v=20261130-review3';
-import { installScorer,renderCompactTally } from './scorer.js?v=20261129-audios3';
+import { installAppReview } from './app-review.js?v=20261209-review4';
+import { installScorer,renderCompactTally } from './scorer.js?v=20261207-nueva1';
 import { installActivity } from './activity.js?v=20261010-adminstats32';
 import { installCredits } from './credits.js?v=20261025-claim1';
 import { installAccount } from './account.js?v=20261118-mesas4';
 import { initializeGameAuth } from './auth-init.js?v=20261016-android-google';
-import {installTeamTable,TEAM_SEATS,playerTeam,positionDealerDeck,renderTeamLobbySeats,renderWaitingSeats} from './team-table-ui.js?v=20261120-envido2';
+import {installTeamTable,TEAM_SEATS,playerTeam,positionDealerDeck,renderTeamLobbySeats,renderWaitingSeats} from './team-table-ui.js?v=20261207-lugar1';
 import {installTablePeople} from './table-people.js?v=20261112-qa1';
 import {createLiveTables,LiveError,LIVE_SERVER_URL} from './live-tables.js?v=20261112-qa1';
 import {installMatchPhoto} from './share-photo.js?v=20261027-photo2';
 import {installProfiles,SOUND_MESSAGES} from './profile-level.js?v=20261115-people1';
-import {showHowTo,showFeatures,featureTour} from './howto-demos.js?v=20261204-func';
+import {showHowTo,showFeatures,featureTour} from './howto-demos.js?v=20261205-func2';
 import {installIosPromo} from './ios-promo.js?v=20261112-qa1';
 import {CARD_SIGNS,signFaceSvg} from './card-signs.js?v=20261109-signs3';
 const FIREBASE_VERSION = '12.4.0';
@@ -308,7 +308,7 @@ function endChatState(){
   return {messages:matchChat.messages||[],pending:matchChat.pendingOwn||[],sending:!!matchChat.sending,unavailable,gone};
 }
 function sendEndChat(text){return sendMatchChat(null,text,true);}
-function showView(id) { if(id==='game-view')journeyStep('played'); if(!$(id).classList.contains('active'))clearToast(); if(id!=='game-view'){state.preparingRoom=null;$('game-view').classList.remove('table-preparing');}document.documentElement.classList.remove('opening-invitation'); views.forEach((name) => $(name).classList.toggle('active', name === id)); if(id!=='game-view'){closeMatchChat(true);closeTableTips();} if(id==='welcome-view'){requestAnimationFrame(showLobbyOnboarding);setTimeout(maybeShowFeatures,1500);} }
+function showView(id) { if(id==='game-view')journeyStep('played'); if(!$(id).classList.contains('active'))clearToast(); if(id!=='game-view'){state.preparingRoom=null;$('game-view').classList.remove('table-preparing');}document.documentElement.classList.remove('opening-invitation'); views.forEach((name) => $(name).classList.toggle('active', name === id)); document.querySelectorAll('.tab-island-item').forEach(tab=>tab.classList.toggle('active',tab.dataset.view===id)); placeIslandPill(); if(id!=='game-view'){closeMatchChat(true);closeTableTips();} if(id==='welcome-view'){requestAnimationFrame(showLobbyOnboarding);setTimeout(maybeShowFeatures,1500);} }
 function liveActionsBlocked(){
   return !!(state.room&&!state.localGame&&!state.room.tableClosed&&(navigator.onLine===false||!roomTransportConnected()||state.connectionReady!==true));
 }
@@ -765,7 +765,7 @@ let creditFunctionsPromise=null,creditTickPending=false;
 // friend request opens Amigos; a table invitation is shown by the live listener.
 async function registerPush(){
   const native=globalThis.trucoNative;if(!native?.registerPush||!state.uid)return;
-  const token=await native.registerPush(data=>{if(data?.type==='friend-request')friends.open();});
+  const token=await native.registerPush(data=>{if(data?.type==='friend-request')friends.open();else if(data?.type==='tournament-turn')tournamentScreen?.open(data.tid||null);});
   if(token)await creditApi('playerSocial',{action:'register-push',token,platform:native.platform});
 }
 // Levels and profile pictures (profile-level.js); the lobby re-renders when a rival's level arrives.
@@ -825,15 +825,15 @@ const credits=installCredits({services:firebaseServices,walletSource:creditWalle
 let lobbyWelcomeDialog=null,lobbyWelcomeStep=0,lobbyWelcomeTarget=null;
 const lobbyWelcomeSteps=[
  {target:'level-open',title:'Tu nivel',text:'Ganá partidas en línea para subir de nivel y desbloquear íconos, insignias y tu foto de perfil. Tocá acá para ver cómo vas.'},
- {target:'open-scorer',title:'Anotador',text:'Si vas a jugar con cartas reales y necesitás un anotador, acá tenés uno. Mientras lo tengas abierto, tu pantalla no se bloqueará.'},
- {target:'learn-game',title:'Aprendé a jugar',text:'¿No sabés jugar al truco? Acá te enseñamos de una manera divertida.'}
+ {target:'tab-scorer|open-scorer',title:'Anotador',text:'Si vas a jugar con cartas reales y necesitás un anotador, acá tenés uno. Mientras lo tengas abierto, tu pantalla no se bloqueará.'},
+ {target:'tab-learn|learn-game',title:'Aprendé a jugar',text:'¿No sabés jugar al truco? Acá te enseñamos de una manera divertida.'}
 ];
 function positionLobbyWelcomeArrow(){
  if(!lobbyWelcomeDialog?.open||!lobbyWelcomeTarget)return;
  const target=lobbyWelcomeTarget.getBoundingClientRect();
  if(lobbyWelcomeStep>0){
   const height=lobbyWelcomeDialog.getBoundingClientRect().height;
-  const top=Math.min(innerHeight-height-16,target.bottom+64);
+  const top=target.top>innerHeight/2?target.top-64-height:Math.min(innerHeight-height-16,target.bottom+64);
   lobbyWelcomeDialog.style.top=Math.max(16,top)+'px';
   lobbyWelcomeDialog.style.bottom='auto';lobbyWelcomeDialog.style.margin='0 auto';
  }else{
@@ -918,7 +918,7 @@ function positionTableTip(){
 }
 function renderLobbyWelcomeStep(){
  lobbyWelcomeTarget?.classList.remove('lobby-welcome-highlight');
- const step=lobbyWelcomeSteps[lobbyWelcomeStep];lobbyWelcomeTarget=step.target==='credits-open'?document.querySelector('.home-wallet-summary'):$(step.target);
+ const step=lobbyWelcomeSteps[lobbyWelcomeStep];lobbyWelcomeTarget=step.target==='credits-open'?document.querySelector('.home-wallet-summary'):step.target.split('|').map(id=>$(id)).find(el=>el?.getClientRects().length)||$(step.target.split('|')[0]);
  lobbyWelcomeTarget.classList.add('lobby-welcome-highlight');
  lobbyWelcomeDialog.querySelector('h2').textContent=step.title;
  const copy=lobbyWelcomeDialog.querySelector('.lobby-welcome-copy');copy.replaceChildren();
@@ -1221,10 +1221,17 @@ async function enterRoom() {
 function invitationLink(code){
   const url=new URL(globalThis.trucoNative?.isNative ? globalThis.trucoNative.publicUrl : location.href);url.search='';url.hash='';url.searchParams.set('mesa',code);return url.href;
 }
+// A tournament table: only its two players sit there, so instead of inviting the button tells the rival to come.
+function tournamentRival(){
+  const tour=state.room?.tournament,rival=tour?.players?.find(p=>p.uid!==state.uid);
+  if(!tour||!rival||String(rival.uid).startsWith('house_'))return null;
+  return Object.values(state.room.players||{}).some(p=>p?.uid===rival.uid)?null:rival;
+}
 function updateInvitation(){
-  const link=$('invite-whatsapp');
-  link.classList.toggle('hidden',!state.roomCode||state.localGame||state.room?.status!=='waiting');
-  $('invite-friend').classList.toggle('hidden',!state.roomCode||state.localGame||state.room?.status!=='waiting'||!state.uid);
+  const link=$('invite-whatsapp'),tour=!!state.room?.tournament,rival=tournamentRival();
+  link.classList.toggle('hidden',!state.roomCode||state.localGame||state.room?.status!=='waiting'||tour);
+  $('invite-friend').classList.toggle('hidden',!state.roomCode||state.localGame||state.room?.status!=='waiting'||!state.uid||tour&&!rival);
+  const label=$('invite-friend').querySelector('span'),text=rival?'Avisale a '+rival.name:'Invitar amigo';if(label&&label.textContent!==text)label.textContent=text;
   if(state.roomCode){const message=`Te da para un truquito? Entra a mi mesa: ${invitationLink(state.roomCode)}`;link.href=`https://wa.me/?text=${encodeURIComponent(message)}`;}
 }
 function showInvitationForm(){
@@ -1885,7 +1892,7 @@ function scoringEntries(room,scores,reason,truth=null){
     const liars=Object.keys(audit.reveals||{}).filter(p=>Number(audit.reveals[p])!==Number(truth[p]));
     const liar=liars.length?envidoAuditResult(room,truth).liars[0]||liars[0]:null;
     const tie=audit.reveals?.player1===audit.reveals?.player2&&audit.reveals?.player1!=null;
-    const detail=acceptedEnvidoExplanation(audit)+(liar?` (${names(liar)} mintió: dijo ${audit.reveals[liar]} y tenía ${truth[liar]})`:tie?' (empate: gana el mano)':'');
+    const detail=acceptedEnvidoExplanation(audit)+(liar?` (${names(liar)} dijo mal los puntos: dijo ${audit.reveals[liar]} y tenía ${truth[liar]})`:tie?' (empate: gana el mano)':'');
     for(const p of ['player1','player2'])if(award[p]>0&&remaining[p]>=award[p])add(p,award[p],detail);
     if(!award.player1&&!award.player2)entries.push({player:room.mano||'player1',points:0,detail});
   }
@@ -2252,8 +2259,8 @@ function buildEndEvidence(room,originals){
     for(const player of liars.length?liars:[winner]){
       if(originals[player]?.length!==3)continue;
       const declared=audit.reveals?.[player];
-      const label=liars.includes(player)?`Mintió: dijo ${declared}, tenía ${truth[player]} ${truth[player]===1?'tanto':'tantos'}`:`Envido · ${truth[player]} ${truth[player]===1?'tanto':'tantos'}`;
-      groups.push({player,label,cards:envidoEvidenceCards(originals[player],room.muestra),envidoAward:{player:winner,points:Math.min(Number(audit.stake),Math.max(0,targetPoints(room)-Number(room.scores?.[winner]||0))),liars,penalty:liars.length?((room.players?.[liars[0]]?.name||'El jugador')+' mintió'+(liars.length>1?' primero':'')+'.\n'+(room.players?.[winner]?.name||'El rival')+' gana el envido y los puntos de la mano.'):''}});
+      const label=liars.includes(player)?`Dijo mal los puntos: dijo ${declared} y tenía ${truth[player]}`:`Envido · ${truth[player]} ${truth[player]===1?'tanto':'tantos'}`;
+      groups.push({player,label,cards:envidoEvidenceCards(originals[player],room.muestra),envidoAward:{player:winner,points:Math.min(Number(audit.stake),Math.max(0,targetPoints(room)-Number(room.scores?.[winner]||0))),liars,penalty:liars.length?((room.players?.[liars[0]]?.name||'El jugador')+' dijo mal los puntos'+(liars.length>1?' primero':'')+': dijo '+audit.reveals?.[liars[0]]+' y tenía '+truth[liars[0]]+'.'):''}});
     }
   }
   return groups;
@@ -2283,7 +2290,7 @@ function renderEndEvidence(room,sharedTable){
   const penalty=award?.penalty&&!incorrect?`<div class="end-evidence-penalty">${award.penalty.split(/\n|\. (?=[^ ]+ gana)/).map(text=>`<p>${escapeHtml(text)}</p>`).join('')}</div>`:'';
   el.classList.toggle('multiple-evidence',room.endReveal.groups.length>1);
   // Only the cards with each one's tantos (no "X puntos para …" line above them).
-  el.innerHTML=penalty+room.endReveal.groups.map(group=>`<section class="end-reveal-group"><h3>${escapeHtml((room.players[group.player]?.name||'Jugador')+(award?.liars?.includes(group.player)?' MINTIÓ':''))}<span>${escapeHtml(award?.liars?.includes(group.player)?group.label.replace(/^Mintió: dijo /,'Dijo ').replace(/ tantos$/,''):group.label)}</span></h3><div class="end-reveal-cards">${group.cards.map(card=>`<div class="end-reveal-card sprite-card" style="${cardImageStyle(card)}" role="img" aria-label="${cardAccessibleName(card)}"></div>`).join('')}</div></section>`).join('');
+  el.innerHTML=penalty+room.endReveal.groups.map(group=>`<section class="end-reveal-group"><h3>${escapeHtml((room.players[group.player]?.name||'Jugador')+(award?.liars?.includes(group.player)?' dijo mal los puntos':''))}<span>${escapeHtml(award?.liars?.includes(group.player)?group.label.replace(/^Dijo mal los puntos: d/,'D'):group.label)}</span></h3><div class="end-reveal-cards">${group.cards.map(card=>`<div class="end-reveal-card sprite-card" style="${cardImageStyle(card)}" role="img" aria-label="${cardAccessibleName(card)}"></div>`).join('')}</div></section>`).join('');
 }
 
 function scheduleTableResolution() {
@@ -2994,10 +3001,12 @@ function renderGame() {
 // until the person reaches its last video. It also opens from "Mi cuenta".
 const tour=featureTour();
 function recordFeatureGame(room){tour.recordGame(reviewGameKey(room));}
-function openFeatures(){trackUsage('funcionalidades-abiertas');showFeatures({onLast:()=>{tour.markDone();trackUsage('funcionalidades-completas');}});}
+// From Mi cuenta: only the four videos. By itself in the lobby: also the last one, showing where to find them.
+function openFeatures(){trackUsage('funcionalidades-abiertas');showFeatures({withProfile:false});}
+function openFeaturesTour(){trackUsage('funcionalidades-auto');showFeatures({onLast:()=>{tour.markDone();trackUsage('funcionalidades-completas');}});}
 function maybeShowFeatures(){
   if(!$('welcome-view').classList.contains('active')||state.room||state.learning||document.querySelector('dialog[open]')||!tour.shouldShow())return;
-  tour.markShown();openFeatures();
+  tour.markShown();openFeaturesTour();
 }
 function reviewGameKey(room){return [state.roomCode||'local',room?.creditMatch?.id||'',room?.matchNumber||1,room?.createdAt||''].join(':');}
 function matchEndKey(room=state.room){
@@ -3104,7 +3113,7 @@ function renderMatchEnd(){
     tablePeople?.renderEnd();return;
   }
   const panel=$('match-end'),room=state.room,winner=room&&matchWinner(room);
-  // Apps: each finished game counts toward asking for a rating (after 2 wins in a row; see app-review.js).
+  // Apps: each finished game counts toward asking for a rating (after a win, once 5 days were played; see app-review.js).
   if(!state.learning&&matchFinished(room)&&winner&&['player1','player2'].includes(state.playerId))appReview.record(reviewGameKey(room),winner===state.playerId);
   $('match-report').classList.toggle('hidden',account.isGuest());
   const visible=!state.learning&&matchFinished(room)&&!!winner&&state.dismissedMatchEnd!==matchEndKey(room);
@@ -3701,7 +3710,7 @@ function localFinishHand(winner,points,ending='rounds'){
   room.scores=settleAuditedHand(room,room.scores,state.localTruth||{},winner,points);room.envidoAudit=null;
   room.scores=capScores(room,settleSingleFlor(room,room.scores));
   const loserName=room.players[otherPlayer(winner)]?.name||'El rival';
-  const reason=auditResult.liars.length?`${trucoPointsText(points,room.trucoLevel)} (${room.players[auditResult.liars[0]].name} mintió en el envido)`:ending==='fold'?`${loserName} se fue al mazo: ${ptsText(points)}${Number(room.trucoLevel)>1?' del '+trucoName(room.trucoLevel):''}`:ending==='declined'?`${ptsText(points)} por ${trucoName(Number(points)+1)} no querido`:ending==='timeout'?`${loserName} no jugó a tiempo: ${ptsText(points)}`:ending==='flor'?'3 puntos por flor':'';
+  const reason=auditResult.liars.length?`${trucoPointsText(points,room.trucoLevel)} (${room.players[auditResult.liars[0]].name} dijo mal los puntos del envido)`:ending==='fold'?`${loserName} se fue al mazo: ${ptsText(points)}${Number(room.trucoLevel)>1?' del '+trucoName(room.trucoLevel):''}`:ending==='declined'?`${ptsText(points)} por ${trucoName(Number(points)+1)} no querido`:ending==='timeout'?`${loserName} no jugó a tiempo: ${ptsText(points)}`:ending==='flor'?'3 puntos por flor':'';
   room.lastHandScore=buildHandSummary(before,room.scores,reason,state.localTruth||{});room.handScoreEntries=[];
   room.handScoreHistory=handScoreHistory(room,room.lastHandScore);
   queueLearningPoints(before,room.scores,room.lastHandScore.entries);
@@ -5077,6 +5086,22 @@ $('learn-videos-next').addEventListener('click',()=>{if(learnVideoIndex===LEARN_
 // Tapping the video pauses it, resumes it, or replays it once it ended.
 $('learn-videos-player').addEventListener('click',event=>{const video=event.currentTarget;if(video.paused||video.ended)video.play?.()?.catch?.(()=>{});else video.pause();});
 $('learn-videos-dialog').addEventListener('close',()=>{const video=$('learn-videos-player');video.pause();video.removeAttribute('src');video.load();});
+// Floating island (phones): tap an icon or slide the finger across them; the pill follows the finger
+// and the section opens when the finger lifts. Leaving a section goes through its own back button; the new
+// navigation stops that back button's late lobby load from pulling the player back to the home.
+function openIslandTab(tab){const current=views.find(name=>$(name).classList.contains('active'));if(!tab||current===tab.dataset.view)return;const back={'scorer-view':'scorer-back','learn-view':'learn-back','friends-view':'friends-back'}[current];if(back)$(back).click();if(tab.dataset.open){state.navigationEpoch=(state.navigationEpoch||0)+1;$(tab.dataset.open).click();}placeIslandPill();}
+function placeIslandPill(tab=document.querySelector('.tab-island-item.active')){const pill=document.querySelector('.tab-island-pill');if(!pill)return;pill.hidden=!tab;if(tab)pill.style.setProperty('--i',[...tab.parentNode.querySelectorAll('.tab-island-item')].indexOf(tab));}
+{
+ const island=$('tab-island'),tabs=[...island.querySelectorAll('.tab-island-item')];let sliding=null;
+ const tabAt=x=>tabs.reduce((best,tab)=>{const r=tab.getBoundingClientRect(),d=Math.abs(x-(r.left+r.width/2));return !best||d<best.d?{tab,d}:best;},null)?.tab;
+ island.addEventListener('pointerdown',event=>{if(event.button>0)return;sliding={id:event.pointerId,tab:tabAt(event.clientX)};island.setPointerCapture(event.pointerId);island.classList.add('sliding');placeIslandPill(sliding.tab);});
+ island.addEventListener('pointermove',event=>{if(sliding?.id!==event.pointerId)return;const tab=tabAt(event.clientX);if(tab!==sliding.tab){sliding.tab=tab;placeIslandPill(tab);navigator.vibrate?.(5);}});
+ const finish=(event,open)=>{if(sliding?.id!==event.pointerId)return;const tab=sliding.tab;sliding=null;island.classList.remove('sliding');if(open)openIslandTab(tab);else placeIslandPill();};
+ island.addEventListener('pointerup',event=>finish(event,true));
+ island.addEventListener('pointercancel',event=>finish(event,false));
+ // Keyboards still press the buttons; pointer taps were already handled above.
+ tabs.forEach(tab=>tab.addEventListener('click',event=>{if(event.detail===0)openIslandTab(tab);}));
+}
 $('learn-back').addEventListener('click',()=>{stopBot();showView('welcome-view');openLobby();});
 $('learn-free').addEventListener('click',()=>startLearning(0));
 // "Piques de la mesa": each button opens its short animated demo.
@@ -5369,7 +5394,12 @@ installScorer({document,showView,renderTally:renderCompactTally,onEvent:(event,e
   people:()=>[$('account-username').textContent,...friends.friendNames()],
   onShare:score=>matchPhoto.start(()=>score)});
 
-installPlayerPanel({document,api:creditApi,getState:()=>state,versus,profiles,openCard:f=>friendCard.open(f)});
+// Mis estadísticas also counts the tournament cups (cups/{uid}): shown once the person has one, or sees the Torneos section.
+installPlayerPanel({document,api:creditApi,getState:()=>state,versus,profiles,openCard:f=>friendCard.open(f),cups:async()=>{
+  if(!state.uid)return null;const fb=await firebaseServices();
+  const snap=await fb.get(fb.ref(fb.db,'cups/'+state.uid)),n=Object.keys(snap.val()||{}).length;
+  return n>0||tournamentScreen?.sectionOn?.()?n:null;
+}});
 const matchNotebook=installMatchNotebook({document,getState:()=>state,relationOf:uid=>friends.relationOf(uid),versus,now:()=>gameTime()});
 
 // Online features ask a guest to sign in first.
@@ -5395,6 +5425,17 @@ if(appReview.available())$('account-rate').hidden=false;
 $('account-rate').addEventListener('click',()=>{appReview.openStore().catch(()=>toast('No pudimos abrir la tienda.',true,2600));});
 // Private tournaments (tournament-ui.js): the first of the two players to arrive opens the table, then both enter it as a friend's invitation.
 var tournamentScreen=installTournamentScreen({document,$,showView,services:firebaseServices,getState:()=>state,api:creditApi,liveTables,toast:(message,error=false)=>toast(message,true,2600),
+  // An open tournament: the person opens a table of it and waits there for the first rival.
+  hostOpen:async tid=>{
+    if(state.roomCode){toast('Salí de tu mesa actual para jugar el torneo.',true);return;}
+    await firebaseServices();const live=liveTables();
+    for(let attempt=0;attempt<5;attempt++){
+      const code=newTableCode();
+      try{await live.call(code,'create',{tournament:tid});state.invitePassword=null;state.directJoin=code;await openInvitation(code);return;}
+      catch(error){live.closeTable(code);if(error.code!=='code-taken')throw error;}
+    }
+    throw new Error('No pudimos abrir la mesa. Volvé a intentar.');
+  },
   enterMatch:async code=>{
     if(state.roomCode&&state.roomCode!==code){toast('Salí de tu mesa actual para jugar la partida del torneo.',true);return;}
     await creditApi('creditJoinTable',{code,password:''});
@@ -5404,6 +5445,15 @@ void tournamentScreen.follow().catch(()=>{});
 var adsBanner=installAdsBanner({$,services:firebaseServices,getState:()=>state});
 void adsBanner.follow().catch(()=>{});
 $('guest-online-bot').addEventListener('click',()=>$('guest-online-dialog').close());
+// "Avisale a …": a notification to the rival (and a notice in their game), at most once a minute.
+$('invite-friend').addEventListener('click',async event=>{
+  const rival=tournamentRival(),tour=state.room?.tournament;if(!tour)return;
+  event.stopImmediatePropagation();if(!rival)return;
+  const button=$('invite-friend');if(button.disabled)return;button.disabled=true;
+  try{const result=await creditApi('tournamentPlayer',{action:'nudge',tid:tour.tid,code:state.roomCode});toast(result?.notified?'Le avisamos a '+rival.name+'.':'Le avisamos a '+rival.name+': lo va a ver cuando abra el juego.',true,2600);}
+  catch(error){toast(error?.message||'No pudimos avisarle.',true,2600);}
+  finally{setTimeout(()=>{button.disabled=false;},1500);}
+},true);
 for(const id of ['open-friends','level-open'])$(id).addEventListener('click',event=>{if(!account.isGuest())return;event.stopImmediatePropagation();account.askSignIn();},true);
 
 // Visible choices keep the underlying values used by online and bot games.

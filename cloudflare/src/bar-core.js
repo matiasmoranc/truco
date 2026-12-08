@@ -128,6 +128,18 @@ export function liveTableEntry(m,presence={}){
   tricks:list(room.tricks).slice(0,3).map(t=>typeof t?.winner==='string'?t.winner:null),flor:Object.keys(room.flors||{}).filter(q=>room.flors[q]!=null&&players[q]),over:!!room.pendingNextHand,turn:typeof room.turn==='string'&&players[room.turn]?room.turn:null};
 }
 
+// A tournament table before its game starts, for the tournament room of the BAR: the two players it is for,
+// who already sat down (the waiting match, if one opened it) and until when they can sit (deadline).
+// waiting:true keeps it apart from the tables in play (no cards, no scorer, never on the TV).
+export function tourneyWaitEntry(t,m,presence={}){
+ if(!t||t.result||!Array.isArray(t.players)||t.players.length!==2)return null;
+ const players={},waiting=m&&!m.closedAt&&m.status==='waiting';
+ if(waiting)for(const [seat,p] of Object.entries(m.players||{}))if(p?.uid&&t.players.some(q=>q.uid===p.uid))players[seat]={uid:p.uid,name:p.name||''};
+ return {mode:'1v1',waiting:true,players,scores:{player1:0,player2:0},targetPoints:Number(t.targetPoints)||null,finished:false,
+  here:Object.fromEntries(Object.entries(players).map(([seat,p])=>[seat,presence?.[seat]?.uid===p.uid?presence[seat].online!==false:true])),
+  tournament:{tid:t.tid,key:t.key,deadline:Number(t.deadline)||null,players:t.players.map(p=>({uid:p.uid,name:p.name}))}};
+}
+
 // Online in the bar means the same as "Jugando" in the admin: the game on screen, with a pulse in the
 // last 90 seconds (adminMetrics/presence/<uid>/<session> = {at}). A game left open in the background
 // or in a forgotten tab keeps its socket, but stops pulsing, so it no longer counts.

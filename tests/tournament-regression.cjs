@@ -67,12 +67,12 @@ test('A Mercado Pago notice marks the person as paid only after reading the paym
  await assert.rejects(service.startPayment({uid:'u2',name:'Bea'},{tid:'t1'}),/acceso/);
  await service.paymentNotice('55');
  assert.equal(db.data.tournamentEntries.t1.u1.status,'paid');
- assert.deepEqual(db.data.tournaments.t1.players,{u1:{name:'Ana'}});
+ assert.deepEqual(Object.fromEntries(Object.entries(db.data.tournaments.t1.players).map(([u,x])=>[u,{name:x.name}])),{u1:{name:'Ana'}});assert.ok(Number.isInteger(db.data.tournaments.t1.players.u1.seat),'a seat taken');
  assert.deepEqual((await service.startPayment({uid:'u1',name:'Ana'},{tid:'t1'})),{paid:true});
 });
 
 test('Starting draws the bracket with the people who paid and opens the table',async()=>{
- const db=memoryDb({tournaments:{t1:{name:'Copa',price:10,size:4,targetPoints:10,status:'open',startsAt:0}},tournamentIndex:{t1:'open'},
+ const db=memoryDb({tournaments:{t1:{name:'Copa',price:10,size:4,targetPoints:10,status:'open',startsAt:0,players:{u1:{name:'Ana',seat:0},u2:{name:'Bea',seat:3}}}},tournamentIndex:{t1:'open'},
   tournamentEntries:{t1:{u1:{name:'Ana',status:'paid'},u2:{name:'Bea',status:'paid',manual:true},u3:{name:'Ceci',status:'pending'}}}});
  const opened=[];
  const fetchImpl=async(url,init)=>{opened.push(JSON.parse(init.body));return {ok:true,json:async()=>({ok:true})};};
@@ -162,14 +162,22 @@ test('Starting a groups tournament draws groups and opens the fecha 1 tables',as
  await service.decide('t1',opened[0].key,opened[0].players[0].uid);
  assert.equal(db.data.tournamentResults.t1[opened[0].key].winner,opened[0].players[0].uid);
 });
-test('The form: cupo 4 to 64, groups need a size and 1 or 2 qualifiers',()=>{
+test('The form: cupo 4 to 64; groups: how many (3 to 8 each) and 1 to 4 qualifiers',()=>{
  const base={name:'Copa',rules:'x',prize:'y',price:100,targetPoints:30,startsAt:Date.UTC(2027,0,1)};
  assert.equal(core.cleanTournament({...base,size:40}).format,'knockout');
  assert.throws(()=>core.cleanTournament({...base,size:3}),/cupo/);
  assert.throws(()=>core.cleanTournament({...base,size:65}),/cupo/);
- const g=core.cleanTournament({...base,size:40,format:'groups',groupSize:4,qualify:2});assert.equal(g.groupSize,4);assert.equal(g.qualify,2);
- assert.throws(()=>core.cleanTournament({...base,size:12,format:'groups',groupSize:7,qualify:2}),/grupos/);
- assert.throws(()=>core.cleanTournament({...base,size:12,format:'groups',groupSize:4,qualify:3}),/Pasan/);
+ const g=core.cleanTournament({...base,size:40,format:'groups',groupCount:10,qualify:2});assert.equal(g.groupCount,10);assert.equal(g.qualify,2);
+ const one=core.cleanTournament({...base,size:6,format:'groups',groupCount:1,qualify:4});assert.equal(one.groupCount,1);assert.equal(one.qualify,4);
+ assert.throws(()=>core.cleanTournament({...base,size:12,format:'groups',groupCount:5,qualify:1}),/menos de 3/);
+ assert.throws(()=>core.cleanTournament({...base,size:12,format:'groups',groupCount:1,qualify:1}),/Máximo 8/);
+ assert.throws(()=>core.cleanTournament({...base,size:12,format:'groups',groupCount:4,qualify:3}),/Pasan/);
+});
+test('Bases is optional: hidden unless the admin turns it on, and then the text is required',()=>{
+ const base={name:'Copa',prize:'',price:0,size:4,targetPoints:30,startsAt:Date.UTC(2027,0,1)};
+ assert.equal(core.cleanTournament({...base,rules:''}).showRules,false);
+ assert.equal(core.cleanTournament({...base,rules:'x',showRules:true}).showRules,true);
+ assert.throws(()=>core.cleanTournament({...base,rules:'',showRules:true}),/bases/);
 });
 test('Empezar ahora without 2 paid keeps it open; a canceled one can be reopened with a new hour',async()=>{
  const db=memoryDb({tournaments:{t1:{name:'Copa',rules:'x',prize:'y',price:10,size:4,targetPoints:10,status:'open',startsAt:9e12,format:'knockout'}},tournamentIndex:{t1:'open'},tournamentEntries:{t1:{u1:{name:'Ana',status:'pending'}}}});
@@ -190,7 +198,7 @@ test('A free tournament: Inscribirme signs up without Mercado Pago, no phone ask
  let calls=0;
  const service=createTournamentService({db,mpToken:()=>'T',liveSecret:()=>'s',webhookUrl:'h',fetchImpl:async()=>{calls++;return {ok:true,json:async()=>({})};},now:()=>1000});
  assert.deepEqual(await service.startPayment({uid:'u1',name:'Ana'},{tid:'t1'}),{joined:true});
- assert.equal(calls,0);assert.equal(db.data.tournamentEntries.t1.u1.status,'paid');assert.deepEqual(db.data.tournaments.t1.players,{u1:{name:'Ana'}});
+ assert.equal(calls,0);assert.equal(db.data.tournamentEntries.t1.u1.status,'paid');assert.deepEqual(Object.fromEntries(Object.entries(db.data.tournaments.t1.players).map(([u,x])=>[u,{name:x.name}])),{u1:{name:'Ana'}});assert.ok(Number.isInteger(db.data.tournaments.t1.players.u1.seat),'a seat taken');
  await service.leave({uid:'u1'},'t1');
  assert.equal(db.data.tournamentEntries.t1.u1,undefined);assert.equal(db.data.tournaments.t1.players.u1,undefined);
  db.data.tournaments.t1.prize='Una medialuna';
@@ -215,20 +223,22 @@ test('The admin fills free seats with bots and can take one out',async()=>{
  assert.equal(db.data.tournamentEntries.t1[bots[0][0]],undefined);
  await assert.rejects(service.removeBot('t1','u1'),/no es un bot/);
 });
-test('Full: the cruces are drawn before the start, the start plays them, a freed seat clears them; the champion is listed',async()=>{
+test('The cruces show from the first sign-up, keep each seat, and the start plays them; the champion is listed',async()=>{
  const db=memoryDb({tournaments:{t1:{name:'Copa',price:0,size:4,targetPoints:10,status:'open',startsAt:9e12,players:{u1:{name:'Ana'}}}},tournamentIndex:{t1:'open'},
   tournamentEntries:{t1:{u1:{name:'Ana',status:'paid'}}}});
  let clock=1000;
  const service=createTournamentService({db,mpToken:()=>'T',liveSecret:()=>'s',webhookUrl:'h',fetchImpl:async()=>({ok:true,json:async()=>({})}),now:()=>clock});
  await service.addBots('t1',2);
- assert.equal(db.data.tournaments.t1.draw,undefined,'3 of 4: no cruces yet');
- await service.addBots('t1',1);
+ const seatsOf=()=>Object.fromEntries(Object.entries(db.data.tournaments.t1.players).map(([u,x])=>[u,x.seat]));
  const draw=db.data.tournaments.t1.draw;
- assert.ok(draw?.rounds?.[0]?.length===2,'4 of 4: the two semifinals are drawn');
+ assert.equal(draw?.rounds?.[0]?.length,2,'3 of 4: the semifinals already show');
+ assert.equal(draw.rounds[0].flatMap(m=>[m.a,m.b]).filter(x=>x?.free).length,1,'with one Lugar libre');
+ const before=seatsOf();
  const bot=Object.keys(db.data.tournaments.t1.players).find(u=>u!=='u1');
  await service.removeBot('t1',bot);
- assert.equal(db.data.tournaments.t1.draw,undefined,'a freed seat clears them');
- await service.addBots('t1',1);
+ assert.equal(db.data.tournaments.t1.draw.rounds[0].flatMap(m=>[m.a,m.b]).filter(x=>x?.free).length,2,'a freed seat shows as free');
+ for(const [u,seat] of Object.entries(seatsOf()))assert.equal(seat,before[u],'the others keep their seat');
+ await service.addBots('t1',2);
  const again=structuredClone(db.data.tournaments.t1.draw);assert.ok(again.rounds);
  db.data.tournaments.t1.startsAt=0;clock=5000;
  await service.clock();
@@ -244,11 +254,29 @@ test('Full: the cruces are drawn before the start, the start plays them, a freed
  assert.equal(db.data.tournamentChampions.t1.champion.uid,db.data.tournaments.t1.champion.uid);
  assert.equal(db.data.tournamentChampions.t1.players,4);
 });
-test('Groups: the draw when full is groups, kept while the same people stay',()=>{
- const t={status:'open',format:'groups',groupSize:4,size:8,players:Object.fromEntries(Array.from({length:8},(_,i)=>['u'+i,{name:'P'+i}]))};
+test('Groups: the chosen number of groups, the fixture fixed by seat while it fills up, empty seats out at the start',()=>{
+ const t={status:'open',format:'groups',groupCount:2,qualify:2,size:8,players:Object.fromEntries(Array.from({length:3},(_,i)=>['u'+i,{name:'P'+i}]))};
  const a=core.drawNow(t,seq());assert.equal(a.groups.length,2);
- t.draw=a;assert.equal(core.drawNow(t,seq()),a);
- delete t.players.u3;assert.equal(core.drawNow(t,seq()),null);
+ assert.equal(a.groups.reduce((n,g)=>n+g.matches.length,0),12,'every seat in the fixture: 6 matches a group of 4');
+ t.draw=a;assert.equal(core.drawNow(t,seq()),a,'same seats, same draw');
+ const mine=a.groups.flatMap(g=>g.matches).filter(m=>m.a.uid==='u0'||m.b.uid==='u0').map(m=>m.key+':'+m.fecha);
+ t.players.u7={name:'P7'};const b=core.drawNow(t,seq());
+ assert.deepEqual(b.groups.flatMap(g=>g.matches).filter(m=>m.a.uid==='u0'||m.b.uid==='u0').map(m=>m.key+':'+m.fecha),mine,'a new sign-up does not move anyone');
+ const played=core.seatDraw(t,{start:true});
+ assert.ok(played.groups.every(g=>g.players.every(p=>!p.free)&&g.matches.every(m=>m.a&&m.b&&!m.a.free&&!m.b.free)));
+ const one={status:'open',format:'groups',groupCount:1,size:5,players:{a:{name:'A'},b:{name:'B'}}};
+ assert.equal(core.drawNow(one,seq()).groups.length,1,'a single group');
+ const old={status:'open',format:'groups',groupSize:4,size:8,players:{a:{name:'A'}}};
+ assert.equal(core.drawNow(old,seq()).groups.length,2,'older tournaments: about size/groupSize groups');
+});
+test('Knockout not full at the start: empty seats are byes and the player goes on',()=>{
+ const t={status:'open',format:'knockout',size:8,players:{a:{name:'A',seat:0},b:{name:'B',seat:2},c:{name:'C',seat:1}}};
+ const played=core.seatDraw(t,{start:true});
+ const game={status:'playing',targetPoints:10,rounds:played.rounds};
+ core.advance(game,{},1000,seq());
+ const r0=game.rounds[0];
+ assert.ok(r0.filter(m=>m.reason==='bye').length>=2&&r0.some(m=>m.reason==='none'));
+ assert.ok(game.rounds.flat().some(m=>m.status==='pending-table'),'the real players get a table');
 });
 test('Borrar torneo: only a finished or canceled one; it leaves the index, Campeones and everyone\'s list',async()=>{
  const db=memoryDb({tournaments:{t1:{status:'done',players:{a:{name:'A'}}},t2:{status:'open'}},tournamentIndex:{t1:'done',t2:'open'},
@@ -260,4 +288,80 @@ test('Borrar torneo: only a finished or canceled one; it leaves the index, Campe
  assert.equal(await v('tournaments/t1'),null);assert.equal(await v('tournamentIndex/t1'),null);assert.equal(await v('tournamentChampions/t1'),null);
  assert.equal(await v('myTournaments/a/t1'),null);assert.equal(await v('myTournaments/b/t1'),null);assert.equal(await v('myTournaments/b/t2'),true);
  assert.deepEqual(await v('tournamentEntries/t1/a'),{status:'paid'});
+});
+
+test('Avisale a: a player at the table tells the rival to come, once a minute, only in their own match',async()=>{
+ const match={key:'r0m0',code:'ABC12',status:'ready',deadline:9000,a:{uid:'u1',name:'Ana'},b:{uid:'u2',name:'Bea'}};
+ const db=memoryDb({tournaments:{t1:{name:'Copa',status:'playing',rounds:{0:{0:match,1:{key:'r0m1',code:'DEF34',status:'ready',a:{uid:'u3',name:'Cris'},b:{uid:'house_Pepe',name:'Bot Pepe'}}}}}}});
+ let clock=1000;const pushed=[];
+ const service=createTournamentService({db,mpToken:()=>'TEST',liveSecret:()=>'s',webhookUrl:'https://hook',push:async(uid,msg)=>{pushed.push([uid,msg]);return 1;},now:()=>clock});
+ const result=await service.nudge({uid:'u1',name:'Ana'},{tid:'t1',code:'ABC12'});
+ assert.deepEqual(result,{notified:true,rival:'Bea'});
+ assert.equal(pushed[0][0],'u2');assert.equal(pushed[0][1].data.type,'tournament-turn');assert.match(pushed[0][1].body,/Ana te está esperando/);
+ assert.deepEqual((await db.ref('tournamentNudges/u2/t1').get()).val(),{from:'u1',fromName:'Ana',code:'ABC12',tournament:'Copa',deadline:9000,at:1000});
+ await assert.rejects(service.nudge({uid:'u1',name:'Ana'},{tid:'t1',code:'ABC12'}),/Ya le avisaste a Bea/);
+ clock+=61000;await service.nudge({uid:'u1',name:'Ana'},{tid:'t1',code:'ABC12'});assert.equal(pushed.length,2);
+ await assert.rejects(service.nudge({uid:'u3',name:'Cris'},{tid:'t1',code:'ABC12'}),/No tenés un partido/);
+ await assert.rejects(service.nudge({uid:'u3',name:'Cris'},{tid:'t1',code:'DEF34'}),/bot/);
+});
+
+test('Open tournament: a win adds to the streak, a loss resets it, winsNeeded in a row is a champion (each result once)',()=>{
+ const t={kind:'open',winsNeeded:3,name:'Diario'};
+ const game=(w,l,at)=>({winner:w.uid,players:[w,l],at});
+ const ana={uid:'a',name:'Ana'},bea={uid:'b',name:'Bea'},cris={uid:'c',name:'Cris'};
+ assert.equal(core.applyOpenResult(t,'k1',game(ana,bea,1)),null);
+ assert.equal(core.applyOpenResult(t,'k1',game(ana,bea,1)),null);assert.equal(t.streaks.a.wins,1);
+ core.applyOpenResult(t,'k2',game(bea,ana,2));assert.equal(t.streaks.a.wins,0);assert.equal(t.streaks.b.wins,1);
+ core.applyOpenResult(t,'k3',game(ana,cris,3));core.applyOpenResult(t,'k4',game(ana,bea,4));
+ assert.deepEqual(core.applyOpenResult(t,'k5',game(ana,cris,5)),{uid:'a',name:'Ana'});
+ assert.ok(t.champions.a);assert.equal(t.streaks.b.wins,0);
+ // Nobody came: nothing changes. A champion beaten later keeps the cup.
+ core.applyOpenResult(t,'k6',{winner:null,players:[cris],at:6});assert.equal(t.streaks.c.wins,0);
+ core.applyOpenResult(t,'k7',game(bea,ana,7));assert.ok(t.champions.a);assert.equal(t.streaks.b.wins,1);
+ const line=core.championLine({...t,closesAt:10});assert.equal(line.kind,'open');assert.deepEqual(line.champions,[{uid:'a',name:'Ana'}]);
+});
+test('Open and daily tournaments: what the administrator types, and the next day\'s copy',()=>{
+ const start=Date.UTC(2027,0,5,0,0);
+ const o=core.cleanTournament({kind:'open',name:'Abierto',targetPoints:20,startsAt:start,duration:60,winsNeeded:4,daily:true});
+ assert.equal(o.kind,'open');assert.equal(o.closesAt,start+3600000);assert.equal(o.public,true);assert.equal(o.daily,true);
+ assert.throws(()=>core.cleanTournament({kind:'open',name:'Abierto',targetPoints:20,startsAt:start,duration:7,winsNeeded:4}),/cuánto dura/);
+ assert.throws(()=>core.cleanTournament({kind:'open',name:'Abierto',targetPoints:20,startsAt:start,duration:60,winsNeeded:1}),/victorias seguidas/);
+ const next=core.nextEdition({...o,status:'playing',streaks:{a:{wins:2}}},start+2*86400000+5);
+ assert.equal(next.startsAt,start+3*86400000);assert.equal(next.closesAt,start+3*86400000+3600000);assert.equal(next.streaks,undefined);
+ const s=core.cleanTournament({name:'Copa',price:0,size:8,targetPoints:30,startsAt:start,daily:true,public:true});
+ assert.equal(s.kind,'signup');assert.equal(s.daily,true);assert.equal(s.public,true);
+});
+test('Open tournament service: it opens and closes by the clock, counts the games, gives cups and makes tomorrow\'s',async()=>{
+ let clock=Date.UTC(2027,0,5,0,0);
+ const db=memoryDb({tournamentSection:{everyone:false},tournamentViewers:{a:{name:'Ana'}},profiles:{a:{name:'Ana'}},usernames:{bea:'b'}});
+ const service=createTournamentService({db,mpToken:()=>'',liveSecret:()=>'',webhookUrl:'',now:()=>clock});
+ const tid=await service.save({kind:'open',name:'Abierto',targetPoints:20,startsAt:clock+60000,duration:60,winsNeeded:2,daily:true});
+ assert.equal(db.data.publicTournaments[tid],'open');
+ await assert.rejects(service.startPayment({uid:'a',name:'Ana'},{tid}),/no tiene inscripción/);
+ clock+=61000;await service.clock();
+ assert.equal(db.data.tournaments[tid].status,'playing');assert.equal(db.data.publicTournaments[tid],'playing');
+ const next=db.data.tournaments[tid].nextId;assert.ok(next);assert.equal(db.data.tournaments[next].startsAt,db.data.tournaments[tid].startsAt+86400000);
+ assert.equal(db.data.publicTournaments[next],'open');
+ await service.clock();assert.equal(Object.keys(db.data.tournaments).length,2);
+ const ana={uid:'a',name:'Ana'},bea={uid:'b',name:'Bea'};
+ db.data.tournamentResults={[tid]:{o1:{winner:'a',players:[ana,bea],at:clock},o2:{winner:'a',players:[ana,bea],at:clock+1}}};
+ await service.step(tid);
+ assert.ok(db.data.tournaments[tid].champions.a);assert.equal(db.data.cups.a[tid].name,'Abierto');
+ clock+=3600000;await service.clock();
+ assert.equal(db.data.tournaments[tid].status,'done');assert.deepEqual(db.data.tournamentChampions[tid].champions,[{uid:'a',name:'Ana'}]);
+ // Who sees the section.
+ assert.equal(await service.seesSection('a'),true);assert.equal(await service.seesSection('b'),false);
+ await service.setViewer({username:'@Bea'},true);assert.equal(await service.seesSection('b'),true);
+ await service.setSectionEveryone(true);assert.equal(await service.seesSection('zz'),true);
+ // Stop repeating: no more copies after the next one.
+ await service.setDaily(next,false);clock=db.data.tournaments[next].startsAt+1;await service.clock();
+ assert.equal(db.data.tournaments[next].status,'playing');assert.equal(db.data.tournaments[next].nextId,undefined);
+});
+test('A public tournament with sign-up: everyone who sees the section can sign up, nobody else',async()=>{
+ const clock=Date.UTC(2027,0,5);
+ const db=memoryDb({tournamentViewers:{a:{name:'Ana'}}});
+ const service=createTournamentService({db,mpToken:()=>'',liveSecret:()=>'',webhookUrl:'',now:()=>clock});
+ const tid=await service.save({name:'Copa',price:0,size:8,targetPoints:30,startsAt:clock+86400000,public:true});
+ assert.deepEqual(await service.startPayment({uid:'a',name:'Ana'},{tid}),{joined:true});
+ await assert.rejects(service.startPayment({uid:'z',name:'Zoe'},{tid}),/No tenés acceso/);
 });

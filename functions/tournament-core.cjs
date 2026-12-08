@@ -5,6 +5,10 @@
 // - format 'groups': first groups [{name,players,matches,table}] where everyone plays everyone in their group
 //   (phase 'groups'); the best `qualify` of each group go on to a knockout cup in rounds (phase 'cup').
 //   With a single group and qualify 1 the group winner is the champion (a plain league).
+//   The administrator picks how many groups (groupCount); old tournaments only have groupSize.
+// Seats: each player who signs up takes a free seat (players/{uid}/seat, 0..size-1) at random. The cruces follow
+// the seats, so everyone sees who they play while the tournament fills up; empty seats show as «Lugar libre» and
+// are byes (knockout) or simply missing (groups) if the tournament starts before it fills up.
 // A match is {key,a,b,code,deadline,status,winner,reason,points}; a and b are {uid,name} (a missing one is a bye
 // in round 0, or a seat whose feeder had no winner). Group matches also have fecha (the day of the group's fixture:
 // a player only plays their fecha 2 match once their fecha 1 match is over).
@@ -18,16 +22,39 @@ const MIN_SIZE=4,MAX_SIZE=64;
 const POINTS=[10,20,30,40,50,60];
 const FORMATS=['knockout','groups'];
 const GROUP_SIZES=[3,4,5,6];
+const MIN_GROUP=3,MAX_GROUP=8,MAX_GROUPS=16;
 const MATCH_KEY=/^(r\d+m\d+|g\d+m\d+)$/;
+// Open tournaments (kind 'open'): no sign-up. From startsAt to closesAt anyone who sees the Torneos section opens
+// a table of the tournament or sits at one that is waiting; whoever wins winsNeeded games in a row is a champion
+// (as many champions as there are). A loss puts the streak back to 0. A champion's day is over.
+// streaks/{uid}: {name,wins}; champions/{uid}: {name,at}; applied/{key}: true (results already counted).
+const OPEN_DURATIONS=[15,30,45,60,90,120,180,240];
+const OPEN_WINS=[2,3,4,5,6,8,10];
+const DAY_MS=86400000;
 
 function fail(message){const error=new Error(message);error.code='invalid-argument';throw error;}
 function newCode(random=Math.random){let code='';for(let i=0;i<5;i++)code+=CODE_CHARS[Math.floor(random()*CODE_CHARS.length)];return code;}
 const text=(value,max)=>String(value??'').replace(/\r\n/g,'\n').trim().slice(0,max);
 
 // What the administrator typed, checked. startsAt: milliseconds.
+// kind 'signup' (the people sign up, then a bracket) or 'open' (no sign-up, win winsNeeded in a row).
+// daily: a new one is made for the next day once this one begins. public: everyone who sees the Torneos section
+// sees it (no list of people); an open tournament is always public.
 function cleanTournament(input={}){
  const name=text(input.name,60);if(name.length<3)fail('Poné un nombre de al menos 3 letras.');
- const rules=text(input.rules,4000);if(!rules)fail('Escribí las bases del torneo.');
+ const daily=input.daily===true;
+ if(input.kind==='open'){
+  const showRules=input.showRules===true,rules=text(input.rules,4000);if(showRules&&!rules)fail('Escribí las bases del torneo.');
+  const prize=text(input.prize,200);
+  const targetPoints=Number(input.targetPoints);if(!POINTS.includes(targetPoints))fail('Los puntos deben ser 10, 20, 30, 40, 50 o 60.');
+  const startsAt=Number(input.startsAt);if(!Number.isFinite(startsAt)||startsAt<Date.UTC(2026,0,1))fail('Elegí el día y la hora.');
+  const duration=Number(input.duration);if(!OPEN_DURATIONS.includes(duration))fail('Elegí cuánto dura el torneo.');
+  const winsNeeded=Number(input.winsNeeded);if(!OPEN_WINS.includes(winsNeeded))fail('Elegí cuántas victorias seguidas hacen falta.');
+  return {kind:'open',name,rules,showRules,prize,price:0,size:null,targetPoints,startsAt,duration,closesAt:startsAt+duration*60000,winsNeeded,daily,public:true,format:null,groupCount:null,groupSize:null,qualify:null};
+ }
+ // The «Bases» button is optional: off unless the administrator turns it on; the text is needed only then.
+ const showRules=input.showRules===true;
+ const rules=text(input.rules,4000);if(showRules&&!rules)fail('Escribí las bases del torneo.');
  // Both optional: price 0 is a free tournament (people just sign up) and an empty prize means no prize.
  const prize=text(input.prize,200);
  const price=Number(input.price);if(!Number.isInteger(price)||price<0||price>100000)fail('La inscripción debe ser un monto entero en pesos (0 si es gratis).');
@@ -35,18 +62,49 @@ function cleanTournament(input={}){
  const targetPoints=Number(input.targetPoints);if(!POINTS.includes(targetPoints))fail('Los puntos deben ser 10, 20, 30, 40, 50 o 60.');
  const startsAt=Number(input.startsAt);if(!Number.isFinite(startsAt)||startsAt<Date.UTC(2026,0,1))fail('Elegí el día y la hora.');
  const format=input.format==null?'knockout':String(input.format);if(!FORMATS.includes(format))fail('Elegí el formato del torneo.');
- let groupSize=null,qualify=null;
+ let groupCount=null,qualify=null;
  if(format==='groups'){
-  groupSize=Number(input.groupSize);if(!GROUP_SIZES.includes(groupSize))fail('Los grupos deben ser de 3 a 6 jugadores.');
-  qualify=Number(input.qualify);if(![1,2].includes(qualify)||qualify>=groupSize)fail('Pasan 1 o 2 por grupo.');
+  groupCount=Number(input.groupCount);if(!Number.isInteger(groupCount)||groupCount<1||groupCount>MAX_GROUPS)fail('Elegí cuántos grupos (1 a '+MAX_GROUPS+').');
+  const smallest=Math.floor(size/groupCount),biggest=Math.ceil(size/groupCount);
+  if(smallest<MIN_GROUP)fail('Con un cupo de '+size+' y '+groupCount+' grupos quedan grupos de menos de '+MIN_GROUP+'. Poné menos grupos.');
+  if(biggest>MAX_GROUP)fail('Máximo '+MAX_GROUP+' jugadores por grupo: poné más grupos o bajá el cupo.');
+  qualify=Number(input.qualify);if(!Number.isInteger(qualify)||qualify<1||qualify>4||qualify>=smallest)fail('Pasan de 1 a 4 por grupo, y menos que los jugadores de cada grupo.');
  }
- return {name,rules,prize,price,size,targetPoints,startsAt,format,groupSize,qualify};
+ return {kind:'signup',name,rules,showRules,prize,price,size,targetPoints,startsAt,format,groupCount,groupSize:null,qualify,daily,public:input.public===true};
+}
+const isOpen=t=>t?.kind==='open';
+// The next day's copy of a daily tournament: same settings, a day later (or more, until it is still ahead).
+function nextEdition(t,now=Date.now()){
+ const keep=['kind','name','rules','showRules','prize','price','size','targetPoints','format','groupCount','groupSize','qualify','duration','winsNeeded','daily','public'];
+ const next={};for(const k of keep)if(t[k]!==undefined)next[k]=t[k];
+ let startsAt=Number(t.startsAt)+DAY_MS;while(startsAt<=now)startsAt+=DAY_MS;
+ next.startsAt=startsAt;if(isOpen(t))next.closesAt=startsAt+Number(t.duration)*60000;
+ return next;
+}
+// One finished game of an open tournament: the winner's streak goes up, the loser's back to 0. Returns the new
+// champion ({uid,name}) when the winner reaches winsNeeded. A result with no winner (nobody came, the table
+// closed) changes nothing. Each result counts once (applied/{key}).
+function applyOpenResult(t,key,result,now=Date.now()){
+ if(!t||t.applied?.[key])return null;
+ t.applied={...(t.applied||{}),[key]:true};
+ const players=Array.isArray(result?.players)?result.players.filter(p=>p?.uid):[];
+ const winner=players.find(p=>p.uid===result?.winner);
+ if(!winner||players.length!==2)return null;
+ const loser=players.find(p=>p.uid!==winner.uid);
+ t.streaks={...(t.streaks||{})};
+ if(loser&&!t.champions?.[loser.uid])t.streaks[loser.uid]={name:loser.name||'Jugador',wins:0};
+ if(t.champions?.[winner.uid])return null;
+ const wins=(Number(t.streaks[winner.uid]?.wins)||0)+1;
+ t.streaks[winner.uid]={name:winner.name||'Jugador',wins};
+ if(wins<(Number(t.winsNeeded)||4))return null;
+ t.champions={...(t.champions||{}),[winner.uid]:{name:winner.name||'Jugador',at:Number(result.at)||now}};
+ return {uid:winner.uid,name:winner.name||'Jugador'};
 }
 
 
 function shuffle(list,random){const out=[...list];for(let i=out.length-1;i>0;i--){const j=Math.floor(random()*(i+1));[out[i],out[j]]=[out[j],out[i]];}return out;}
 const asList=value=>Array.isArray(value)?value:Object.keys(value||{}).sort((a,b)=>a-b).map(k=>value[k]);
-const person=p=>({uid:p.uid,name:p.name,...(p.from?{from:p.from}:{})});
+const person=p=>({uid:p.uid,name:p.name,...(p.from?{from:p.from}:{}),...(p.free?{free:true}:{})});
 
 // Seats of a bracket of `size` (a power of two) in the classic order: seed 1 and 2 can only meet in the final,
 // and the missing seeds (byes) fall on the best ones.
@@ -67,8 +125,11 @@ function bracket(entrants){
    if(!clash(x)&&!clash(y)){pairs[i]=x;pairs[j]=y;break;}
   }
  }
+ return roundsOf(pairs);
+}
+function roundsOf(pairs){
  const rounds=[pairs.map(([a,b],i)=>({key:'r0m'+i,a:a?person(a):null,b:b?person(b):null,status:'waiting'}))];
- for(let len=size/4;len>=1;len/=2){const r=rounds.length;rounds.push(Array.from({length:len},(_,i)=>({key:'r'+r+'m'+i,a:null,b:null,status:'waiting'})));}
+ for(let len=pairs.length/2;len>=1;len/=2){const r=rounds.length;rounds.push(Array.from({length:len},(_,i)=>({key:'r'+r+'m'+i,a:null,b:null,status:'waiting'})));}
  return rounds;
 }
 
@@ -88,15 +149,73 @@ function buildGroups(players,groupSize,random=Math.random){
  const groups=Array.from({length:count},(_,g)=>({name:String.fromCharCode(65+g),players:[],matches:[]}));
  list.forEach((p,i)=>groups[i%count].players.push(p));
  groups.forEach((group,g)=>{
-  let ids=[...group.players];if(ids.length%2)ids.push(null);
-  const n=ids.length;let k=0;
-  for(let fecha=0;fecha<n-1;fecha++){
-   for(let i=0;i<n/2;i++){const a=ids[i],b=ids[n-1-i];if(a&&b)group.matches.push({key:'g'+g+'m'+(k++),fecha,a,b,status:'waiting'});}
-   ids=[ids[0],ids[n-1],...ids.slice(1,n-1)];
-  }
+  group.matches=roundRobin(group.players,g);
   group.table=standings(group);
  });
  return groups;
+}
+
+// Everyone against everyone (circle method: one match per player per fecha). Empty seats (null) sit out.
+function roundRobin(seats,g){
+ let ids=[...seats];if(ids.length%2)ids.push(null);
+ const n=ids.length,matches=[];let k=0;
+ for(let fecha=0;fecha<n-1;fecha++){
+  for(let i=0;i<n/2;i++){const a=ids[i],b=ids[n-1-i];if(a&&b)matches.push({key:'g'+g+'m'+(k++),fecha,a:person(a),b:person(b),status:'waiting'});}
+  ids=[ids[0],ids[n-1],...ids.slice(1,n-1)];
+ }
+ return matches;
+}
+
+// ---- Seats ----
+// How many groups: the administrator's choice, or (older tournaments) about size/groupSize.
+function groupCountOf(t){
+ const c=Number(t?.groupCount);if(Number.isInteger(c)&&c>=1)return c;
+ const size=Number(t?.size)||4,g=Number(t?.groupSize)||4;return Math.max(1,Math.round(size/g));
+}
+// Gives a free seat, at random, to every player without one (changes t.players). Returns whether it changed.
+function assignSeats(t,random=Math.random){
+ const size=Math.max(2,Number(t?.size)||2),players=t?.players||{},uids=Object.keys(players).filter(uid=>players[uid]).sort();
+ const taken=new Set(),missing=[];let changed=false;
+ for(const uid of uids){const seat=players[uid].seat;if(Number.isInteger(seat)&&seat>=0&&seat<size&&!taken.has(seat))taken.add(seat);else missing.push(uid);}
+ for(const uid of missing){
+  const free=[];for(let i=0;i<size;i++)if(!taken.has(i))free.push(i);
+  if(!free.length){if(players[uid].seat!=null){delete players[uid].seat;changed=true;}continue;}
+  const seat=free[Math.floor(random()*free.length)];taken.add(seat);players[uid].seat=seat;changed=true;
+ }
+ return changed;
+}
+const FREE_SEAT={uid:null,name:'Lugar libre',free:true};
+// The seats in order: the player in each, an empty seat (preview) or null (the real start).
+function seatList(t,{start=false}={}){
+ const size=Math.max(2,Number(t?.size)||2),list=Array.from({length:size},()=>start?null:{...FREE_SEAT});
+ for(const [uid,p] of Object.entries(t?.players||{}))if(p&&Number.isInteger(p.seat)&&p.seat>=0&&p.seat<size)list[p.seat]={uid,name:p.name||'Jugador'};
+ return list;
+}
+// Knockout from the seats: seat i is seed i+1, so a cupo that is not a power of two gives its byes to the
+// first seats; an empty seat is a bye too when it starts.
+function seatRounds(list){
+ let size=2;while(size<list.length)size*=2;
+ const at=seedOrder(size).map(seed=>list[seed-1]||null),pairs=[];
+ for(let i=0;i<size;i+=2)pairs.push([at[i],at[i+1]]);
+ return roundsOf(pairs);
+}
+// Groups from the seats: seat i goes to group i % count. The fixture counts every seat, so it does not change
+// as people sign up; at the start the matches of empty seats are dropped (and groups left empty too).
+function seatGroups(list,count,{start=false}={}){
+ const groups=[];
+ for(let g=0;g<count;g++){
+  const seats=list.filter((_,i)=>i%count===g),players=seats.filter(Boolean).map(p=>person(p));
+  if(start&&!players.length)continue;
+  const group={name:String.fromCharCode(65+g),players,matches:roundRobin(seats,g)};
+  group.table=standings({players:players.filter(p=>!p.free),matches:[]});
+  groups.push(group);
+ }
+ return groups;
+}
+// What a tournament plays with its seats (start: the real one, empty seats out).
+function seatDraw(t,{start=false}={}){
+ const list=seatList(t,{start});
+ return t?.format==='groups'?{groups:seatGroups(list,groupCountOf(t),{start})}:{rounds:seatRounds(list)};
 }
 
 // The group table: wins, then tantos difference, then tantos for, then the match between the two, then the draw.
@@ -207,26 +326,26 @@ function findMatch(t,key){
  return null;
 }
 
-// The draw as soon as every seat is taken: everyone sees the cruces (or the groups) before the start, and the
-// start plays exactly that draw. key: the uids it was drawn with (a seat freed and taken again draws anew).
-const drawKey=(t,uids)=>[t?.format==='groups'?'g'+(t.groupSize||4):'k',...[...uids].sort()].join(',');
-function makeDraw(t,random=Math.random){
- const players=Object.entries(t.players||{}).map(([uid,p])=>({uid,name:p?.name||'Jugador'}));
- if(players.length<Math.max(2,Number(t.size)||0))return null;
- const key=drawKey(t,players.map(p=>p.uid));
- return t.format==='groups'?{key,groups:buildGroups(players,t.groupSize||4,random)}:{key,rounds:buildRounds(players,random)};
+// The cruces of an open tournament, from its seats: everyone sees them while it fills up, and the start plays
+// exactly them. key: the seats it was made with (a seat freed or taken makes it anew).
+function drawKey(t){
+ const seats=Object.entries(t?.players||{}).filter(([,p])=>p&&Number.isInteger(p.seat)).map(([uid,p])=>uid+'@'+p.seat).sort();
+ return [t?.format==='groups'?'G'+groupCountOf(t):'K',Number(t?.size)||0,...seats].join(',');
 }
-// What the draw of an open tournament should be now: the one it has, a new one, or none (not full).
+function makeDraw(t){return {key:drawKey(t),...seatDraw(t)};}
+// What the draw of an open tournament should be now (seats given to whoever has none). Changes t.players.
 function drawNow(t,random=Math.random){
  if(t?.status!=='open')return t?.draw||null;
- const uids=Object.keys(t.players||{});
- if(uids.length<Math.max(2,Number(t.size)||0))return null;
- if(t.draw?.key===drawKey(t,uids))return t.draw;
- return makeDraw(t,random);
+ assignSeats(t,random);
+ if(!Object.keys(t.players||{}).length)return null;
+ if(t.draw?.key===drawKey(t))return t.draw;
+ return makeDraw(t);
 }
 // The public line of a finished tournament for the Campeones tab (tournamentChampions/{tid}).
 function championLine(t){
- return {name:t.name||'Torneo',champion:t.champion?{uid:t.champion.uid,name:t.champion.name}:null,finishedAt:t.finishedAt||t.startsAt||null,
+ if(isOpen(t)){const list=Object.entries(t.champions||{}).sort((a,b)=>(a[1].at||0)-(b[1].at||0)).map(([uid,c])=>({uid,name:c.name}));
+  return {kind:'open',name:t.name||'Torneo',champion:list[0]||null,champions:list,finishedAt:t.closesAt||t.startsAt||null,prize:t.prize||'',targetPoints:t.targetPoints||null,winsNeeded:t.winsNeeded||4,players:Object.keys(t.streaks||{}).length};}
+ return {kind:'signup',name:t.name||'Torneo',champion:t.champion?{uid:t.champion.uid,name:t.champion.name}:null,finishedAt:t.finishedAt||t.startsAt||null,
   prize:t.prize||'',format:t.format==='groups'?'groups':'knockout',targetPoints:t.targetPoints||null,players:Object.keys(t.players||{}).length};
 }
 
@@ -236,4 +355,4 @@ function parseReference(value){const match=/^([A-Za-z0-9_-]{1,40}):([A-Za-z0-9_-
 // A payment that counts: approved, in pesos and for at least the price of the tournament.
 function paymentCounts(payment,price){return payment?.status==='approved'&&payment.currency_id==='UYU'&&Number(payment.transaction_amount)>=price;}
 
-module.exports={drawKey,makeDraw,drawNow,championLine,BOT_NAMES,isBot,botUid,NO_SHOW_MS,MIN_SIZE,MAX_SIZE,POINTS,FORMATS,GROUP_SIZES,MATCH_KEY,newCode,cleanTournament,seedOrder,bracket,buildRounds,groupCount,buildGroups,standings,advance,allMatches,findMatch,winnerOf,reference,parseReference,paymentCounts,asList};
+module.exports={OPEN_DURATIONS,OPEN_WINS,DAY_MS,isOpen,nextEdition,applyOpenResult,drawKey,makeDraw,drawNow,assignSeats,seatList,seatDraw,groupCountOf,MIN_GROUP,MAX_GROUP,MAX_GROUPS,championLine,BOT_NAMES,isBot,botUid,NO_SHOW_MS,MIN_SIZE,MAX_SIZE,POINTS,FORMATS,GROUP_SIZES,MATCH_KEY,newCode,cleanTournament,seedOrder,bracket,buildRounds,groupCount,buildGroups,standings,advance,allMatches,findMatch,winnerOf,reference,parseReference,paymentCounts,asList};

@@ -356,3 +356,13 @@ test('A sung flower still counts when its holder goes to the deck and is shown w
  l=act(l,'b',{kind:'tick'},5000);r=l.matches.m1.session.room;assert.equal(r.status,'revealing');
  assert.deepEqual(r.endReveal.groups.map(g=>g.player),['player1']);
 });
+test('2v2 waiting room: someone who joined moves to a free seat (not the creator, not a taken seat) and the table still fills and starts',()=>{
+ let l=make();l=join(l,'b');
+ const from=Object.entries(l.matches.m1.players).find(([,p])=>p.uid==='b')[0],to=['player2','player3','player4'].find(s=>s!==from&&!l.matches.m1.players[s]);
+ l=act(l,'b',{kind:'move-seat',seat:to},300);
+ assert.equal(l.matches.m1.players[to].uid,'b');assert.equal(l.matches.m1.players[from],undefined);assert.equal(l.matches.m1[to],'b');
+ assert.throws(()=>act(l,'a',{kind:'move-seat',seat:from},310),/creó la mesa/);
+ assert.throws(()=>act(l,'b',{kind:'move-seat',seat:'player1'},320));
+ l=join(l,'c');l=join(l,'d');
+ assert.equal(l.matches.m1.status,'reserved');assert.deepEqual(Object.values(l.matches.m1.players).map(p=>p.uid).sort(),['a','b','c','d']);
+});

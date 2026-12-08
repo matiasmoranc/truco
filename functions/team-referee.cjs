@@ -63,13 +63,16 @@ function createTeamReferee(s,{now=Date.now(),deckFactory=deck}={}){
  const pts=n=>Number(n)===1?'1 punto':n+' puntos',trucoName=l=>({1:'truco',2:'truco',3:'retruco',4:'vale cuatro'})[l]||'truco',envidoName=k=>({envido:'envido',real:'real envido',falta:'falta envido'})[k]||'envido';
  // The history records the points actually added (the score never passes the target), as in 1v1.
  function award(t,n,detail){const before=r.scores[t];r.scores[t]=Math.min(r.targetPoints,before+n);if(r.scores[t]>=r.targetPoints&&!r.firstToTarget)r.firstToTarget=t;r.handScoreEntries??=[];r.handScoreEntries.push({player:t,points:r.scores[t]-before,detail});feed(detail);}
- function evidence(){const groups=[];for(const p of r.florWinner?[r.florWinner]:Object.keys(r.flors||{}))groups.push({player:p,name:r.players[p].name,cards:s.originals[p],label:'FLOR'+(r.florCompared?' · '+florValue(s.originals[p],r.muestra):'')});if(r.envidoAudit){const p=r.envidoAudit.winner;groups.push({player:p,name:r.players[p].name,cards:envidoCards(s.originals[p],r.muestra),label:r.envidoAudit.value+' TANTOS'});}return groups;}
+ function evidence(){const groups=[];for(const p of r.florWinner?[r.florWinner]:Object.keys(r.flors||{}))groups.push({player:p,name:r.players[p].name,cards:s.originals[p],label:'FLOR'+(r.florCompared?' · '+florValue(s.originals[p],r.muestra):'')});if(r.envidoAudit){const a=r.envidoAudit;
+  // Somebody who lied: their cards and what they said, not the winner's (as in 1v1).
+  if(a.liar&&r.players[a.liar])groups.push({player:a.liar,name:r.players[a.liar].name,cards:envidoCards(s.originals[a.liar],r.muestra),label:'DIJO MAL LOS PUNTOS: DIJO '+a.reveals[a.liar]+' Y TENÍA '+s.truth[a.liar],liar:true});
+  else{const p=a.winner;groups.push({player:p,name:r.players[p].name,cards:envidoCards(s.originals[p],r.muestra),label:a.value+' TANTOS'});}}return groups;}
  function finish(winner,points,reason=''){
   if(r.status!=='started')return;
   if(r.envidoAudit&&!r.envidoAudit.settled){
    const a=r.envidoAudit,liar=a.order.find(p=>a.reveals[p]>=0&&a.reveals[p]!==s.truth[p]);
-   if(liar){winner=opponent(team(liar));points=points||r.trucoLevel||1;const candidates=ordered(r.mano).filter(p=>team(p)===winner);a.winner=candidates.reduce((best,p)=>s.truth[p]>s.truth[best]?p:best,candidates[0]);a.value=s.truth[a.winner];reason=pts(points)+(r.trucoLevel>1?' por '+trucoName(r.trucoLevel):' de la mano')+' ('+r.players[liar].name+' mintió en el envido)';}
-   award(team(a.winner),a.stake,pts(a.stake)+' por '+envidoName(a.called)+(liar?' ('+r.players[liar].name+' mintió: dijo '+a.reveals[liar]+' y tenía '+s.truth[liar]+')':''));a.settled=true;
+   if(liar){winner=opponent(team(liar));points=points||r.trucoLevel||1;const candidates=ordered(r.mano).filter(p=>team(p)===winner);a.winner=candidates.reduce((best,p)=>s.truth[p]>s.truth[best]?p:best,candidates[0]);a.value=s.truth[a.winner];reason=pts(points)+(r.trucoLevel>1?' por '+trucoName(r.trucoLevel):' de la mano')+' ('+r.players[liar].name+' dijo mal los puntos del envido)';}
+   if(liar)a.liar=liar;award(team(a.winner),a.stake,pts(a.stake)+' por '+envidoName(a.called)+(liar?' ('+r.players[liar].name+' dijo mal los puntos: dijo '+a.reveals[liar]+' y tenía '+s.truth[liar]+')':''));a.settled=true;
   }
   if(r.florDeferred&&!r.florSettled){
    const best=ordered(r.mano).filter(p=>r.flors[p]!=null).reduce((a,p)=>!a||florValue(s.originals[p],r.muestra)>florValue(s.originals[a],r.muestra)?p:a,null);

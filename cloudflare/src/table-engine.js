@@ -6,7 +6,8 @@ import tableService from '../../functions/table-service.cjs';
 import teamBot from '../../functions/team-bot.cjs';
 import duelBot from '../../functions/duel-bot.cjs';
 import {ACTIVE,CodeTakenError} from './ledger-ops.js';
-import {liveTableEntry} from './bar-core.js';
+import {liveTableEntry,tourneyWaitEntry} from './bar-core.js';
+import {openListing} from './open-tourney.js';
 
 const {tableOperation,publicTable,privateTableHand,createTable,waitFor}=tableService;
 const {SIGNAL_WAIT_MS,mustAct,awaitsSignal,signalFor,botCommands}=teamBot;
@@ -64,9 +65,9 @@ export function createTableEngine({code,bank,clock=()=>Date.now()}){
 
  // One accounting step in the bank (Firebase or Cloudflare). An administrator
  // may have closed the match in the ledger meanwhile: then the ledger wins.
- async function accounting(op,args,{creating=false,initial}={}){
+ async function accounting(op,args,{creating=false,replaces=null,initial}={}){
   const now=clock();
-  const result=await bank.apply({code,match:creating?null:m,op,args,now},{initial});
+  const result=await bank.apply({code,match:creating?null:m,op,args,now,...(replaces?{replaces}:{})},{initial});
   if(result.closedBy){closeLocally(result.closedBy.closeReason||'admin',now);return;}
   m=result.full;
  }
@@ -110,9 +111,12 @@ export function createTableEngine({code,bank,clock=()=>Date.now()}){
   async create(user,{id,stake,targetPoints,mode,secret,house=false,via=null,diamond=false,initial}){
    if(m&&!(m.closedAt||['settled','refunded'].includes(m.status)))throw new CodeTakenError();
    const previous=m;m=null;presence={};houseMemory=null;
+   // A closed match still holds this code in the ledger: the new one takes its place (a tournament table opened
+   // again after the first player left its waiting room).
+   const replaces=previous&&(previous.closedAt||['settled','refunded'].includes(previous.status))?previous.id:null;
    // A house table moves no credits until someone joins, so it lives only here until then.
    if(house){const next=createTable({wallets:{},matches:{},tables:{}},{code,id,uid:user.uid,name:user.name,stake,targetPoints,mode,secret,house:true,now:clock()});m=next.matches[id];return;}
-   try{await accounting('create',{id,uid:user.uid,name:user.name,stake,targetPoints,mode,secret,...(house?{house:true}:{}),...(via==='bar'?{via:'bar'}:{}),...(diamond?{diamond:true}:{})},{creating:true,initial});}
+   try{await accounting('create',{id,uid:user.uid,name:user.name,stake,targetPoints,mode,secret,...(house?{house:true}:{}),...(via==='bar'?{via:'bar'}:{}),...(diamond?{diamond:true}:{})},{creating:true,replaces,initial});}
    catch(error){if(!m)m=previous;throw error;}
   },
   async join(user,{password='',team,friends=false,via=null,initial}){
@@ -186,6 +190,10 @@ export function createTableEngine({code,bank,clock=()=>Date.now()}){
   },
   // The BAR shows tables in play: who sits there, the score and the last call (see bar-core.js).
   liveEntry(){this.prunePresence();return liveTableEntry(m,presence);},
+  // A tournament table before its game: who sat down in its waiting room (bar-core.js tourneyWaitEntry).
+  tourneyWaitEntry(t){this.prunePresence();return tourneyWaitEntry(t,m,presence);},
+  // An open tournament's table as the game lists it (open-tourney.js openListing).
+  openListing(t){return openListing(t,m,presence);},
   isFinished(){return !m||!!m.closedAt||m.status==='refunded'||m.session?.room?.status==='closed';},
   nextDeadline(){
    if(!m)return null;

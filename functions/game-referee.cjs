@@ -266,8 +266,8 @@ function buildEndEvidence(room,originals){
     for(const player of liars.length?liars:[winner]){
       if(originals[player]?.length!==3)continue;
       const declared=audit.reveals?.[player];
-      const label=liars.includes(player)?`Mintió: dijo ${declared}, tenía ${truth[player]} ${truth[player]===1?'tanto':'tantos'}`:`Envido · ${truth[player]} ${truth[player]===1?'tanto':'tantos'}`;
-      groups.push({player,label,cards:envidoEvidenceCards(originals[player],room.muestra),envidoAward:{player:winner,points:Math.min(Number(audit.stake),Math.max(0,targetPoints(room)-Number(room.scores?.[winner]||0))),liars,penalty:liars.length?((room.players?.[liars[0]]?.name||'El jugador')+' mintió'+(liars.length>1?' primero':'')+'.\n'+(room.players?.[winner]?.name||'El rival')+' gana el envido y los puntos de la mano.'):''}});
+      const label=liars.includes(player)?`Dijo mal los puntos: dijo ${declared} y tenía ${truth[player]}`:`Envido · ${truth[player]} ${truth[player]===1?'tanto':'tantos'}`;
+      groups.push({player,label,cards:envidoEvidenceCards(originals[player],room.muestra),envidoAward:{player:winner,points:Math.min(Number(audit.stake),Math.max(0,targetPoints(room)-Number(room.scores?.[winner]||0))),liars,penalty:liars.length?((room.players?.[liars[0]]?.name||'El jugador')+' dijo mal los puntos'+(liars.length>1?' primero':'')+': dijo '+audit.reveals?.[liars[0]]+' y tenía '+truth[liars[0]]+'.'):''}});
     }
   }
   return groups;
@@ -294,7 +294,7 @@ function scoringEntries(room,scores,reason,truth=null){
     const liars=Object.keys(audit.reveals||{}).filter(p=>Number(audit.reveals[p])!==Number(truth[p]));
     const liar=liars.length?envidoAuditResult(room,truth).liars[0]||liars[0]:null;
     const tie=audit.reveals?.player1===audit.reveals?.player2&&audit.reveals?.player1!=null;
-    const detail=acceptedEnvidoExplanation(audit)+(liar?` (${names(liar)} mintió: dijo ${audit.reveals[liar]} y tenía ${truth[liar]})`:tie?' (empate: gana el mano)':'');
+    const detail=acceptedEnvidoExplanation(audit)+(liar?` (${names(liar)} dijo mal los puntos: dijo ${audit.reveals[liar]} y tenía ${truth[liar]})`:tie?' (empate: gana el mano)':'');
     for(const p of ['player1','player2'])if(award[p]>0&&remaining[p]>=award[p])add(p,award[p],detail);
     if(!award.player1&&!award.player2)entries.push({player:room.mano||'player1',points:0,detail});
   }
@@ -492,7 +492,7 @@ function localFinishHand(winner,points,ending='rounds'){
   room.scores=settleAuditedHand(room,room.scores,state.localTruth||{},winner,points);room.envidoAudit=null;
   room.scores=capScores(room,settleSingleFlor(room,room.scores));
   const loserName=room.players[otherPlayer(winner)]?.name||'El rival';
-  const reason=auditResult.liars.length?`${trucoPointsText(points,room.trucoLevel)} (${room.players[auditResult.liars[0]].name} mintió en el envido)`:ending==='fold'?`${loserName} se fue al mazo: ${ptsText(points)}${Number(room.trucoLevel)>1?' del '+trucoName(room.trucoLevel):''}`:ending==='declined'?`${ptsText(points)} por ${trucoName(Number(points)+1)} no querido`:ending==='timeout'?`${loserName} no jugó a tiempo: ${ptsText(points)}`:ending==='flor'?'3 puntos por flor':'';
+  const reason=auditResult.liars.length?`${trucoPointsText(points,room.trucoLevel)} (${room.players[auditResult.liars[0]].name} dijo mal los puntos del envido)`:ending==='fold'?`${loserName} se fue al mazo: ${ptsText(points)}${Number(room.trucoLevel)>1?' del '+trucoName(room.trucoLevel):''}`:ending==='declined'?`${ptsText(points)} por ${trucoName(Number(points)+1)} no querido`:ending==='timeout'?`${loserName} no jugó a tiempo: ${ptsText(points)}`:ending==='flor'?'3 puntos por flor':'';
   room.lastHandScore=buildHandSummary(before,room.scores,reason,state.localTruth||{});room.handScoreEntries=[];
   room.handScoreHistory=handScoreHistory(room,room.lastHandScore);
   queueLearningPoints(before,room.scores,room.lastHandScore.entries);

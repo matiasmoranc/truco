@@ -153,7 +153,7 @@ test('Envido shows only incorrect declarations, or both if both lied',()=>{
  const c=harness(),r=room();r.envidoAudit={stake:2,reveals:{player1:33,player2:28},order:['player1','player2']};
  const hands={player1:[card('♥',1),card('♥',7),card('♣',3)],player2:[card('♦',1),card('♦',7),card('♣',3)]};
  vm.runInContext(['envidoEvidenceCards','buildEndEvidence'].map(extract).join('\n'),c);
- const groups=c.buildEndEvidence(r,hands);assert.equal(groups.length,1);assert.equal(groups[0].player,'player1');assert.match(groups[0].label,/Mintió/);assert.equal(groups[0].envidoAward.player,'player2');assert.match(groups[0].envidoAward.penalty,/Mati mintió\.\nRicky gana/);r.envidoAudit.reveals.player2=27;assert.equal(c.buildEndEvidence(r,hands).length,2);
+ const groups=c.buildEndEvidence(r,hands);assert.equal(groups.length,1);assert.equal(groups[0].player,'player1');assert.match(groups[0].label,/Dijo mal los puntos/);assert.equal(groups[0].envidoAward.player,'player2');assert.match(groups[0].envidoAward.penalty,/^Mati dijo mal los puntos: dijo \d+ y tenía \d+\.$/);r.envidoAudit.reveals.player2=27;assert.equal(c.buildEndEvidence(r,hands).length,2);
 });
 
 test('Truco explanations repeat with help enabled despite previous practice visits',()=>{
@@ -231,7 +231,7 @@ test('Envido scoring explains the award plainly and only details incorrect decla
  let entries=c.scoringEntries(r,{player1:0,player2:2},'',{player1:27,player2:31});
  assert.equal(entries[0].detail,'2 puntos por envido');
  entries=c.scoringEntries(r,{player1:3,player2:0},'Mano ganada.',{player1:27,player2:30});
- assert.equal(entries[0].detail,'2 puntos por envido (Ricky mintió: dijo 31 y tenía 30)');assert.doesNotMatch(entries[0].detail,/27/);
+ assert.equal(entries[0].detail,'2 puntos por envido (Ricky dijo mal los puntos: dijo 31 y tenía 30)');assert.doesNotMatch(entries[0].detail,/27/);
  assert.equal(c.acceptedEnvidoExplanation({called:'real',calls:['envido','real'],stake:5}),'5 puntos por envido y real envido');
 });
 

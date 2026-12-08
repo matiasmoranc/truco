@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {TOURNEY_ROOM,TOURNEY_CELLS,tourneySpawn,DIAMOND_ROOM,clampWalk,WORLD,HEAR_RADIUS,clampPosition,spawnPosition,acceptMove,acceptSay,hears,allowListed,liveTableEntry,presenceActive,weekKey,topOf,spokenWords,acceptOrder,BAR_MAX,barOpen,barFull,cleanProblem,barTables,barLayout,cleanLook,acceptGesture,acceptInvite,inviteOpen,cleanArming,barRequest,REQUEST_MS,barStaff,barHouseCount} from '../src/bar-core.js';
+import {tourneyWaitEntry,TOURNEY_ROOM,TOURNEY_CELLS,tourneySpawn,DIAMOND_ROOM,clampWalk,WORLD,HEAR_RADIUS,clampPosition,spawnPosition,acceptMove,acceptSay,hears,allowListed,liveTableEntry,presenceActive,weekKey,topOf,spokenWords,acceptOrder,BAR_MAX,barOpen,barFull,cleanProblem,barTables,barLayout,cleanLook,acceptGesture,acceptInvite,inviteOpen,cleanArming,barRequest,REQUEST_MS,barStaff,barHouseCount} from '../src/bar-core.js';
 
 test('BAR: steps stay on the floor and not faster than allowed',()=>{
  assert.deepEqual(clampPosition(-50,99999),{x:20,y:WORLD.h-20});
@@ -304,4 +304,18 @@ test('BAR: the tournament room is only for its people, who come in inside it; it
  const next=barLayout(layout,barTables({},more));
  assert.equal(next.cells[cellOf('AAAAA')].c,'AAAAA','a match keeps its table');
  assert.equal(Object.values(next.cells).filter(v=>v.k==='tor').length,2);
+});
+
+test('BAR: a tournament table waits in the tournament room for its two players, with its deadline',()=>{
+ const t={tid:'t1',key:'r0m0',players:[{uid:'a',name:'Mati'},{uid:'b',name:'Fede'}],targetPoints:30,deadline:5000,result:null};
+ const empty=tourneyWaitEntry(t,null);
+ assert.equal(empty.waiting,true);assert.deepEqual(empty.players,{});assert.equal(empty.tournament.deadline,5000);
+ assert.deepEqual(empty.tournament.players,[{uid:'a',name:'Mati'},{uid:'b',name:'Fede'}]);
+ const m={status:'waiting',players:{player1:{uid:'b',name:'Fede'}}};
+ const sat=tourneyWaitEntry(t,m,{player1:{uid:'b',online:true}});
+ assert.deepEqual(sat.players,{player1:{uid:'b',name:'Fede'}});assert.equal(sat.here.player1,true);
+ assert.equal(tourneyWaitEntry({...t,result:{winner:'a'}},m),null);
+ // It takes a table of the tournament room like a game in play.
+ const tables=barTables({},{XYZ12:sat});assert.equal(tables.get('XYZ12'),'tor');
+ const layout=barLayout(null,tables);assert.equal(Object.entries(layout.cells).find(([,v])=>v.c==='XYZ12')?.[0],String(TOURNEY_CELLS[0]));
 });

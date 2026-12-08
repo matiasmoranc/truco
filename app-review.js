@@ -1,10 +1,10 @@
 // Rating the app in the stores, from inside the game (apps only, never the web). The store's own window is
 // asked for (Apple's and Google's in-app review): the store decides whether it really shows (Apple at most
 // 3 times a year), and nothing is asked before it ("do you like it?") nor given for it.
-// When: on the result screen, 2 seconds after winning 2 games in a row, by someone who finished at least 5
+// When: on the result screen, 2 seconds after winning a game, by someone who finished at least 5
 // games on 5 different days, and at most once every 60 days. Kept in this phone only.
 const KEY='truco-review-v1';
-export const REVIEW_MIN_GAMES=5,REVIEW_MIN_DAYS=5,REVIEW_STREAK=2,REVIEW_EVERY_MS=60*86400000;
+export const REVIEW_MIN_GAMES=5,REVIEW_MIN_DAYS=5,REVIEW_STREAK=1,REVIEW_EVERY_MS=60*86400000;
 // The day in Uruguay (UTC-3), so a night of games counts as one day.
 const uyDay=at=>new Date(at-3*3600000).toISOString().slice(0,10);
 

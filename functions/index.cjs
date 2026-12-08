@@ -741,7 +741,7 @@ exports.creditWalletHistory=onValueWritten({ref:'/creditEconomy/wallets/{uid}',r
 // ---- Private tournaments (tournament.cjs): paid with Mercado Pago, played on tournament tables. ----
 const mercadoPagoToken=defineSecret('MERCADOPAGO_ACCESS_TOKEN');
 const {onRequest}=require('firebase-functions/v2/https');
-const tournaments=require('./tournament.cjs').createTournamentService({db:sdkDb,mpToken:()=>mercadoPagoToken.value(),liveSecret:()=>liveInternalSecret.value(),
+const tournaments=require('./tournament.cjs').createTournamentService({db:sdkDb,mpToken:()=>mercadoPagoToken.value(),liveSecret:()=>liveInternalSecret.value(),push:pushToPlayer,
  webhookUrl:'https://us-central1-truco-6553d.cloudfunctions.net/mercadoPagoWebhook'});
 const tournamentOptions={region:'us-central1',maxInstances:3,timeoutSeconds:60,secrets:[liveInternalSecret,mercadoPagoToken]};
 const asHttps=error=>error instanceof HttpsError?error:new HttpsError(error?.code==='invalid-argument'?'invalid-argument':'failed-precondition',error?.message||'No se pudo completar.');
@@ -751,6 +751,7 @@ exports.tournamentPlayer=onCall(tournamentOptions,async request=>{
  await rateLimit(user.uid,10,'tournament');
  if(data.action==='pay'){try{return await tournaments.startPayment(user,{tid:data.tid});}catch(error){throw asHttps(error);}}
  if(data.action==='leave'){try{return await tournaments.leave(user,data.tid);}catch(error){throw asHttps(error);}}
+ if(data.action==='nudge'){try{return await tournaments.nudge(user,{tid:data.tid,code:data.code});}catch(error){throw asHttps(error);}}
  throw new HttpsError('invalid-argument','Acción inválida.');
 });
 // Mercado Pago's notices (webhook or IPN). Always answered 200 so it does not retry forever; the payment is read from Mercado Pago.
@@ -802,7 +803,9 @@ exports.adminTournament=onCall(tournamentOptions,async request=>{
  await adminIdentity(request);
  const data=request.data||{},tid=typeof data.tid==='string'&&/^[A-Za-z0-9_-]{1,40}$/.test(data.tid)?data.tid:null;
  try{
-  if(data.action==='list')return {tournaments:await tournaments.list(),now:Date.now()};
+  if(data.action==='list')return {tournaments:await tournaments.list(),section:await tournaments.section(),now:Date.now()};
+  if(data.action==='section'){await tournaments.setSectionEveryone(data.everyone===true);return {ok:true};}
+  if(data.action==='viewer'){await tournaments.setViewer({username:data.username,uid:typeof data.uid==='string'?data.uid:null},data.add!==false);return {ok:true};}
   if(data.action==='save')return {id:await tournaments.save(data.tournament||{})};
   if(!tid)throw new HttpsError('invalid-argument','Torneo inválido.');
   if(data.action==='access'){await tournaments.setAccess(tid,{username:data.username,uid:data.uid},data.add!==false);return {ok:true};}
@@ -815,6 +818,7 @@ exports.adminTournament=onCall(tournamentOptions,async request=>{
   if(data.action==='remove'){await tournaments.remove(tid);return {ok:true};}
   if(data.action==='decide'){await tournaments.decide(tid,data.key,typeof data.winner==='string'?data.winner:null);return {ok:true};}
   if(data.action==='step'){await tournaments.step(tid);return {ok:true};}
+  if(data.action==='daily'){await tournaments.setDaily(tid,data.on===true);return {ok:true};}
  }catch(error){throw asHttps(error);}
  throw new HttpsError('invalid-argument','Acción inválida.');
 });

@@ -117,7 +117,7 @@ test('2v2: a liar in an envido that stopped the hand gives the honest team the e
  for(let i=0;r.pendingBet?.revealMode&&i<4;i++){const p=r.pendingBet.revealTurn;at(500+i).action(p,{kind:'declare',value:s.truth[p]});}
  assert.match(r.pendingNextHand.id,/^envido:/);at(3600).advance();
  assert.deepEqual(r.scores,{player1:20,player2:11});
- assert.ok(r.lastHandScore.entries.some(e=>e.player==='player2'&&e.points===1&&/1 punto de la mano \(J1 mintió en el envido\)/.test(e.detail)));
+ assert.ok(r.lastHandScore.entries.some(e=>e.player==='player2'&&e.points===1&&/1 punto de la mano \(J1 dijo mal los puntos del envido\)/.test(e.detail)));
  assert.ok(!r.lastHandScore.entries.some(e=>/^0 puntos/.test(e.detail)));
 });
 test('2v2: the points history records what was added when the score reaches the target',()=>{
@@ -141,4 +141,14 @@ test('2v2: going to the deck while a rival flor waits gives that flor and the ha
  // player2's flower is sung by itself first; going to the deck, it no longer counts.
  at(1700).advance();at(1800).action('player2',{kind:'fold'});at(1801).action('player4',{kind:'fold'});at(4900).advance();
  assert.deepEqual(r.scores,{player1:4,player2:0});
+});
+test('2v2: when someone lied in the envido the end shows their cards and what they said, not the winner\'s',()=>{
+ // J1 (mano) has 31 and says it; J2 says 32 with 20: the cards shown are J2's, «DIJO MAL LOS PUNTOS: DIJO 32 Y TENÍA 20».
+ const {r,s,at}=table([['♥7','♥4','♣3'],['♦10','♦11','♣1'],['♦2','♣5','♥6'],['♣12','♦7','♥3']]);
+ at(200).action('player1',{kind:'call',value:'falta'});at(300).action(r.pendingBet.responder,{kind:'call',value:'yes'});
+ at(400).action('player1',{kind:'declare',value:31});at(500).action('player2',{kind:'declare',value:32});at(600).action('player3',{kind:'declare',good:true});
+ at(3900).advance();
+ assert.equal(s.truth.player2,20);
+ const g=r.endReveal.groups;assert.equal(g.length,1);assert.equal(g[0].player,'player2');assert.equal(g[0].label,'DIJO MAL LOS PUNTOS: DIJO 32 Y TENÍA 20');
+ assert.equal(r.scores.player1,30);
 });

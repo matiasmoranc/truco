@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import {CSS2DRenderer,CSS2DObject} from 'three/addons/renderers/CSS2DRenderer.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {installDiamondRoom} from './diamond-room.js?v=20261202-diamante1';
-import {installTournamentRoom,drawBoard as drawCruces,TOR,TOR_TABLES} from './tournament-room.js?v=20261203-torneo2';
+import {installTournamentRoom,drawBoard as drawCruces,TOR,TOR_TABLES,startDate,startClock} from './tournament-room.js?v=20261207-fluido1';
 import {HEIGHTS,U,SEAT_H,MAX_SPEED,lerp,smooth,clamp01,SKINS,HAIRS,SHIRT_COLORS,PANTS,SHOES,customLooks,defaultLook,looks,lookKey,isBot,hashOf,M,G,geo,capsule,dome,ring,part,buildPerson as makePerson,animate,EMOTES} from './people.js?v=20261128-cambiador1';
 import {openFittingRoom} from './fitting-room.js?v=20261128-cambiador1';
 import {installDecor} from './decor.js?v=20261201-decor1';
@@ -52,7 +52,7 @@ class Channel{
 }
 
 // ---------- state ----------
-const state={me:null,walkers:new Map(),rooms:{},live:{},layout:null,online:[],slots:[],trips:[],mozo:null,muted:new Set(),
+const state={me:null,walkers:new Map(),rooms:{},live:{},torWait:{},layout:null,online:[],slots:[],trips:[],mozo:null,muted:new Set(),
  cam:{x:0,y:0,s:.6},follow:true,lastCall:{},chat:[],nearIds:'',lastNearAt:0};
 let lobby=null,bar=null,services=null;
 
@@ -94,6 +94,8 @@ const botUid=uid=>/^(bot:|house_)/.test(String(uid||''));
 function tableOf(code){
  if(!code)return null;
  const live=state.live[code];if(live)return {code,kind:tableKind(live),waiting:false,live};
+ // A tournament table before its game: its two players, who sat down and until when (bar-core.js tourneyWaitEntry).
+ const w=state.torWait?.[code];if(w)return {code,kind:'1v1',waiting:true,tor:w,room:{mode:'1v1',players:w.players||{},targetPoints:w.targetPoints}};
  const room=state.rooms[code];if(room?.status==='waiting')return {code,kind:room.mode==='2v2'?'2v2':'1v1',waiting:true,room};
  return null;
 }
@@ -373,8 +375,10 @@ if(TV_ON){
 // The tournament room: its two giant screens are drawn on canvases (the cruces, and a match at random).
 const cruces={canvas:document.createElement('canvas'),t:null,drawn:'',at:0};cruces.canvas.width=1536;cruces.canvas.height=864;
 cruces.tex=new THREE.CanvasTexture(cruces.canvas);cruces.tex.colorSpace=THREE.SRGBColorSpace;cruces.tex.anisotropy=4;
-const torTv=newTv({filter:L=>!!L.tournament&&(state.me?.tourney==='dev'||L.tournament.tid===state.me?.tourney),off:()=>!iAmTourney(),
- empty:['Ningún partido del torneo ahora','Cuando se juegue uno, lo ves acá'],hint:'Partido del torneo · tocá para mirar',label:L=>tourneyMatchName(L)});
+const torTv=newTv({screen:()=>torRoom.screens.tv,filter:L=>!!L.tournament&&(state.me?.tourney==='dev'||L.tournament.tid===state.me?.tourney),off:()=>!iAmTourney(),
+ empty:['Ningún partido del torneo ahora','Cuando se juegue uno, lo ves acá'],hint:'Partido del torneo · tocá para mirar',label:L=>tourneyMatchName(L),
+ // Before the start: the countdown, the day and the hour instead of «no match now».
+ waiting:()=>cruces.t?.status==='open'&&cruces.t.startsAt?[startClock(cruces.t.startsAt,Date.now()),startDate(cruces.t.startsAt)]:null});
 const torRoom=installTournamentRoom({scene,boardTexture:cruces.tex,tvTexture:torTv.tex});
 // The ad wall (ad-wall.js): shown only to those who can read adsLive (see start()); it fades like the other walls.
 const adWall=installAdWall({scene});for(const m of adWall.mats){m.transparent=true;wallMats.push(m);}
@@ -423,16 +427,20 @@ function tvTrack(tv,L,now){
 function tvDealStart(L,now){const order=tvSeatOrder(L),cards=[];for(let r=0;r<3;r++)for(const seat of order)cards.push(seat);
  const end=now+(cards.length-1)*TV_DEAL_STEP+TV_DEAL_FLY;return {start:now,cards,end,done:end+TV_FLIP_MS};}
 function tvDraw(tv,now){
- const L=tv.code&&state.live?.[tv.code]&&tv.filter(state.live[tv.code])?state.live[tv.code]:null,blink=Math.floor(now/700)%2;
+ const L=tv.code&&state.live?.[tv.code]&&tv.filter(state.live[tv.code])?state.live[tv.code]:null;
  if(L)tvTrack(tv,L,now);
  const dealing=tv.deal&&now<tv.deal.done+40;
- const key=JSON.stringify([tv.code,L,blink,Object.keys(tvImages).filter(k=>tvImages[k].complete).length,tv.label?.(L)||'']);
+ const wait=!L&&tv.waiting?.(now)||null;
+ const key=JSON.stringify([tv.code,L,Object.keys(tvImages).filter(k=>tvImages[k].complete).length,tv.label?.(L)||'',wait]);
  if(!dealing&&key===tv.drawn)return;tv.drawn=dealing?'':key;if(!dealing)tv.deal=null;
- const g=tv.canvas.getContext('2d'),W2=TV_W,H2=TV_H,CX=W2/2;g.setTransform(TV_SCALE,0,0,TV_SCALE,0,0);const font=(w,px)=>w+' '+px+'px "DM Sans",sans-serif';
+ const g=tv.canvas.getContext('2d'),W2=TV_W,H2=TV_H,CX=W2/2;g.setTransform(tv.scale||TV_SCALE,0,0,tv.scale||TV_SCALE,0,0);const font=(w,px)=>w+' '+px+'px "DM Sans",sans-serif';
  const bg=g.createRadialGradient(CX,H2*.55,40,CX,H2*.55,W2*.7);bg.addColorStop(0,'#1f6b48');bg.addColorStop(1,'#0c2e21');g.fillStyle=bg;g.fillRect(0,0,W2,H2);
  g.textAlign='center';g.textBaseline='middle';
+ if(!L&&wait){g.fillStyle='#e9efe9cc';g.font=font(800,22);g.fillText('EL TORNEO EMPIEZA EN',CX,H2/2-70);
+  g.fillStyle='#f3cf73';g.font=font(900,/día/.test(wait[0])?42:48);g.fillText(wait[0].replace(/^Empieza en /,''),CX,H2/2-14);
+  g.fillStyle='#e9efe9';g.font=font(700,26);g.fillText(wait[1],CX,H2/2+46);if(tv.tex)tv.tex.needsUpdate=true;return;}
  if(!L){g.fillStyle='#f3cf73';g.font=font(900,40);g.fillText(tv.empty[0],CX,H2/2-24);
-  g.fillStyle='#e9efe9';g.font=font(700,28);g.fillText(tv.empty[1],CX,H2/2+28);tv.tex.needsUpdate=true;return;}
+  g.fillStyle='#e9efe9';g.font=font(700,28);g.fillText(tv.empty[1],CX,H2/2+28);if(tv.tex)tv.tex.needsUpdate=true;return;}
  const two=L.mode==='2v2',name=seat=>String(L.players?.[seat]?.name||'');
  const sideName=t=>two?tvShort(name(t))+' y '+tvShort(name(t==='player1'?'player3':'player4')):tvShort(name(t));
  const fit=(text,max,px,weight=800)=>{let size=px;g.font=font(weight,size);while(g.measureText(text).width>max&&size>12){size-=1;g.font=font(weight,size);}};
@@ -440,7 +448,7 @@ function tvDraw(tv,now){
  g.fillStyle='#000a';g.fillRect(0,0,W2,40);
  g.textAlign='left';g.font=font(900,21);
  if(L.finished){g.fillStyle='#f3cf73';g.fillText('TERMINÓ',16,21);}
- else{g.fillStyle=blink?'#ff4d4d':'#a33';g.beginPath();g.arc(24,21,8,0,Math.PI*2);g.fill();g.fillStyle='#fff';g.fillText('EN VIVO',40,21);}
+ else{g.fillStyle='#ff4d4d';g.beginPath();g.arc(24,21,8,0,Math.PI*2);g.fill();g.fillStyle='#fff';g.fillText('EN VIVO',40,21);}
  g.textAlign='center';g.fillStyle='#ffffff99';g.font=font(700,15);g.fillText(tv.label?.(L)||tv.hint,CX,21);
  g.textAlign='right';g.fillStyle='#cfe3d6';g.font=font(800,19);g.fillText((two?'2 vs 2':'1 vs 1')+' · a '+(Number(L.targetPoints)||30),W2-16,21);
  // Cards: a face (the game's pictures) or a back.
@@ -524,9 +532,14 @@ function tvDraw(tv,now){
  if(L.finished){const s1=Number(L.scores?.player1)||0,s2=Number(L.scores?.player2)||0,w=s1>=s2?'player1':'player2';
   const text='¡Ganó '+sideName(w)+'!';
   g.fillStyle='#000c';tvRound(g,200,230,368,90,20);g.fill();g.fillStyle='#f3cf73';g.textAlign='center';fit(text,340,36,900);g.fillText(text,CX,275);}
- tv.tex.needsUpdate=true;
+ if(tv.tex)tv.tex.needsUpdate=true;
 }
-function tickTv(now){if(!TV_ON)return;for(const tv of TVS){if(tv.off?.())continue;const dealing=tv.deal&&now<tv.deal.done+40;if(!dealing&&now-(tv.at||0)<250)continue;tv.at=now;tvPick(tv,now);tvDraw(tv,now);}}
+// The TV is a 1536×864 picture sent to the graphics card each time it changes, a jolt on phones: it is drawn
+// only when it is in sight (and again when it comes into sight).
+const sightFrustum=new THREE.Frustum(),sightMatrix=new THREE.Matrix4();let sightAt=-1;
+function inSight(mesh,now){if(!mesh)return true;if(sightAt!==now){sightAt=now;camera.updateMatrixWorld();sightMatrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);sightFrustum.setFromProjectionMatrix(sightMatrix);}
+ for(let o=mesh;o;o=o.parent)if(o.visible===false)return false;return sightFrustum.intersectsObject(mesh);}
+function tickTv(now){if(!TV_ON)return;for(const tv of TVS){if(tv.off?.())continue;const dealing=tv.deal&&now<tv.deal.done+40;if(!dealing&&now-(tv.at||0)<250)continue;tv.at=now;tvPick(tv,now);if(inSight(tv.screen?.()||tv.mesh,now))tvDraw(tv,now);}}
 // Tapping the TV: watch that table (if it is in the room), or say there is none.
 function tapTv(tv){
  const slot=tv.code&&state.slots.find(s=>s.placed&&s.code===tv.code);
@@ -668,7 +681,8 @@ function drawSlot(slot,now,dt){
   scene.add(group);const sign=label('sign');sign.o.position.set(0,TABLE_H+2.1,0);group.add(sign.o);
   return {group,rings,cards,sign,labels:[sign],slotId:slot.id};});
  const pulse=.45+.4*Math.sin(now/350),meSeat=myChair(),armer=!t?armerOf(slot):null;
- for(const [seat,ring] of Object.entries(v.rings)){ring.visible=(!t||(t.waiting&&!people[seat]?.uid))&&!armer&&!(meSeat&&meSeat.slot===slot&&meSeat.seat===seat);ring.material.opacity=pulse;}
+ const torMine=!!t?.tor&&torIsMine(t.tor);
+ for(const [seat,ring] of Object.entries(v.rings)){ring.visible=(!t||(t.waiting&&!people[seat]?.uid&&(!t.tor||torMine)))&&!armer&&!(meSeat&&meSeat.slot===slot&&meSeat.seat===seat);ring.material.opacity=pulse;}
  v.cards.visible=!!t&&!t.live;
  if(t?.live)liveCards(v,slot,t.live,now);else clearLiveCards(v);
  // The game just ended (I saw it playing): the winning side celebrates. A rematch starts a new game here too.
@@ -681,6 +695,8 @@ function drawSlot(slot,now,dt){
  else if(!t){v.sign.el.hidden=!!slot.diamond;v.sign.set('LIBRE · '+mode+(slot.p?' · '+slot.p+' pts':''));v.sign.el.className='sign free';}
  // A table in play shows no sign over it: the score is on the scorer lying on the table.
  else if(t.live){v.sign.el.hidden=true;tableTalk(v,slot,t.live,now,near);}
+ // A tournament table waiting for its players: who plays and the time left to sit down, over it; mine in gold.
+ else if(t.tor){v.sign.set(torSign(t.tor,torMine));const cls='sign tor'+(torMine?' mine':'');if(v.sign.el.className!==cls)v.sign.el.className=cls;}
  else{v.sign.set((t.room.creditMatch?.hasPassword?'🔒 ':'')+'Sentate · '+(t.room.targetPoints||20)+' pts');v.sign.el.className='sign wait';}
  scorer(v,slot,t?.live||null);if(!t?.live)hideTalk(v);
 }
@@ -771,11 +787,12 @@ function stoolSpot(i,face=Math.PI){if(i<STOOLS){const x=90+i*90;return {x,y:222,
 // A stool someone in the bar sits on (me included) is not given to anyone else.
 function stoolByWalker(i){if(sitting?.stool===i)return true;const x=90+i*90;for(const w of state.walkers.values())if(w.uid!==state.me?.uid&&w.ts&&Math.abs((w.tx??w.x)-x)<25&&Math.abs((w.ty??w.y)-222)<25)return true;return false;}
 function stoolFor(uid){if(stoolOf.has(uid)&&!stoolByWalker(stoolOf.get(uid)))return stoolOf.get(uid);stoolOf.delete(uid);const used=new Set(stoolOf.values());for(let i=0;i<STOOLS;i++)if(stoolByWalker(i))used.add(i);let i=0;while(used.has(i))i++;stoolOf.set(uid,i);return i;}
-// Where each person should be now.
+// Where each person should be now. Bots are one per table: the same house bot ("Bot Pepe") can play at two
+// tables at once, and keyed only by uid it sat at one of them and left the other chair empty.
 function places(){
  const out=new Map();
  for(const slot of state.slots){if(!slot.placed||!slot.code)continue;const t=tableOf(slot.code);if(!t)continue;
-  for(const [seat,p] of Object.entries(t.live?.players||t.room?.players||{}))if(p?.uid&&SEATS[slot.kind][seat]&&!(t.live?.finished&&t.live.here?.[seat]===false))out.set(String(p.uid).startsWith('bot:')?p.uid+'@'+slot.code:p.uid,{key:'seat:'+slot.id+':'+seat,spot:seatSpot(slot,seat),name:p.name,slot,seat,playing:!!t.live&&!t.live.finished});}
+  for(const [seat,p] of Object.entries(t.live?.players||t.room?.players||{}))if(p?.uid&&SEATS[slot.kind][seat]&&!(t.live?.finished&&t.live.here?.[seat]===false))out.set(botUid(p.uid)?p.uid+'@'+slot.code:p.uid,{key:'seat:'+slot.id+':'+seat,spot:seatSpot(slot,seat),name:p.name,slot,seat,playing:!!t.live&&!t.live.finished});}
  for(const p of state.online)if(!out.has(p.uid)){const i=stoolFor(p.uid);out.set(p.uid,{key:'stool:'+i,spot:stoolSpot(i,hashOf(p.uid)%3===0?0:Math.PI),name:p.name});}
  for(const uid of [...stoolOf.keys()])if(!out.has(uid)||!out.get(uid).key.startsWith('stool:'))stoolOf.delete(uid);
  return out;
@@ -1210,8 +1227,8 @@ function tap(sx,sy){
  // The TV on the wall first: looking up at it, the tap may not reach the floor.
  if(tv.mesh){ray.setFromCamera(new THREE.Vector2(sx/W*2-1,-(sy/H)*2+1),camera);if(ray.intersectObject(tv.mesh).length){closeSheet();tapTv(tv);return;}
   // The tournament room's screens: the match on the giant TV, the cruces in the tournament's own screen.
-  if(torRoom.group.visible){if(ray.intersectObject(torRoom.screens.tv).length){closeSheet();tapTv(torTv);return;}
-   if(ray.intersectObject(torRoom.screens.board).length){closeSheet();openTourney();return;}}}
+  if(torRoom.group.visible){if(ray.intersectObject(torRoom.screens.tv).length){closeSheet();openScreen('tv');return;}
+   if(ray.intersectObject(torRoom.screens.board).length){closeSheet();openScreen('board');return;}}}
  const p=toWorld(sx,sy);closeSheet();if(!p)return;
  if(state.watching){const sl=state.watching;if(Math.abs(sl.x-p.x)<(sl.kind==='2v2'?140:100)&&Math.abs(sl.y-p.y)<(sl.kind==='2v2'?140:125))return;stopWatching();}
  ray.setFromCamera(new THREE.Vector2(sx/W*2-1,-(sy/H)*2+1),camera);if(ray.intersectObject(boardMesh).length){openBoard();return;}
@@ -1223,6 +1240,7 @@ function tap(sx,sy){
  const slot=state.slots.find(s=>s.placed&&Math.abs(s.x-p.x)<(s.kind==='2v2'?140:100)&&Math.abs(s.y-p.y)<(s.kind==='2v2'?140:125));
  if(slot){
   const t=slot.code?tableOf(slot.code):null,people=t?(t.live?.players||t.room?.players||{}):{};
+  if(t?.tor&&!torIsMine(t.tor)){toast('Esta mesa es para '+torNames(t.tor)+': solo ellos pueden sentarse.');return;}
   // A table with room: walk to the free chair nearest to where you tapped and sit down.
   const armer=!t?armerOf(slot):null;
   if(armer&&armer.uid!==state.me?.uid){toast(armer.name+' está armando esta mesa. Esperá un momento.');return;}
@@ -1256,6 +1274,7 @@ function openTable(slot){
   s.querySelector('[data-sit]').onclick=()=>{if(!state.slots.includes(slot)||slot.leaving){closeSheet();toast('Esa mesa ya no está. Elegí otra.');return;}if(slot.code){openTable(slot);return;}location.href='/?crear='+slot.kind+'&puntos='+points+'&desde=bar'+(slot.diamond?'&diamante=1':'');};
   s.querySelector('[data-close]').onclick=closeSheet;return;
  }
+ if(t.tor){openTorTable(t);return;}
  const players=Object.values((t.live||t.room).players||{}).filter(p=>p?.uid),names=players.map(p=>esc(p.name)).join(', ');
  if(t.live){closeSheet();startWatching(slot);return;}
  const mine=players.some(p=>p.uid===state.me?.uid),pts=t.room.targetPoints||20;
@@ -1263,6 +1282,28 @@ function openTable(slot){
   <div class="row"><button class="btn ghost" data-close>Cancelar</button><button class="btn" data-sit>${mine?'Volver a la mesa':'Sentarme y jugar'}</button></div>`);
  s.querySelector('[data-sit]').onclick=()=>{location.href='/?mesa='+encodeURIComponent(t.code)+'&desde=bar';};
  s.querySelector('[data-close]').onclick=closeSheet;
+}
+// ---------- the tournament tables before their game ----------
+const torIsMine=w=>!!state.me?.uid&&(w.tournament?.players||[]).some(p=>p.uid===state.me.uid);
+const torNames=w=>(w.tournament?.players||[]).map(p=>p.name).join(' y ')||'sus jugadores';
+// Time left to sit down, by the table's own deadline: m:ss (0:00 once it is over).
+function torLeft(w){const ms=(Number(w.tournament?.deadline)||0)-Date.now();if(!(ms>0))return '0:00';const s=Math.ceil(ms/1000);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');}
+function torSign(w,mine){
+ const ps=w.tournament?.players||[],rival=ps.find(p=>p.uid!==state.me?.uid),sat=Object.values(w.players||{}).filter(p=>p?.uid);
+ const left=torLeft(w),wait=left!=='0:00'?'Quedan '+left+' para sentarse':'Se está por cerrar';
+ if(mine){const rivalIn=sat.some(p=>p.uid===rival?.uid);return '★ TU MESA · vs '+(rival?.name||'tu rival')+'\n'+(rivalIn?rival.name+' ya está sentado · ':'')+wait;}
+ return ps.map(p=>p.name).join(' vs ')+'\n'+wait;
+}
+// My tournament table: the match in the game (the table opens there, and the rival is told).
+function openTorTable(t){
+ const w=t.tor,mine=torIsMine(w),rival=(w.tournament?.players||[]).find(p=>p.uid!==state.me?.uid);
+ if(!mine){closeSheet();toast('Esta mesa es para '+torNames(w)+': solo ellos pueden sentarse.');return;}
+ const sat=Object.values(w.players||{}).some(p=>p?.uid===rival?.uid);
+ const s=sheet(`<h3>Tu partido del torneo</h3><p class="sub">Contra ${esc(rival?.name||'tu rival')} · a ${w.targetPoints||30} puntos<br>${sat?esc(rival.name)+' ya está sentado esperándote.':'Tu rival todavía no llegó.'}<br>Quedan <b data-left>${esc(torLeft(w))}</b> para sentarse.</p>
+  <div class="row"><button class="btn ghost" data-close>Cancelar</button><button class="btn" data-sit>Jugar mi partido</button></div>`);
+ const tick=setInterval(()=>{const b=s.querySelector('[data-left]');if(!b||$('sheet').hidden){clearInterval(tick);return;}b.textContent=torLeft(w);},1000);
+ s.querySelector('[data-sit]').onclick=()=>{clearInterval(tick);const tid=w.tournament?.tid;location.href=(globalThis.Capacitor?.isNativePlatform?.()?'/index.html':'/')+'?torneo='+encodeURIComponent(tid||'')+'&partido='+encodeURIComponent(t.code);};
+ s.querySelector('[data-close]').onclick=()=>{clearInterval(tick);closeSheet();};
 }
 function openPerson(w){
  const muted=state.muted.has(w.uid);let points=20;
@@ -1723,11 +1764,13 @@ function onBar(m){
  else if(m.t==='replaced')showStatus('Abriste el bar en otra pestaña o dispositivo.',[['Entrar acá de nuevo',()=>location.reload()]]);
 }
 let firstTables=true;
+// A tournament table still waiting for its players is kept apart (state.torWait): it is not a game in play.
+function setLive(code,L){state.torWait??={};delete state.live[code];delete state.torWait[code];if(L?.waiting)state.torWait[code]=L;else if(L)state.live[code]=L;}
 function onLobby(m){
  if(m.t==='lobby'){state.rooms=m.rooms||{};}
  else if(m.t==='lobby-update'){if(m.room)state.rooms[m.code]=m.room;else delete state.rooms[m.code];}
- else if(m.t==='bar-live'){state.live=m.tables||{};}
- else if(m.t==='bar-table'){if(m.live)state.live[m.code]=m.live;else delete state.live[m.code];}
+ else if(m.t==='bar-live'){state.live={};state.torWait={};for(const [code,L] of Object.entries(m.tables||{}))setLive(code,L);}
+ else if(m.t==='bar-table')setLive(m.code,m.live);
  else if(m.t==='bar-online'){state.online=m.people||[];renderCount();return;}
  else if(m.t==='bar-layout'){state.layout=m.cells||{};syncSlots(firstTables);firstTables=false;return;}
  else if(m.t==='bar-board'){onBoard(m.board);return;}
@@ -1750,11 +1793,11 @@ function enterTourney(){
  services?.then(fb=>fb.onValue(fb.ref(fb.db,'tournaments/'+tid),s=>{cruces.t=s.val();cruces.drawn='';},()=>{})).catch(()=>{});
 }
 function tickBoard(now){
- if(!torRoom.group.visible||now-cruces.at<500)return;cruces.at=now;
+ if(!torRoom.group.visible||now-cruces.at<500||!inSight(torRoom.screens.board,now))return;cruces.at=now;
  const t=cruces.t,codes=new Set();
  for(const r of [...Object.values(t?.rounds||{}),...Object.values(t?.groups||{}).map(g=>g?.matches)])for(const m of Object.values(r||{}))if(m?.code)codes.add(m.code);
  const live=Object.fromEntries(Object.entries(state.live||{}).filter(([c])=>codes.has(c)));
- const key=JSON.stringify([t,live,Math.floor(now/700)%2]);if(key===cruces.drawn)return;cruces.drawn=key;
+ const key=JSON.stringify([t,live,t?.status==='open'?Math.floor(Date.now()/1000):0]);if(key===cruces.drawn)return;cruces.drawn=key;
  const g=cruces.canvas.getContext('2d');g.setTransform(2,0,0,2,0,0);drawCruces(g,768,432,t,live,now);cruces.tex.needsUpdate=true;
 }
 // The name of a tournament match on the giant TV: the round (or the group) it belongs to.
@@ -1764,6 +1807,50 @@ function tourneyMatchName(L){
  const r=/^r(\d+)m/.exec(key);if(!r)return '';const total=Object.keys(t.rounds||{}).length,left=total-Number(r[1]);
  return ({1:'Final',2:'Semifinal',3:'Cuartos de final',4:'Octavos de final'})[left]||'Ronda '+(Number(r[1])+1);
 }
+// ---------- a giant screen of the tournament room, on the whole phone ----------
+// Tapping one shows it full size and sharp: it is drawn again for this screen (its pixels, not the room's
+// texture). On a phone held upright it turns, so it uses the whole height. The cruces add a button to the
+// whole tournament in the game; the TV one to go and watch that table.
+let screenView=null;
+function openScreen(kind){
+ closeScreen();
+ const box=document.createElement('div');box.className='screen-view';
+ box.innerHTML='<div class="screen-frame"><canvas></canvas><button type="button" class="screen-close" aria-label="Cerrar">×</button><div class="screen-actions"></div></div>';
+ document.body.append(box);
+ const frame=box.querySelector('.screen-frame'),canvas=box.querySelector('canvas'),actions=box.querySelector('.screen-actions');
+ const view={kind,box,frame,canvas,actions,raf:0,key:'',tv:null};screenView=view;
+ box.querySelector('.screen-close').onclick=closeScreen;
+ box.addEventListener('click',e=>{if(e.target===box)closeScreen();});
+ const button=(text,fn)=>{const b=document.createElement('button');b.type='button';b.className='btn';b.textContent=text;b.onclick=fn;actions.append(b);return b;};
+ if(kind==='board')button('Ver el torneo completo',()=>{closeScreen();openTourney();});
+ else{view.tv={code:null,since:0,endedAt:0,drawn:'',canvas,tex:null,images:tvImages,filter:torTv.filter,label:torTv.label,waiting:torTv.waiting,empty:torTv.empty,hint:torTv.hint};
+  view.watch=button('Mirar la mesa',()=>{closeScreen();tapTv(torTv);});}
+ const fit=()=>{
+  const upright=innerHeight>innerWidth,W=upright?innerHeight:innerWidth,H=upright?innerWidth:innerHeight;
+  const w=Math.min(W-24,(H-24)*16/9),h=w*9/16,dpr=Math.min(devicePixelRatio||1,3);
+  frame.style.width=w+'px';frame.style.height=h+'px';frame.classList.toggle('upright',upright);
+  canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);view.key='';if(view.tv){view.tv.drawn='';view.tv.scale=canvas.width/TV_W;}
+ };
+ view.fit=fit;fit();addEventListener('resize',fit);
+ const loop=()=>{if(screenView!==view)return;drawScreen(view,performance.now());view.raf=requestAnimationFrame(loop);};loop();
+}
+function drawScreen(view,now){
+ if(view.kind==='board'){
+  const t=cruces.t,codes=new Set();
+  for(const r of [...Object.values(t?.rounds||{}),...Object.values(t?.groups||{}).map(g=>g?.matches)])for(const m of Object.values(r||{}))if(m?.code)codes.add(m.code);
+  const live=Object.fromEntries(Object.entries(state.live||{}).filter(([c])=>codes.has(c)));
+  const key=JSON.stringify([t,live,view.canvas.width,t?.status==='open'?Math.floor(Date.now()/1000):0]);if(key===view.key)return;view.key=key;
+  const g=view.canvas.getContext('2d'),s=view.canvas.width/768;g.setTransform(s,0,0,s,0,0);drawCruces(g,768,432,t,live,now);return;
+ }
+ // The TV: the same match the room's TV shows, drawn here at this screen's size.
+ const tv=view.tv;if(tv.code!==torTv.code){tv.code=torTv.code;tv.since=torTv.since;tv.drawn='';tv.deal=null;}
+ tvDraw(tv,now);
+ const L=tv.code&&state.live?.[tv.code];view.watch.hidden=!(L&&!L.finished);
+}
+// Local only: open a screen from the console to check it.
+if(LOCAL)globalThis.barScreen=openScreen;
+function closeScreen(){const v=screenView;if(!v)return;screenView=null;cancelAnimationFrame(v.raf);removeEventListener('resize',v.fit);v.box.remove();}
+
 // Tapping the cruces screen opens the tournament in the game, where all of it is.
 function openTourney(){
  const tid=state.me?.tourney;if(!tid||tid==='dev'){toast('Los cruces del torneo.');return;}
@@ -1793,7 +1880,7 @@ async function start(){
  if(DEV_NAME)token=async()=>'dev:'+DEV_NAME;
  // Local: ?ads shows the ad wall (?ads=demo with one picture taken).
  if(DEV_NAME&&new URLSearchParams(location.search).has('ads')){adWall.group.visible=true;if(new URLSearchParams(location.search).get('ads')==='demo')adWall.set({bar2:{name:'Pizzería Sol',until:Date.now()+864e5}});}
- else{
+ if(!DEV_NAME){
   services=(async()=>{
    const [{initializeApp},A,{getDatabase,ref,get,onValue}]=await Promise.all([
     import(`https://www.gstatic.com/firebasejs/${FIREBASE_VERSION}/firebase-app.js`),

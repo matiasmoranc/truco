@@ -104,18 +104,27 @@ export function createDatabase(env){
 
 // Local development only (wrangler dev with DEV_MODE=1 in .dev.vars): a fake
 // ledger kept by the lobby object, where every player starts with 100 credits.
+// Shared by every table of the local worker (one process), like the real database would be.
+const devMemory={};
 export function createDevDatabase(ledgerStub){
  const seen=new Set();
+ // Other paths written locally (open tournament listings) live in memory; 'devabierto' is an open tournament
+ // that is always on, so its tables can be tried without Firebase.
+ const mem=devMemory;
+ const at=path=>path.split('/').reduce((n,k)=>n==null?n:n[k],mem);
  return {
   async get(path){
    const [root,uid]=path.split('/');
    if(root==='profiles'){seen.add(uid);return 'Jugador '+uid.slice(0,6);}
    if(root==='administrators')return true;
-   return null;
+   if(path==='tournamentSection/everyone')return true;
+   if(path==='tournaments/devabierto')return {kind:'open',name:'Torneo abierto (local)',status:'playing',startsAt:Date.now()-60000,closesAt:Date.now()+3600000,targetPoints:10,winsNeeded:4};
+   return structuredClone(at(path)??null);
   },
+  async put(path,value){const keys=path.split('/'),last=keys.pop();let n=mem;for(const k of keys)n=n[k]??={};if(value==null)delete n[last];else n[last]=structuredClone(value);},
   async read(){return (await ledgerStub().fetch('https://lobby/dev-ledger')).json();},
   // The bank backup never reaches Firebase from a local test.
-  async patch(){},async put(){},
+  async patch(){},
   async transaction(path,update,{initial}={}){
    for(let i=0;i<10;i++){
     const {etag,value}=i===0&&initial?initial:await this.read();

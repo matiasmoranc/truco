@@ -240,7 +240,7 @@ export function installTeamTable({$,getState,command,runAction,renderPlayerHand,
  return {render,renderEnd};
 }
 
-const SEAT_MOVE_READY=false;
+const SEAT_MOVE_READY=true;
 export function renderWaitingSeats(room,viewer,safe){
  const teams=room.mode==='2v2',players=room.players||{};
  const me=viewer||'player1',seats=teams?teamSeatsFor(me):[me,me==='player1'?'player2':'player1'];
@@ -248,7 +248,6 @@ export function renderWaitingSeats(room,viewer,safe){
  // Only the creator can fill an empty seat of a team table with a bot.
  const botButtons=teams&&me==='player1'&&room.status==='waiting';
  // Anyone else who joined can move to an empty seat (team or partner) until the table fills; not in tournaments.
- // Off until the game server (Cloudflare) that knows "move-seat" is deployed.
  const moveButtons=SEAT_MOVE_READY&&teams&&me!=='player1'&&room.status==='waiting'&&room.managedCredits&&!room.tournament&&!!players[me];
  return seats.map((key,i)=>{const player=players[key],team=playerTeam(key)==='player1'?'1':'2';
   // Someone whose connection dropped is shown as such (after a while they lose the seat).

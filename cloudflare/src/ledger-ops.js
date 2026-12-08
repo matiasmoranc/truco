@@ -31,7 +31,8 @@ export function slimMatch(m){
 }
 const plain=value=>JSON.parse(JSON.stringify(value));
 
-// spec: {code, match (the table's full match, or null when creating), op, args, now}.
+// spec: {code, match (the table's full match, or null when creating), op, args, now, replaces}. replaces: the id
+// of the closed match the table had, so a new one can be created on the same code.
 // Returns {ledger} to store and {full} for the table, or {closedBy} when the
 // ledger already closed the match (administrator) and nothing must change.
 export function applyLedgerOp(economy,spec){
@@ -39,7 +40,7 @@ export function applyLedgerOp(economy,spec){
  if(!economy)throw new Error('No hay créditos disponibles.');
  if(!Object.hasOwn(OPERATIONS,op))throw new Error('Operación contable inválida.');
  const before=economy,ledger=structuredClone(before);ledger.matches??={};ledger.tables??={};
- if(!match){if(ledger.tables[code])throw new CodeTakenError();}
+ if(!match){if(ledger.tables[code]){if(!spec.replaces||ledger.tables[code]!==spec.replaces||ACTIVE.includes(ledger.matches[spec.replaces]?.status))throw new CodeTakenError();delete ledger.tables[code];}}
  else{
   const stored=ledger.matches[match.id];
   if(stored&&!ACTIVE.includes(stored.status)&&ACTIVE.includes(match.status))return {closedBy:stored};

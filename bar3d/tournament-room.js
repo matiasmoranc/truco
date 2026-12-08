@@ -114,7 +114,18 @@ const ROUND=left=>({1:'Final',2:'Semifinales',3:'Cuartos',4:'Octavos',5:'16avos'
 const short=n=>{const s=String(n||'');return s.length>16?s.slice(0,15)+'…':s;};
 function rr(g,x,y,w,h,r){g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath();}
 const font=(w,px)=>w+' '+px+'px "DM Sans",sans-serif';
-// The tournament as it would start (t.draw, drawn when it filled up), or as it is.
+// Before the start: the day and hour in Uruguay, and how long is left (also used by the room's giant TV).
+const ZONE='America/Montevideo';
+export function startDate(ms){
+ const d=new Date(ms).toLocaleDateString('es-UY',{timeZone:ZONE,weekday:'long',day:'numeric',month:'long'});
+ return d.charAt(0).toUpperCase()+d.slice(1)+' · '+new Date(ms).toLocaleTimeString('es-UY',{timeZone:ZONE,hour:'2-digit',minute:'2-digit',hourCycle:'h23'})+' h';
+}
+export function startClock(ms,now){
+ const sec=Math.max(0,Math.floor((ms-now)/1000)),d=Math.floor(sec/86400),h=Math.floor(sec%86400/3600),m=Math.floor(sec%3600/60),s=sec%60,two=n=>String(n).padStart(2,'0');
+ if(!sec)return 'Empieza en un momento';
+ return d?d+(d===1?' día ':' días ')+h+' h '+two(m)+' min':h?h+' h '+two(m)+' min '+two(s)+' s':two(m)+' min '+two(s)+' s';
+}
+// The tournament as it would start (t.draw: the cruces by seat while it fills up, «Lugar libre» for empty seats), or as it is.
 function shown(t){
  if(t?.status==='open'&&t.draw){
   if(t.draw.groups)return {...t,phase:'groups',groups:t.draw.groups,preview:true};
@@ -137,18 +148,23 @@ export function drawBoard(g,W,H,t,live,now){
  // The head: the cup, the name and where it stands.
  g.fillStyle='#00000066';g.fillRect(0,0,W,74);drawTrophy(g,18,8,58);
  g.textAlign='left';g.fillStyle='#ffe7a8';g.font=font(900,34);g.fillText(short(t.name).toUpperCase(),88,30);
- const blink=Math.floor(now/700)%2;
+ const blink=1;// steady: a blinking dot would send the whole picture to the graphics card twice a second
  let state='';
  if(t.status==='done')state='Campeón: '+(t.champion?.name||'—');
- else if(t.status==='open')state=t.draw?'Completo · así arranca':'Inscriptos '+Object.keys(t.players||{}).length+' de '+t.size;
+ else if(t.status==='open'){const n=Object.keys(t.players||{}).length;state=n>=t.size?'Completo · así arranca':'Inscriptos '+n+' de '+t.size;}
  else if(t.format==='groups'&&t.phase!=='cup')state='Fase de grupos';
  else{const i=rounds.findIndex(r=>r.some(m=>m.status!=='done'));state=i<0?'Final':ROUND(rounds.length-i);}
  g.fillStyle='#cfe3d6';g.font=font(700,22);g.fillText(state,88,60);
  if(t.status==='playing'){g.textAlign='right';g.fillStyle=blink?'#ff4d4d':'#a33';g.beginPath();g.arc(W-130,37,9,0,Math.PI*2);g.fill();g.fillStyle='#fff';g.font=font(900,22);g.fillText('EN VIVO',W-18,38);}
  const top=92;
- if(t.status==='open'&&!t.draw){
-  g.textAlign='center';g.fillStyle='#ffe7a8';g.font=font(900,64);g.fillText(Object.keys(t.players||{}).length+' / '+t.size,W/2,H/2-20);
-  g.fillStyle='#cfe3d6';g.font=font(700,28);g.fillText('Los cruces se sortean cuando se completan los lugares',W/2,H/2+50);
+ // Not started yet: the date and hour, and the countdown, big (the cruces drawn so far go on the TV's side).
+ if(t.status==='open'&&t.startsAt){
+  const cy=top+(H-top)/2;
+  g.textAlign='center';g.fillStyle='#cfe3d6';g.font=font(800,30);g.fillText(startDate(t.startsAt),W/2,cy-110);
+  g.fillStyle='#ffffff99';g.font=font(700,24);g.fillText('EMPIEZA EN',W/2,cy-58);
+  g.fillStyle='#ffe7a8';g.font=font(900,70);g.fillText(startClock(t.startsAt,Date.now()).replace(/^Empieza en /,''),W/2,cy+2);
+  g.fillStyle='#cfe3d6';g.font=font(700,26);
+  {const n=Object.keys(t.players||{}).length;g.fillText(n>=t.size?'¡Completo! Ya están los cruces':'Inscriptos '+n+' de '+t.size+(t.draw?' · los cruces se van armando':''),W/2,cy+82);}
   return;
  }
  if(groups.length&&view.phase!=='cup'){drawGroups(g,W,H,top,view,groups,live);return;}

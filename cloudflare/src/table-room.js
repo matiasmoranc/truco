@@ -9,6 +9,7 @@ import {lobbyStub,bankStub} from './routing.js';
 import {levelAwards,DIAMOND_TENTHS} from '../../levels.js';
 import {weekKey} from './bar-core.js';
 import chatLog from '../../functions/chat-log.cjs';
+import {openRefusal,busyElsewhere} from './open-tourney.js';
 import botSeat from '../../functions/bot-seat.cjs';
 const {isHouseUid}=botSeat;
 
@@ -120,6 +121,7 @@ export class TableRoom extends DurableObject{
   if(message.t==='create'){
    // A tournament table is opened only by its two players (join).
    if(this.tournament){if(!this.tournament.reported)throw new CodeTakenError();this.tournament=null;}
+   if(message.tournament!=null)return this.createOpenTourney(uid,message.tournament);
    this.rateLimit(uid,'seat',SEATINGS_PER_MINUTE);
    const {stake,targetPoints,visibility,password,mode='1v1'}=message,diamond=message.diamond===true&&mode==='1v1';
    // A table of the Diamante room: only someone at level 30 or more opens it.
@@ -135,8 +137,16 @@ export class TableRoom extends DurableObject{
   if(message.t==='join'){
    this.rateLimit(uid,'seat',SEATINGS_PER_MINUTE);
    const t=this.tournament;
+   // An open tournament table waiting for a rival: whoever may play the tournament sits down.
+   let guest=null;
+   if(t?.open&&!t.result&&t.players.length===1&&t.players[0].uid!==uid){
+    await this.openCheck(uid,t.tid);
+    const m=this.engine.match;
+    if(!m||this.engine.isFinished()||m.status!=='waiting')throw new Error('Esta mesa del torneo ya no está esperando rival.');
+    guest={uid,name:(await this.identity(uid)).name||'Jugador'};
+   }
    if(t&&!t.result){
-    if(!t.players.some(p=>p.uid===uid))throw new Error('Esta mesa es de un torneo: solo pueden entrar sus dos jugadores.');
+    if(!guest&&!t.players.some(p=>p.uid===uid))throw new Error('Esta mesa es de un torneo: solo pueden entrar sus dos jugadores.');
     const m=this.engine.match;
     // The first of the two to arrive opens the table and waits; the other joins it.
     if(!m||this.engine.isFinished()){
@@ -156,6 +166,7 @@ export class TableRoom extends DurableObject{
     const [user,blocked,initial,friends]=await Promise.all([this.identity(uid),this.blockedWithPlayers(uid),this.bank.prefetch(),this.friendsWithHost(uid)]);
     if(blocked)throw new Error('No pueden entrar a la misma mesa porque uno bloqueó al otro.');
     await this.engine.join(user,{password:message.password||'',team:message.team,friends,via:message.via==='bar'?'bar':null,initial});
+    if(guest)t.players.push(guest);
    }
    this.engine.setOnline(uid,true);
    await this.commit();return this.result(uid);
@@ -166,7 +177,7 @@ export class TableRoom extends DurableObject{
    if(!command||typeof command.kind!=='string'||(requestId!=null&&(typeof requestId!=='string'||!/^[a-zA-Z0-9_-]{1,100}$/.test(requestId))))throw new Error('Jugada inválida.');
    if(command.kind==='move-seat'&&this.tournament)throw new Error('En el torneo los lugares ya están asignados.');
    if(command.kind==='add-bot'&&this.tournament)throw new Error('En el torneo no se pueden sumar bots desde la mesa.');
-   if(command.kind==='rematch'&&this.tournament)throw new Error('En el torneo no hay revancha: el ganador pasa a la siguiente ronda.');
+   if(command.kind==='rematch'&&this.tournament)throw new Error(this.tournament.open?'En el torneo no hay revancha: volvé al torneo y buscá otra mesa.':'En el torneo no hay revancha: el ganador pasa a la siguiente ronda.');
    if(command.kind==='rematch'&&this.engine.match){
     const people=Object.values(this.engine.match.players||{}).filter(p=>p&&!p.bot);
     for(let a=0;a<people.length;a++)for(let b=a+1;b<people.length;b++)if(await usersBlockEachOther(this.db,people[a].uid,people[b].uid))throw new Error('No pueden iniciar una revancha porque hay jugadores bloqueados.');
@@ -196,7 +207,7 @@ export class TableRoom extends DurableObject{
 
  // Entry receipt: the caller gets its private hand with the room, so the table renders without another round trip.
  // The room as players see it; a tournament table says so (no rematch, back to the tournament).
- publicRoom(){const room=this.engine.publicRoom();if(room&&this.tournament)room.tournament={name:this.tournament.name};return room;}
+ publicRoom(){const room=this.engine.publicRoom(),t=this.tournament;if(room&&t)room.tournament={name:t.name,tid:t.tid,deadline:Number(t.deadline)||null,players:(t.players||[]).map(p=>({uid:p.uid,name:p.name}))};return room;}
  // Level 30 or more (the Diamante room of the Lobby Virtual).
  async diamondPlayer(uid){if(this.env.DEV_MODE==='1'&&/diamante/i.test(uid))return true;try{return Number(await this.db.get('levels/'+uid+'/points'))>=DIAMOND_TENTHS;}catch{return false;}}
  result(uid){const m=this.engine.match;return {code:this.code,room:this.publicRoom(),privateHand:this.engine.handFor(uid),player1:m?.player1||null,player2:m?.player2||null};}
@@ -252,10 +263,15 @@ export class TableRoom extends DurableObject{
    // points: each player's tantos by uid (player1 is whoever sat first, not the bracket's side a).
    const scores=tm.session?.room?.scores||null,points={};
    for(const seat of ['player1','player2'])if(tm.players?.[seat]?.uid)points[tm.players[seat].uid]=Number(scores?.[seat])||0;
-   t.result={winner:tm.winner,reason:'played',scores,points,at:Date.now()};
+   t.result={winner:tm.winner,reason:'played',scores,points,players:t.players.map(p=>({uid:p.uid,name:p.name})),at:Date.now()};
   }
+  // An open tournament table closed before its game began (the host left): no result, it leaves the list.
+  if(t?.open&&!t.result&&tm&&this.engine.isFinished()&&!this.tournamentStarted())t.result={winner:null,reason:'none',players:t.players.map(p=>({uid:p.uid,name:p.name})),at:Date.now()};
+  if(t?.open)this.ctx.waitUntil(this.syncOpenListing());
   // A tournament table shows only in the tournament room of the BAR (its live entry says which tournament and match).
-  const own=this.engine.liveEntry(),lobbyRoom=t?null:this.engine.lobbyEntry(),live=t&&own?{...own,tournament:{tid:t.tid,key:t.key}}:own,entry=JSON.stringify({room:lobbyRoom,live});
+  // Before its game starts it is there too, waiting for its two players (who sat down, and until when).
+  const own=this.engine.liveEntry(),lobbyRoom=t?null:this.engine.lobbyEntry();
+  const live=t&&own?{...own,tournament:{tid:t.tid,key:t.key}}:t&&!t.result?this.engine.tourneyWaitEntry(t):own,entry=JSON.stringify({room:lobbyRoom,live});
   const previousLobby=this.lastLobby,lobbyChanged=entry!==previousLobby;this.lastLobby=entry;
   const m=this.engine.match,award=m?.status==='settled'&&m.id!==this.awarded?m:null;if(award)this.awarded=m.id;
   await this.ctx.storage.put('state',{code:this.code,lastLobby:this.lastLobby,awarded:this.awarded||null,tournament:this.tournament||null,...this.engine.snapshot()});
@@ -327,9 +343,39 @@ export class TableRoom extends DurableObject{
   const m=this.engine.match,waiting=m&&!this.engine.isFinished()&&m.status==='waiting'?m.players?.player1?.uid:null;
   if(waiting){try{await this.engine.adminClose({actor:'torneo',requestId:'t'+crypto.randomUUID().replaceAll('-',''),reason:'tournament-walkover'});}catch(error){console.error('tournament close',this.code,error);}}
   // Nobody came to a match against a tournament bot: the bot goes on.
-  const bot=t.players.find(p=>isHouseUid(p.uid))?.uid||null,winner=t.players.some(p=>p.uid===waiting)?waiting:bot;
+  const bot=t.players.find(p=>isHouseUid(p.uid))?.uid||null,winner=t.open?null:t.players.some(p=>p.uid===waiting)?waiting:bot;
   t.result={winner,reason:winner?'walkover':'none',at:Date.now()};
   await this.commit();return true;
+ }
+ // ---- Open tournaments (open-tourney.js) ----
+ // May this person open or join a table of the tournament now? Returns the tournament.
+ async openCheck(uid,tid){
+  const [t,everyone,viewer,tables]=await Promise.all([this.db.get('tournaments/'+tid),this.db.get('tournamentSection/everyone'),this.db.get('tournamentViewers/'+uid),this.db.get('tournamentTables/'+tid)]);
+  const refusal=openRefusal({t,uid,now:Date.now(),everyone,viewer,busy:busyElsewhere(tables,uid,this.code)});
+  if(refusal)throw new Error(refusal);
+  return t;
+ }
+ // The person opens a table of an open tournament and waits there: the first one to sit down is the rival.
+ async createOpenTourney(uid,tid){
+  if(typeof tid!=='string'||!/^[A-Za-z0-9_-]{1,40}$/.test(tid))throw new Error('Torneo inválido.');
+  if(this.engine.match&&!this.engine.isFinished())throw new CodeTakenError();
+  this.rateLimit(uid,'seat',SEATINGS_PER_MINUTE);
+  const t=await this.openCheck(uid,tid);
+  const [user,initial]=await Promise.all([this.identity(uid),this.bank.prefetch()]);
+  const targetPoints=[10,20,30,40,50,60].includes(Number(t.targetPoints))?Number(t.targetPoints):30;
+  this.tournament={tid,key:'o'+Date.now().toString(36)+this.code,name:String(t.name||'').slice(0,60),players:[{uid,name:user.name||'Jugador'}],open:true,
+   targetPoints,deadline:Number(t.closesAt),openedAt:Date.now(),result:null,reported:false};
+  await this.engine.create(user,{id:crypto.randomUUID(),stake:0,targetPoints,mode:'1v1',secret:null,initial});
+  this.engine.setOnline(uid,true);
+  await this.commit();return this.result(uid);
+ }
+ // tournamentTables/{tid}/{code}: written only when it changes (null removes it).
+ async syncOpenListing(){
+  const t=this.tournament;if(!t?.open)return;
+  const entry=this.engine.openListing(t),text=JSON.stringify(entry);
+  if(text===this.openListed)return;
+  try{await this.db.put('tournamentTables/'+t.tid+'/'+this.code,entry);this.openListed=text;}
+  catch(error){console.error('open tournament listing',this.code,error);}
  }
  // The result goes to tournamentResults/{tid}/{key}; a Cloud Function moves the bracket on.
  async reportTournament(){

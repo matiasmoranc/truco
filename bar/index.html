@@ -64,6 +64,18 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1712;color:var(--in
 .sign{border-radius:999px;padding:4px 12px;font:800 13px "DM Sans",sans-serif;white-space:nowrap;box-shadow:0 4px 14px rgba(0,0,0,.4)}
 .sign.free{background:rgba(13,31,23,.92);color:var(--gold);border:1px solid var(--line)}
 .sign.score,.sign.wait{background:var(--gold);color:#2a1a0e}
+/* A giant screen of the tournament room on the whole phone (bar3d.js openScreen); turned when the phone is upright. */
+.screen-view{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.88)}
+.screen-frame{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);border-radius:10px;overflow:visible;box-shadow:0 0 0 3px #111,0 0 0 5px rgba(217,180,90,.6),0 20px 60px rgba(0,0,0,.7)}
+.screen-frame.upright{transform:translate(-50%,-50%) rotate(90deg)}
+.screen-frame canvas{display:block;width:100%;height:100%;border-radius:10px}
+.screen-close{position:absolute;top:-14px;right:-14px;width:40px;height:40px;border-radius:50%;border:2px solid rgba(243,207,115,.8);background:#0d1f17;color:#f3cf73;font:700 24px/1 "DM Sans",sans-serif;cursor:pointer}
+.screen-actions{position:absolute;left:50%;bottom:-24px;transform:translateX(-50%);display:flex;gap:8px}
+.screen-actions:empty,.screen-actions [hidden]{display:none}
+/* A tournament table waiting for its players: who plays and the time left; mine stands out in gold. */
+.sign.tor{white-space:pre;text-align:center;line-height:1.35;border-radius:14px;padding:6px 14px;background:rgba(13,31,23,.94);color:#f1e6c8;border:1px solid rgba(243,207,115,.55)}
+.sign.tor.mine{background:linear-gradient(180deg,#f6d77e,#d9ad48);color:#2a1a0e;border:2px solid #fff3c4;font-size:15px;padding:8px 16px;box-shadow:0 0 0 4px rgba(243,207,115,.28),0 6px 20px rgba(0,0,0,.5);animation:tor-mine 1.6s ease-in-out infinite}
+@keyframes tor-mine{50%{box-shadow:0 0 0 9px rgba(243,207,115,.12),0 6px 20px rgba(0,0,0,.5)}}
 .call{background:#fff6dc;color:#8a2b2b;font:900 16px "DM Sans",sans-serif;padding:6px 12px;border-radius:12px;box-shadow:0 6px 18px rgba(0,0,0,.45)}
 .bubble{background:#fff6dc;color:#2a1a0e;font:700 14px "DM Sans",sans-serif;padding:7px 11px;border-radius:12px;max-width:220px;white-space:normal;text-align:center;box-shadow:0 6px 18px rgba(0,0,0,.45)}
 .call[hidden],.bubble[hidden]{display:none}
@@ -155,6 +167,6 @@ body.editing .count{visibility:hidden}
 <div class="net" id="wait" hidden><span id="wait-text"></span><button id="wait-cancel" type="button">Cancelar</button></div>
 <div class="toast" id="toast" hidden></div>
 <div class="status" id="status"><div class="card"><h2>BAR</h2><p id="status-text">Entrando al bar…</p><div id="status-actions"></div></div></div>
-<script type="module" src="/bar3d/bar3d.js?v=20261203-ads1"></script>
+<script type="module" src="/bar3d/bar3d.js?v=20261208-mesa1"></script>
 </body>
 </html>

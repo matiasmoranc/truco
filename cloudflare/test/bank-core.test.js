@@ -156,3 +156,13 @@ test('Two people played together only once a game between them is settled; the r
  assert.equal(engine.match.session.room.creditMatch.friends,true);
  assert.ok(engine.match.session.room.introUntil>now);
 });
+
+test('The bank lets a tournament table open again on its code after its waiting room was left',async()=>{
+ const core=await freshBank();let now=1000;const engine=createTableEngine({code:'TORNE',bank:core,clock:()=>now});
+ await engine.create({uid:'a',name:'Mati'},{id:'t1',stake:0,targetPoints:30,mode:'1v1',secret:null});
+ now+=1000;await engine.act('a',{command:{kind:'cancel'},requestId:'c1'});
+ now+=1000;await engine.create({uid:'a',name:'Mati'},{id:'t2',stake:0,targetPoints:30,mode:'1v1',secret:null});
+ now+=100;await engine.join({uid:'b',name:'Fede'},{});
+ const {ledger}=await core.exportLedger();
+ assert.equal(ledger.tables.TORNE,'t2');assert.equal(ledger.matches.t1.status,'refunded');assert.equal(engine.publicRoom().status,'started');
+});

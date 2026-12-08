@@ -2772,7 +2772,15 @@ input,textarea,[contenteditable=""],[contenteditable="true"]{-webkit-user-select
 }
 .game.player-mode .hand.hand-oreja.oreja-live .hand-card{transition:none}
 /* Private tournament (tournament-ui.js). */
-.tourney-entry{margin-top:8px}
+/* Lobby Virtual and Torneo side by side; either one alone takes the whole row. */
+.vlobby-row{display:flex;gap:8px}
+.vlobby-row .vlobby{flex:1 1 0;min-width:0;position:relative;padding:9px 10px;gap:8px}
+.vlobby-row .vlobby-title{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px}
+/* Both shown: the tag sits on the top border so the title keeps its room. */
+.vlobby-row:has(.vlobby:not([hidden])+.vlobby:not([hidden])) .vlobby-new{position:absolute;top:-8px;right:10px}
+.vlobby-row:has(.vlobby:not([hidden])+.vlobby:not([hidden])) .vlobby-chevron{display:none}
+.vlobby-row:has(.vlobby:not([hidden])+.vlobby:not([hidden])) .vlobby-icon{width:27px;height:27px}
+.vlobby-row:has(.vlobby:not([hidden])+.vlobby:not([hidden])) .vlobby{justify-content:center}
 .tourney-entry .vlobby-new{background:#3b6b52}
 .tourney-entry.live .vlobby-new{background:#d67869}
 .tournament-view.active{display:flex;flex-direction:column;min-height:100dvh}
@@ -2876,17 +2884,59 @@ input,textarea,[contenteditable=""],[contenteditable="true"]{-webkit-user-select
 .howto-ring{z-index:29;width:44px;height:44px;margin:-22px 0 0 -22px;border-radius:50%;border:3px solid #fff;background:#ffffff33;opacity:0;pointer-events:none}
 .learn-howto-actions .button{display:flex;align-items:center;justify-content:center;gap:8px}
 /* Demo of where "Funcionalidades" lives: the profile in the lobby header and "Mi cuenta". */
-.howto-profile{left:10px!important;top:14px!important;display:flex;align-items:center;gap:6px;padding:4px 10px 4px 4px;border-radius:999px;background:#0d2a20cc;border:1px solid #e8c98344;color:#f1ead2;font-size:12px;font-weight:800}
+.howto-profile{left:auto!important;right:10px;top:14px!important;display:flex;align-items:center;gap:6px;padding:4px 10px 4px 4px;border-radius:999px;background:#0d2a20cc;border:1px solid #e8c98344;color:#f1ead2;font-size:12px;font-weight:800}
 .howto-profile span{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:#1f5541;font-size:15px}.howto-profile em{font-style:normal;color:#e8c983}
-.howto-account{left:14px!important;right:14px;top:70px!important;padding:10px;border-radius:14px;background:#123a2b;border:1px solid #e8c98355;box-shadow:0 12px 24px #000a;display:flex;flex-direction:column;gap:6px;opacity:0}
-.howto-account strong{color:#e8c983;font-size:14px;margin:0 0 4px 4px}
-.howto-account b{height:34px;line-height:34px;padding:0 12px;border-radius:9px;background:#1b4636;color:#f1f5ee;font-size:12.5px;font-weight:700}
-.howto-account b.hit{border:1px solid #e8c98366}.howto-account b.hit.on{background:#e8c983;color:#14301f}
-.howto-mini{z-index:25;left:50%!important;top:62%!important;width:76%;padding:12px;border-radius:14px;background:#0f2f23;border:1px solid #e8c983;box-shadow:0 14px 26px #000c;text-align:center;opacity:0}
-.howto-mini strong{display:block;color:#e8c983;font-size:15px;margin-bottom:8px}.howto-mini span{display:flex;gap:6px;justify-content:center}
-.howto-mini b{padding:5px 8px;border-radius:8px;background:#1b4636;color:#f1f5ee;font-size:11px}.howto-mini b+b{background:#e8c983;color:#14301f}
+.howto-profile.glow{box-shadow:0 0 0 3px #e8c983,0 0 18px #e8c98388}
+.howto-lobby{left:14px!important;right:14px;top:84px!important;display:flex;flex-direction:column;gap:10px;opacity:.55}
+.howto-lobby b{height:40px;line-height:40px;padding:0 14px;border-radius:10px;background:#1b4636;color:#f1f5ee;font-size:13px}
+.howto-lobby span{display:flex;gap:8px}.howto-lobby i{flex:1;height:46px;line-height:46px;text-align:center;border-radius:10px;background:#163d2f;color:#cfd8cf;font-size:11px;font-style:normal}
 .features-dialog .features-count{margin:2px 0 0;color:#9aa69c;font-size:12px;font-weight:700;letter-spacing:.5px}
 .features-dialog .features-name{margin:2px 0 0;color:#f1ead2;font-size:17px}
 .features-dialog .howto-step{min-height:2.6em;margin:4px 0 8px;font-size:14px;color:#cbbf9f}
 .features-nav{display:flex;gap:10px;margin-top:12px}.features-nav .button{flex:1;min-height:44px}
 .features-nav .button:disabled{opacity:.45}
+/* Mi cuenta in the last demo: five empty buttons and "Funcionalidades" highlighted. */
+.howto-account{z-index:8;left:14px!important;right:14px;top:58px!important;padding:10px;border-radius:14px;background:#123a2b;border:1px solid #e8c98355;box-shadow:0 12px 24px #000a;display:flex;flex-direction:column;gap:5px;opacity:0}
+.howto-account strong{height:22px;color:#e8c983;font-size:14px;margin-left:4px}
+.howto-account b{height:26px;flex:0 0 26px;line-height:26px;padding:0 12px;border-radius:9px;background:#1b4636;border:1px solid #ffffff14;color:#f1f5ee;font-size:12.5px;font-weight:800}
+.howto-account b.hit{background:#e8c983;color:#14301f;transition:box-shadow .3s}
+.howto-account b.hit.on{box-shadow:0 0 0 3px #fff8,0 0 16px #e8c983}
+
+.scorer-confirm{max-width:min(340px,calc(100vw - 32px));padding:22px 20px 18px;border:1px solid #e4c77f66;border-radius:18px;background:#123a2b;color:#fff8e8;text-align:center;box-shadow:0 20px 60px #0009}
+.scorer-confirm::backdrop{background:#0009}
+.scorer-confirm h2{margin:0 0 8px;font-size:19px;line-height:1.25;color:#ffd65c}
+.scorer-confirm p{margin:0 0 18px;font-size:15px;opacity:.85}
+.scorer-confirm-actions{display:flex;flex-direction:column;gap:8px}
+.scorer-confirm-actions button{min-height:46px;border-radius:12px;font:inherit;font-weight:700;font-size:16px;cursor:pointer}
+.scorer-confirm-yes{border:0;background:#e05a4a;color:#fff}
+.scorer-confirm-no{border:1px solid #e4c77f88;background:transparent;color:#fff8e8}
+
+/* Floating island (phones only): dark glass with a bright rim, like the phone's own bars. It shows only
+   in the home, learn, scorer setup and friends sections; never at a table, a game dialog or the scorer's points. */
+.tab-island{display:none}
+@media (max-width:760px){
+ .home-tools-row.home-tiles{display:none!important}
+ body:has(#welcome-view.active,#learn-view.active,#scorer-view.active,#friends-view.active) .tab-island{display:flex}
+ body:has(#scorer-view.active #scorer-board:not([hidden])) .tab-island,body:has(dialog[open]:not(.lobby-welcome-dialog)) .tab-island,.app-shell[inert] .tab-island{display:none!important}
+ .tab-island{position:fixed;left:50%;bottom:calc(12px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:40;width:calc(100vw - 28px);max-width:350px;height:60px;padding:7px;box-sizing:border-box;align-items:stretch;border-radius:999px;
+  background:linear-gradient(180deg,#2a2e2dc4,#141716d6);-webkit-backdrop-filter:blur(22px) saturate(1.6);backdrop-filter:blur(22px) saturate(1.6);
+  box-shadow:0 14px 34px #000a,0 2px 6px #0006,inset 0 1px 0 #ffffff2e,inset 0 -1px 0 #ffffff12;touch-action:none;user-select:none;-webkit-user-select:none}
+ .tab-island::before{content:"";position:absolute;inset:0;border-radius:inherit;padding:1.5px;pointer-events:none;
+  background:linear-gradient(115deg,#ffffff80,#ffffff14 22%,#ffffff08 50%,#ffffff14 78%,#ffffff66);
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude}
+ .tab-island-pill{position:absolute;left:7px;top:7px;bottom:7px;width:calc((100% - 14px)/4);transform:translateX(calc(var(--i,0)*100%));border-radius:999px;pointer-events:none;
+  background:linear-gradient(180deg,#ffffff38,#ffffff1f);box-shadow:inset 0 1px 0 #ffffff40,inset 0 -1px 0 #ffffff10,0 2px 8px #0004;
+  transition:transform .32s cubic-bezier(.3,1.3,.5,1)}
+ .tab-island.sliding .tab-island-pill{transition:transform .16s ease-out;background:linear-gradient(180deg,#ffffff47,#ffffff29)}
+ .tab-island-pill[hidden]{display:none}
+ .tab-island-item{position:relative;flex:1 1 0;display:grid;place-items:center;border:0;border-radius:999px;background:transparent;color:#fff;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:none}
+ .tab-island-item svg{width:29px;height:29px;fill:none;stroke:currentColor;stroke-width:2.1;stroke-linecap:round;stroke-linejoin:round;transition:transform .2s}
+ .tab-island-item.active svg{stroke-width:2.3}
+ #tab-home.active svg{fill:currentColor}
+ .tab-island.sliding .tab-island-item svg{transform:scale(.94)}
+ .tab-island-item .friends-badge{position:absolute;top:6px;right:calc(50% - 26px);min-width:18px;height:18px;padding:0 5px;margin:0;font-size:11px;border:2px solid #161918}
+ body:has(.tab-island) :is(#welcome-view,#learn-view,#friends-view).active,body:not(:has(#scorer-view.active #scorer-board:not([hidden]))) #scorer-view.active{padding-bottom:calc(98px + env(safe-area-inset-bottom,0px))}
+ /* The lobby ad strip stays at the very bottom and the island floats just above it. */
+ body:has(.ads-banner:not([hidden])) .tab-island{bottom:calc(54px + env(safe-area-inset-bottom,0px))}
+ .welcome:has(.ads-banner:not([hidden])){padding-bottom:calc(140px + env(safe-area-inset-bottom,0px))!important}
+}

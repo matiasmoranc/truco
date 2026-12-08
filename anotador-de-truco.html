@@ -24,6 +24,14 @@
   <style>
     .scorer{margin:24px 0;padding:16px;border:1px solid var(--line);border-radius:16px;background:#ffffff08}
     .scorer [hidden]{display:none!important}
+    .scorer-confirm{max-width:min(340px,calc(100vw - 32px));padding:22px 20px 18px;border:1px solid #e4c77f66;border-radius:18px;background:#123a2b;color:#fff8e8;text-align:center;box-shadow:0 20px 60px #0009}
+    .scorer-confirm::backdrop{background:#0009}
+    .scorer-confirm h2{margin:0 0 8px;font-size:19px;line-height:1.25;color:#ffd65c}
+    .scorer-confirm p{margin:0 0 18px;font-size:15px;opacity:.85}
+    .scorer-confirm-actions{display:flex;flex-direction:column;gap:8px}
+    .scorer-confirm-actions button{min-height:46px;border-radius:12px;font:inherit;font-weight:700;font-size:16px;cursor:pointer}
+    .scorer-confirm-yes{border:0;background:#e05a4a;color:#fff}
+    .scorer-confirm-no{border:1px solid #e4c77f88;background:transparent;color:#fff8e8}
     .scorer-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
     .scorer-head h2{margin:0;font-size:19px;color:var(--gold)}
     .scorer button{font:inherit;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
@@ -85,7 +93,7 @@
   <footer class="footer">Truco Uruguayo · <a href="./reglas.html">Reglas</a> · <a href="./privacidad.html">Privacidad</a> · <a href="./soporte.html">Soporte</a> · <a href="https://trucoargentino.net/">Truco argentino online</a></footer>
 </main>
 <script type="module">
-  import {installScorer} from './scorer.js?v=20261129-audios3';
+  import {installScorer} from './scorer.js?v=20261207-nueva1';
   import {trackUsage} from './visit.js?v=20261115-time1';
   installScorer({document,showView(){},standalone:true,onEvent:(event,extra)=>trackUsage('anotador-web-'+event,extra)});
   document.getElementById('scorer-open-game').addEventListener('click',()=>trackUsage('anotador-web-promo'));

@@ -36,7 +36,7 @@ export function installFriends({$,api,services,getState,toast,tableToInvite,join
   return [button('Agregar',async()=>{const r=(await call('request',{uid:person.uid}))?.relation;toast(r==='friend'?'Ahora son amigos.':'Solicitud enviada a '+person.name+'.');},true)];
  }
  function list(target,items,empty){target.replaceChildren();if(!items.length){if(empty)target.append(el('p','friend-empty',empty));return;}for(const i of items)target.append(i);}
- function badge(){const n=overview.incoming.length;const b=$('friends-badge');if(b){b.hidden=!n;b.textContent=String(n);}}
+ function badge(){const n=overview.incoming.length;for(const id of ['friends-badge','friends-badge-tab']){const b=$(id);if(b){b.hidden=!n;b.textContent=String(n);}}}
  let searchResults=null,searchTimer=null,searchSeq=0;
  const stateOf=uid=>{const p=presence[uid];return p?.state==='lobby'||p?.state==='playing'?p.state:'off';};
  const online=()=>overview.friends.filter(f=>stateOf(f.uid)!=='off');

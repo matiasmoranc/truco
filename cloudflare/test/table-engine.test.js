@@ -432,3 +432,20 @@ test('A flower waiting to answer an envido wakes the table up on time',async()=>
  const room=engine.match.session.room;room.pendingBet={type:'envido',caller:'player1',responder:'player2',stake:2,accepted:0,florAt:1100+700};
  assert.equal(engine.nextDeadline(),1800);
 });
+
+test('A tournament table opened again after its first player left the waiting room',async()=>{
+ const {engine,advance}=setup();
+ await engine.create({uid:'a',name:'Mati'},{id:'t1',stake:0,targetPoints:30,mode:'1v1',secret:null});
+ advance(1000);await engine.act('a',{command:{kind:'cancel'},requestId:'c1'});
+ assert.equal(engine.isFinished(),true);
+ advance(1000);await engine.create({uid:'a',name:'Mati'},{id:'t2',stake:0,targetPoints:30,mode:'1v1',secret:null});
+ assert.equal(engine.match.id,'t2');assert.equal(engine.lobbyEntry().status,'waiting');
+ advance(100);await engine.join({uid:'b',name:'Fede'},{});
+ assert.equal(engine.publicRoom().status,'started');
+});
+
+test('A code whose match is still open is never taken over',async()=>{
+ const {engine}=setup();
+ await engine.create({uid:'a',name:'Mati'},{id:'t1',stake:0,targetPoints:30,mode:'1v1',secret:null});
+ await assert.rejects(engine.create({uid:'b',name:'Fede'},{id:'t2',stake:0,targetPoints:30,mode:'1v1',secret:null}),CodeTakenError);
+});

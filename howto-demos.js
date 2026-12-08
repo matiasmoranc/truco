@@ -91,18 +91,18 @@ const DEMOS={
     faces.forEach((n,i)=>{const [dx,y,r]=spots[i],sx=Math.max(0,up*2-1);place(n,cx+dx,y,r,` scaleX(${sx}) scale(${1+.15*sx})`);n.style.opacity=sx>0?1:0;});
     const on=t>=1.45&&t<4.45;timer.style.opacity=on?1:0;if(on){const left=(4.45-t)/3;timer.style.setProperty('--left',left);timer.querySelector('b').textContent=Math.ceil(left*3);}}};
  }},
- perfil:{title:'Volver a verlas',loop:6.6,build(stage,w){
-  // The lobby header with your profile; tapping it opens "Mi cuenta", where "Funcionalidades" shows these videos.
-  el(stage,'howto-profile','<span>👤</span><b>Tu perfil</b><em>›</em>');
-  const sheet=el(stage,'howto-account','<strong>Mi cuenta</strong><b>Historial de partidas</b><b class="hit">Funcionalidades</b><b>Jugadores bloqueados</b>');
-  const mini=el(stage,'howto-mini','<strong>Funcionalidades</strong><span><b>‹ Anterior</b><b>Siguiente ›</b></span>');
-  const rowY=70+44+40+17;
-  const keys=[[0,w/2+50,296],[.8,52,34],[1.2,52,34],[1.9,w/2+40,250],[2.4,w/2,rowY],[2.9,w/2,rowY],[3.6,w/2+60,296]];
-  return {steps:[['Tocá tu perfil, arriba a la izquierda',0,1.3],['Entrá a Funcionalidades',1.3,3.3],['Ahí volvés a ver estos videos cuando quieras',3.3,9]],
-   keys,taps:[1.0,2.7],
-   frame(t){const open=seg(t,1.1,1.5)*(1-seg(t,3.0,3.3));sheet.style.opacity=open;sheet.style.transform=`translateY(${(1-open)*24}px)`;
-    sheet.querySelector('.hit').classList.toggle('on',t>=2.75);
-    const m=seg(t,3.2,3.6);mini.style.opacity=m;mini.style.transform=`translate(-50%,-50%) scale(${.85+.15*m})`;}};
+ perfil:{title:'Volver a verlas',loop:6.2,build(stage,w){
+  // The lobby with your user at the top right; tapping it opens Mi cuenta, where "Funcionalidades" is the second button.
+  const user=el(stage,'howto-profile','<span>👤</span><b>Tu usuario</b><em>›</em>');
+  el(stage,'howto-lobby','<b>Crear mesa</b><span><i>Aprender</i><i>Anotador</i><i>Amigos</i></span><b class="dim">Lobby Virtual</b>');
+  const sheet=el(stage,'howto-account','<strong>Mi cuenta</strong><b></b><b class="hit">Funcionalidades</b><b></b><b></b><b></b><b></b>');
+  // Second button: top 58 + padding 10 + title 22 + gap 5 + first 26 + gap 5 + half of it 13.
+  const rowY=58+10+22+5+26+5+13;
+  const keys=[[0,w/2-40,296],[1.0,w-58,40],[1.4,w-58,40],[2.1,w/2+50,250],[2.8,w/2+30,rowY+4],[9,w/2+30,rowY+4]];
+  return {steps:[['Tocá tu usuario',0,9]],keys,taps:[1.2],
+   frame(t){user.classList.toggle('glow',t>=.9&&t<1.6);
+    const open=seg(t,1.35,1.75);sheet.style.opacity=open;sheet.style.transform=`translateY(${(1-open)*20}px)`;
+    sheet.querySelector('.hit').classList.toggle('on',t>=2.7);}};
  }},
 };
 export const HOWTO_KEYS=Object.keys(DEMOS).filter(k=>k!=='perfil');
@@ -151,8 +151,9 @@ export function showHowTo(key){
 }
 
 // "Funcionalidades": every demo in a row, with Anterior / Siguiente; the last one shows where to find them again.
-export const FEATURE_KEYS=['anotador','orejear','color','companero','perfil'];
-export function showFeatures({onLast}={}){
+export const ALL_FEATURE_KEYS=['anotador','orejear','color','companero','perfil'];
+export function showFeatures({onLast,withProfile=true}={}){
+ const FEATURE_KEYS=withProfile?ALL_FEATURE_KEYS:ALL_FEATURE_KEYS.filter(k=>k!=='perfil');
  const dialog=document.createElement('dialog');dialog.className='credit-join-dialog sound-howto-dialog howto-dialog features-dialog';
  dialog.setAttribute('aria-labelledby','features-title');
  dialog.innerHTML=`<div class="friends-head"><h2 id="features-title">Funcionalidades</h2><button class="icon-button" type="button" aria-label="Cerrar">×</button></div>

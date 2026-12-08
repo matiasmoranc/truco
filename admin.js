@@ -4,7 +4,7 @@ import {getFunctions,httpsCallable} from 'https://www.gstatic.com/firebasejs/12.
 import {getDatabase,ref,get} from 'https://www.gstatic.com/firebasejs/12.4.0/firebase-database.js';
 import {levelFor,pointsToReach} from './levels.js?v=20261115-people1';
 import {installHouseBot} from './admin-housebot.js?v=2';
-import {installTournaments} from './admin-tournaments.js?v=10';
+import {installTournaments} from './admin-tournaments.js?v=15';
 import {installAds} from './admin-ads.js?v=1';
 import {BAR_DECOR} from './bar3d/decor-list.js?v=1';
 // The same panel also reads Truco Argentino: its adminConsole answers the same actions.
@@ -334,6 +334,7 @@ function legend(){
 }
 // Column chart from plain values or per-platform segments. Every column has a
 // tooltip with the exact numbers; labels thin out on narrow charts.
+let showNewUsers=(()=>{try{return localStorage.getItem('admin-hide-new-users')!=='1';}catch{return true;}})();
 function columns(target,items,{labelEvery=1,showValues=true}={}){
  target.replaceChildren();
  const totals=items.map(item=>item.segments?item.segments.reduce((sum,s)=>sum+s.value,0):item.value);
@@ -600,8 +601,14 @@ function renderMetrics(){
  renderHours();
  // Each day: the players who created their account that day, and the ones who already had one.
  const byDay=new Map(metrics.days.map(d=>[d.day,d]));
- columns($('day-chart'),Array.from({length:30},(_,i)=>{const day=new Date(Date.parse(metrics.today+'T12:00:00Z')-(29-i)*86400000).toISOString().slice(0,10),d=byDay.get(day),total=d?.users||0,fresh=Math.min(total,d?.newUsers||0),old=total-fresh;
-  return {label:shortDay(day),value:total,segments:[{key:'users-new',value:fresh},{key:'users-old',value:old}],tooltip:shortDay(day)+' · '+number(total)+' jugadores únicos\n'+number(fresh)+' se registraron ese día · '+number(old)+' ya registrados',onClick:()=>goVisits({day})};}),{labelEvery:3});
+ // The yellow part (signed up that day) can be hidden from the legend; then each bar is only the ones already registered.
+ const drawDays=()=>columns($('day-chart'),Array.from({length:30},(_,i)=>{const day=new Date(Date.parse(metrics.today+'T12:00:00Z')-(29-i)*86400000).toISOString().slice(0,10),d=byDay.get(day),total=d?.users||0,fresh=Math.min(total,d?.newUsers||0),old=total-fresh;
+  return {label:shortDay(day),value:showNewUsers?total:old,segments:showNewUsers?[{key:'users-new',value:fresh},{key:'users-old',value:old}]:[{key:'users-old',value:old}],tooltip:shortDay(day)+' · '+number(total)+' jugadores únicos\n'+number(fresh)+' se registraron ese día · '+number(old)+' ya registrados',onClick:()=>goVisits({day})};}),{labelEvery:3});
+ const newToggle=$('legend-new');
+ newToggle.classList.toggle('off',!showNewUsers);newToggle.setAttribute('aria-pressed',String(showNewUsers));
+ newToggle.onclick=()=>{showNewUsers=!showNewUsers;try{localStorage.setItem('admin-hide-new-users',showNewUsers?'0':'1');}catch{}
+  newToggle.classList.toggle('off',!showNewUsers);newToggle.setAttribute('aria-pressed',String(showNewUsers));drawDays();};
+ drawDays();
  // Sign-ups per day; a day opens who registered.
  const signupsByDay=metrics.registrations||{};
  columns($('signup-day-chart'),Array.from({length:30},(_,i)=>{const day=new Date(Date.parse(metrics.today+'T12:00:00Z')-(29-i)*86400000).toISOString().slice(0,10),list=signupsByDay[day]||[],n=list.length,counts={};for(const u of list){const k=PLATFORM_LABELS[u.platform]?u.platform:'unknown';counts[k]=(counts[k]||0)+1;}return {label:shortDay(day),value:n,segments:[...platformSegments(counts),{key:'unknown',value:counts.unknown||0}],tooltip:platformTooltip(day,counts,'registrados')+(counts.unknown?'\nSin dato: '+counts.unknown:''),onClick:()=>{goVisits({day});openSignupDetail(day);}};}),{labelEvery:3});

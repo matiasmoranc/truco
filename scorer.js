@@ -44,7 +44,25 @@ export function installScorer({document,storage=globalThis.localStorage,showView
   }
   $('open-scorer')?.addEventListener('click',()=>{onEvent('open');if(match&&now()-match.startedAt>=86400000){match=null;save();}render();showView('scorer-view');screen.setActive(true);});
   $('scorer-back')?.addEventListener('click',()=>{screen.setActive(false);showView('welcome-view');});
-  $('scorer-new').addEventListener('click',()=>{match=null;save();render();});
+  const startOver=()=>{match=null;save();render();};
+  // A match with points and no winner yet asks before the points are lost.
+  function confirmNew(){
+    let dialog=$('scorer-confirm');
+    if(!dialog){
+      dialog=document.createElement('dialog');dialog.id='scorer-confirm';dialog.className='scorer-confirm';
+      dialog.setAttribute('aria-labelledby','scorer-confirm-title');
+      dialog.innerHTML='<h2 id="scorer-confirm-title">¿Seguro que querés empezar una partida nueva?</h2><p>Se borrarán los puntos anotados.</p><div class="scorer-confirm-actions"><button type="button" class="scorer-confirm-yes">Empezar nueva</button><button type="button" class="scorer-confirm-no">Seguir con esta</button></div>';
+      dialog.querySelector('.scorer-confirm-yes').addEventListener('click',()=>{dialog.close();startOver();});
+      dialog.querySelector('.scorer-confirm-no').addEventListener('click',()=>dialog.close());
+      dialog.addEventListener('click',event=>{if(event.target===dialog)dialog.close();});
+      ($('scorer-view')||document.body).append(dialog);
+    }
+    if(typeof dialog.showModal==='function')dialog.showModal();else startOver();
+  }
+  $('scorer-new').addEventListener('click',()=>{
+    const unfinished=match&&match.scores.some(n=>n>0)&&!match.scores.some(n=>n===match.target);
+    if(unfinished)confirmNew();else startOver();
+  });
   document.querySelectorAll('[data-scorer-target]').forEach(button=>button.addEventListener('click',()=>{match={target:Number(button.dataset.scorerTarget),scores:[0,0],startedAt:now(),names:[0,1].map(team=>$('scorer-people')?.hidden===false&&$('scorer-person-'+team)?.value||DEFAULT_NAMES[team])};save();render();onEvent('start',{target:match.target});}));
   $('scorer-share')?.addEventListener('click',()=>{if(!match||!onShare)return;onEvent('share');const winner=match.scores.findIndex(n=>n===match.target);onShare({target:match.target,sides:[0,1].map(team=>({name:sideName(team),points:match.scores[team],winner:team===winner}))});});
   if(standalone){if(match&&now()-match.startedAt>=86400000){match=null;save();}render();screen.setActive(true);}

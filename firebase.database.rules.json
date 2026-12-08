@@ -75,6 +75,12 @@
         ".write": false
       }
     },
+    "tournamentNudges": {
+      "$uid": {
+        ".read": "auth != null && auth.uid == $uid",
+        ".write": false
+      }
+    },
     "tableInvites": {
       "$uid": {
         ".read": "auth != null && auth.uid == $uid && root.child('userAccess').child(auth.uid).child('blocked').val() != true",
@@ -112,7 +118,33 @@
     },
     "tournaments": {
       "$tid": {
-        ".read": "auth != null && root.child('tournamentAccess').child($tid).child(auth.uid).exists()",
+        ".read": "auth != null && (root.child('tournamentAccess').child($tid).child(auth.uid).exists() || (root.child('publicTournaments').child($tid).exists() && (root.child('tournamentSection').child('everyone').val() === true || root.child('tournamentViewers').child(auth.uid).exists())))",
+        ".write": false
+      }
+    },
+    "tournamentSection": {
+      ".read": "auth != null",
+      ".write": false
+    },
+    "tournamentViewers": {
+      "$uid": {
+        ".read": "auth != null && auth.uid == $uid",
+        ".write": false
+      }
+    },
+    "publicTournaments": {
+      ".read": "auth != null && (root.child('tournamentSection').child('everyone').val() === true || root.child('tournamentViewers').child(auth.uid).exists())",
+      ".write": false
+    },
+    "tournamentTables": {
+      "$tid": {
+        ".read": "auth != null && (root.child('tournamentSection').child('everyone').val() === true || root.child('tournamentViewers').child(auth.uid).exists())",
+        ".write": false
+      }
+    },
+    "cups": {
+      "$uid": {
+        ".read": "auth != null && auth.uid == $uid",
         ".write": false
       }
     },

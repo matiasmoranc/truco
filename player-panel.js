@@ -1,4 +1,4 @@
-export function installPlayerPanel({document,api,getState,versus=null,openCard=null,profiles=null}){
+export function installPlayerPanel({document,api,getState,versus=null,openCard=null,profiles=null,cups=null}){
  const $=id=>document.getElementById(id);
  const node=(tag,text,cls)=>{const n=document.createElement(tag);n.textContent=text;if(cls)n.className=cls;return n;};
  const dialog=document.createElement('dialog');dialog.className='player-overlay';
@@ -18,6 +18,9 @@ export function installPlayerPanel({document,api,getState,versus=null,openCard=n
    for(const [label,value] of [['Partidas ganadas',won],['Partidas perdidas',lost],['Porcentaje de victorias',percentage+'%']]){
     const box=node('div','','player-stat');box.append(node('strong',String(value)),node('small',label));stats.append(box);
    }
+   // The tournaments won (null: not shown).
+   const cupCount=cups?await cups().catch(()=>null):null;if(token!==generation)return;
+   if(cupCount!=null){const box=node('div','','player-stat player-cups');box.append(node('strong',String(cupCount)),node('small',cupCount===1?'Copa ganada':'Copas ganadas'));stats.append(box);}
    const general=node('div','','player-tab-panel');general.append(stats);
    if(!versus){body.append(general);return;}
    // Two tabs: everything, or against each friend.

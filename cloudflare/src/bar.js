@@ -168,14 +168,17 @@ export class Bar extends DurableObject{
    this.others(ws,{t:'walker',walker:this.walker(person)});
   }catch(error){send(ws,{t:'res',id:message.id,ok:false,error:error.message});}
  }
- // The tournament someone is signed up in (myTournaments/{uid} → tournaments/{tid}): one being played first,
- // else one still open; null when none. Local development: a dev account with "torneo" in its id is in 'dev'.
+ // The tournament room someone goes into (myTournaments/{uid} → tournaments/{tid}), open or being played;
+ // null when none. Local development: a dev account with "torneo" in its id is in 'dev'.
  async tourneyOf(db,uid){
   if(this.env.DEV_MODE==='1')return /torneo/i.test(uid)?'dev':null;
   try{
    const mine=Object.keys((await db.get('myTournaments/'+uid))||{}).filter(tid=>/^[A-Za-z0-9_-]{1,40}$/.test(tid)).slice(0,10);
-   const found=await Promise.all(mine.map(async tid=>{const [status,me]=await Promise.all([db.get('tournaments/'+tid+'/status'),db.get('tournaments/'+tid+'/players/'+uid)]);return me&&['playing','open'].includes(status)?{tid,status}:null;}));
-   const list=found.filter(Boolean);return (list.find(x=>x.status==='playing')||list[0])?.tid||null;
+   // Everyone the tournament was opened to can go into its room (from "Lobby virtual" on its card, before signing
+   // up too); one the person plays first, then one being played, then one they signed up in.
+   const found=await Promise.all(mine.map(async tid=>{const [status,me]=await Promise.all([db.get('tournaments/'+tid+'/status'),db.get('tournaments/'+tid+'/players/'+uid)]);return ['playing','open'].includes(status)?{tid,status,me:!!me}:null;}));
+   const list=found.filter(Boolean),rank=x=>(x.me&&x.status==='playing'?0:x.status==='playing'?1:x.me?2:3);
+   return list.sort((a,b)=>rank(a)-rank(b))[0]?.tid||null;
   }catch(error){console.warn('bar tourney',error.message);return null;}
  }
  // People who blocked each other in the game do not hear each other in the bar either.
