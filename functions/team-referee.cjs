@@ -2,7 +2,7 @@
 const crypto=require('node:crypto');
 const SEATS=['player1','player2','player3','player4'];
 // A teammate's flower is sung this long after the first one, so both calls are seen.
-const FLOR_FOLLOW_MS=1500;
+const FLOR_FOLLOW_MS=1000;
 const team=p=>['player1','player3'].includes(p)?'player1':'player2';
 const opponent=t=>t==='player1'?'player2':'player1';
 const ordered=first=>{const i=SEATS.indexOf(first);return [...SEATS.slice(i),...SEATS.slice(0,i)];};
@@ -130,25 +130,29 @@ function createTeamReferee(s,{now=Date.now(),deckFactory=deck}={}){
   // A sung flor annuls the envido: a pending one is dropped (only the truco under it stays) and an accepted one is not paid.
   if(pending?.type==='envido'||r.envidoAudit&&!r.envidoAudit.settled){r.envidoAudit=null;feed('La flor anula el envido.');}
   r.flors[p]=true;r.envidoClosed=true;notice(p,'Flor');
-  // Everyone else holding a flower sings it in turn (the partner first), a moment apart; until the last one nobody plays or raises.
-  const around=ordered(p).slice(1),next=[...around.filter(q=>team(q)===team(p)),...around.filter(q=>team(q)!==team(p))].find(canSing);r.florFollow=next?{seat:next,at:now+FLOR_FOLLOW_MS}:null;
-  // A flor already in play: this flower joins it, and on the answering side its holder answers.
-  if(pending?.type==='flor'&&!pending.revealMode){if(team(p)!==pending.callerTeam)pending.responder=responder(team(p),true);return;}
+  // The partner holding a flower sings it a second later; until then nobody plays, calls or answers.
+  followMate(p);
+  // A flor already in play: a flower of the calling side joins it; the rival side's first flower defends it.
+  if(pending?.type==='flor'&&!pending.revealMode){if(team(p)!==pending.callerTeam&&pending.called==='flor'&&!pending.defended)defend(p,pending);return;}
   // No rival can answer with a flower: it scores now.
   if(!members(opponent(team(p))).some(holdsFlor)){r.callNotice.duration=3000;r.florWinner=p;award(team(p),3,'3 puntos por flor');r.florPaid={...(r.florPaid||{}),[p]:3};r.florSettled=true;resume(suspended);checkWin();return;}
   r.pendingBet={id:crypto.randomUUID(),type:'flor',caller:p,callerTeam:team(p),responder:responder(opponent(team(p)),true),stake:3,accepted:0,called:'flor',suspendedBet:suspended};
  }
+ // Only the singer's partner follows on their own. The rival side answers by hand: it defends (FLOR)
+ // or attacks (con flor envido, contra flor al resto).
+ function followMate(p){const mate=ordered(p).slice(1).find(q=>team(q)===team(p)&&canSing(q));r.florFollow=mate?{seat:mate,at:now+FLOR_FOLLOW_MS}:null;}
+ // Defending: the rival sings their flower and the word goes back to the side that sang first, which says
+ // la mía es flor or attacks; whoever defended can then only say quiero or no quiero.
+ function defend(p,b){r.flors[p]=true;b.defended=true;b.caller=p;b.callerTeam=team(p);b.responder=responder(opponent(team(p)),true);b.id=crypto.randomUUID();notice(p,'Flor');followMate(p);}
  // The player whose turn it is (to play, or to answer a call) sings their flower now; the first flor opens it, the rest answer as usual.
  function autoFlor(){if(r.status!=='started'||r.resolvingTrick||r.pendingNextHand||Object.keys(r.flors||{}).length||r.florSettled)return;const b=r.pendingBet;if(b?.revealMode||b?.type==='flor')return;const p=b?b.responder:r.turn;if(!p||!canSing(p))return;
   // Answering an envido, the flower waits a second so the caller first sees their own call.
   if(b?.type==='envido'&&p===b.responder){if(!Number.isFinite(b.florAt))b.florAt=now+1000;if(now<b.florAt)return;}
-  flor(p);singBotFlors();}
+  flor(p);}
  // The teammate's flower that follows a sung flor; until then the table waits (see action).
- function followFlor(force=false){const f=r.florFollow;if(!f||(!force&&now<f.at))return;r.florFollow=null;if(r.status==='started'&&!r.pendingBet?.revealMode&&canSing(f.seat)){flor(f.seat);singBotFlors();}}
- // Bots holding a flower sing it the moment another flor is sung, before any card.
- function singBotFlors(){for(const q of ordered(r.mano||'player1')){if(r.status!=='started')return;if(String(r.players?.[q]?.uid||'').startsWith('bot:')&&canSing(q))flor(q);}}
+ function followFlor(force=false){const f=r.florFollow;if(!f||(!force&&now<f.at))return;r.florFollow=null;if(r.status==='started'&&!r.pendingBet?.revealMode&&canSing(f.seat))flor(f.seat);}
  function call(p,v,timedOut=false){const b=r.pendingBet;
-  if(v==='flor'){flor(p);singBotFlors();return;}
+  if(v==='flor'){flor(p);return;}
   if(['yes','no','raise'].includes(v)||v.startsWith('raise-')){if(!b||b.responder!==p||b.revealMode)throw new Error('Le corresponde responder a la mano del equipo.');
    if(b.type!=='flor'&&canSing(p)&&!timedOut)throw new Error('Tenés flor. Cantala antes de responder.');
    // As in 1v1, a simple flor is not declined by someone holding a flower: they sing it or raise.
@@ -159,12 +163,16 @@ function createTeamReferee(s,{now=Date.now(),deckFactory=deck}={}){
     if(b.type==='truco'&&v==='raise'&&b.stake<4){r.trucoLevel=b.stake;b.stake++;b.called=b.stake===3?'retruco':'vale4';}
     else if(b.type==='envido'&&envidoRaiseKinds(b).includes(v.slice(6))){b.accepted=b.stake;b.called=v.slice(6);b.calls=[...(b.calls||[]),b.called];b.stake=envidoStake(b.called,b.stake);}
     else if(b.type==='flor'&&['raise-conflor','raise-faltaflor'].includes(v)&&b.called==='flor'){b.accepted=b.stake;b.called=v==='raise-conflor'?'conflor':'falta';b.stake=b.called==='falta'?r.targetPoints:5;}
+    // Con flor envido can still go up to contra flor al resto, unless the one answering already defended.
+    else if(b.type==='flor'&&v==='raise-faltaflor'&&b.called==='conflor'&&!b.defended){b.accepted=b.stake;b.called='falta';b.stake=r.targetPoints;}
     else throw new Error('No se puede subir ese canto.');
-    b.caller=p;b.callerTeam=team(p);b.responder=responder(opponent(team(p)),b.type==='flor',b.type);b.id=crypto.randomUUID();notice(p,b.type==='truco'?b.stake===3?'Retruco':'Vale cuatro':b.called==='conflor'?'Con flor envido':b.called==='falta'?(b.type==='flor'?'Contra flor al resto':'Falta envido'):b.called==='real'?'Real envido':'Envido');return;
+    b.caller=p;b.callerTeam=team(p);b.responder=responder(opponent(team(p)),b.type==='flor',b.type);b.id=crypto.randomUUID();if(b.type==='flor')followMate(p);notice(p,b.type==='truco'?b.stake===3?'Retruco':'Vale cuatro':b.called==='conflor'?'Con flor envido':b.called==='falta'?(b.type==='flor'?'Contra flor al resto':'Falta envido'):b.called==='real'?'Real envido':'Envido');return;
    }
    if(b.type==='truco'){r.trucoLevel=b.stake;r.lastTrucoTeam=b.callerTeam;r.pendingBet=null;notice(p,'Quiero');}
    else if(b.type==='flor'){
     // Two or more flowers: declared from the mano, each one beats the best so far or says son buenas.
+    // The rival's first FLOR defends: the side that sang first answers next.
+    if(b.called==='flor'&&!b.defended&&b.callerTeam!==team(p)){defend(p,b);return;}
     const order=ordered(r.mano).filter(q=>active(q)&&r.flors[q]!=null);
     if(order.length>=2&&b.called==='flor'){r.florDeferred=b.stake;r.envidoClosed=true;notice(p,'La mía es flor');resume(b.suspendedBet);return;}
     if(order.length<2)resolveSide(true);else{b.revealMode=true;b.reveals={};b.order=order;b.revealTurn=order[0];b.responder=order[0];notice(p,'Quiero');}
@@ -250,7 +258,7 @@ const beatsLead=(b,p,n)=>{const lead=leadSeat(b);return !lead||n>b.reveals[lead]
  function action(p,c){if(!SEATS.includes(p))throw new Error('Jugador inválido.');const handBefore=r.handNumber;advance(false);if(c.kind!=='draw'&&handBefore!=null&&r.handNumber!==handBefore)return advance();if(c.kind==='draw'){if(r.status!=='drawing'||r.openingDraw.cards[p])throw new Error('El sorteo cambió.');r.openingDraw.cards[p]=s.drawPool.shift();if(SEATS.every(q=>r.openingDraw.cards[q]))r.openingDraw.resolveAt=now+2000;return advance();}
   // A tap that arrives just after a pause began (a fold, a timeout, a finished trick) is simply dropped.
   if(r.status!=='started'||r.resolvingTrick||r.pendingNextHand){if(r.status==='started'||r.status==='revealing'||r.status==='complete')return advance();throw new Error('Esperá a que termine la pausa.');}if(!active(p))return advance();// While the partner's flower is about to be sung, nobody plays, calls or answers.
-  if(c.kind!=='team-signal'&&r.florFollow&&now<r.florFollow.at&&!(c.kind==='call'&&c.value==='flor'&&(canSing(p)||r.flors?.[p]!=null)))throw new Error('Esperá un momento: se está cantando flor.');if(c.kind==='team-signal')signal(p,c.value);else if(c.kind==='play')play(p,c.cardId);else if(c.kind==='call')call(p,c.value);else if(c.kind==='fold'){fold(p);followToDeck(p);}else if(c.kind==='declare')declare(p,c.value,c.good===true);else throw new Error('Acción inválida.');return advance();}
+  if(c.kind!=='team-signal'&&r.florFollow&&now<r.florFollow.at&&!(c.kind==='call'&&c.value==='flor'&&(p===r.florFollow.seat||r.flors?.[p]!=null)))throw new Error('Esperá un momento: se está cantando flor.');if(c.kind==='team-signal')signal(p,c.value);else if(c.kind==='play')play(p,c.cardId);else if(c.kind==='call')call(p,c.value);else if(c.kind==='fold'){fold(p);followToDeck(p);}else if(c.kind==='declare')declare(p,c.value,c.good===true);else throw new Error('Acción inválida.');return advance();}
  return {action,advance,start:()=>{deal('player4');r.openingDraw=null;delete s.drawPool;clock();return s;}};
 }
 module.exports={SEATS,team,nextSeat,ordered,piece,strength,flower,florValue,envido,envidoCards,settledTricks,newTeamSession,createTeamReferee};

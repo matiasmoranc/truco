@@ -382,3 +382,22 @@ test('A flor that wins the match shows "Flor" for 3 seconds before the flower an
  createReferee(t,{now:200}).action('player1',{kind:'call',value:'flor'});
  assert.equal(t.room.scores.player1,3);assert.equal(t.room.pendingNextHand??null,null);assert.equal(t.room.turn,'player1');
 });
+test('1v1: whoever defended a flor with FLOR can only say quiero or no quiero to the con flor envido that follows',()=>{
+ const s=florFixture(true);
+ createReferee(s,{now:200}).action('player1',{kind:'play',cardId:'♣-1'});
+ createReferee(s,{now:400}).action('player2',{kind:'call',value:'yes'});
+ createReferee(s,{now:500}).action('player1',{kind:'call',value:'raise-conflor'});
+ assert.equal(s.room.pendingBet.called,'conflor');assert.equal(s.room.pendingBet.responder,'player2');assert.equal(s.room.pendingBet.defended,true);
+ // Going up is not an answer for them: the call stays as it was.
+ try{createReferee(s,{now:600}).action('player2',{kind:'call',value:'raise-faltaflor'});}catch{}
+ assert.equal(s.room.pendingBet.called,'conflor');assert.equal(s.room.pendingBet.responder,'player2');
+ createReferee(s,{now:700}).action('player2',{kind:'call',value:'no'});assert.equal(s.room.scores.player1,3);
+});
+test('1v1: attacking a flor with con flor envido still lets the first flor go up to contra flor al resto',()=>{
+ const s=florFixture(true);
+ createReferee(s,{now:200}).action('player1',{kind:'play',cardId:'♣-1'});
+ createReferee(s,{now:400}).action('player2',{kind:'call',value:'raise-conflor'});
+ assert.equal(s.room.pendingBet.responder,'player1');assert.ok(!s.room.pendingBet.defended);
+ createReferee(s,{now:500}).action('player1',{kind:'call',value:'raise-faltaflor'});
+ assert.equal(s.room.pendingBet.called,'falta');assert.equal(s.room.pendingBet.responder,'player2');
+});

@@ -210,11 +210,15 @@ export function installTeamTable({$,getState,command,runAction,renderPlayerHand,
    // Holding an unsung flor, the only answer is to sing it: no envido, no quiero / no quiero yet.
    const owesFlor=pending&&!pending.revealMode&&pending.responder===p&&pending.type!=='flor'&&mayFlor;
    if(owesFlor)add('flor','FLOR',true);
-   else if(pending&&!pending.revealMode&&pending.responder===p){const florHolder=pending.type==='flor'&&pending.called==='flor'&&(r.flors?.[p]!=null||hasFlor(r,s.hand));add('yes',florHolder?'LA MÍA ES FLOR':'QUIERO',true);
+   else if(pending&&!pending.revealMode&&pending.responder===p){const florHolder=pending.type==='flor'&&pending.called==='flor'&&(r.flors?.[p]!=null||hasFlor(r,s.hand));add('yes',florHolder?(pending.defended?'LA MÍA ES FLOR':'FLOR'):'QUIERO',true);
     // Holding a flower, a plain flor is answered with yours or a raise, never declined.
-    if(!florHolder)add('no','NO QUIERO');if(pending.type==='truco'){if(pending.stake<4)add('raise',pending.stake===2?'RETRUCO':'VALE 4');if(!r.envidoClosed&&!(r.trucoLevel>1)&&(r.playedBy?.[p]||0)===0){for(const [k,l] of envidoCallsFor(r))add(k,l);}}if(pending.type==='envido'){const calls=pending.calls?.length?pending.calls:[pending.called||'envido'];if(!calls.includes('falta')){if(oneToWin(r))add('raise-falta','FALTA');else if(!twoToWin(r)){if(!calls.includes('real'))add('raise-envido','ENVIDO');add('raise-real','REAL');add('raise-falta','FALTA');}}}if(pending.type==='flor'&&pending.called==='flor'){add('raise-conflor','CON FLOR ENVIDO');add('raise-faltaflor','CONTRA FLOR AL RESTO');}}
+    if(!florHolder)add('no','NO QUIERO');if(pending.type==='truco'){if(pending.stake<4)add('raise',pending.stake===2?'RETRUCO':'VALE 4');if(!r.envidoClosed&&!(r.trucoLevel>1)&&(r.playedBy?.[p]||0)===0){for(const [k,l] of envidoCallsFor(r))add(k,l);}}if(pending.type==='envido'){const calls=pending.calls?.length?pending.calls:[pending.called||'envido'];if(!calls.includes('falta')){if(oneToWin(r))add('raise-falta','FALTA');else if(!twoToWin(r)){if(!calls.includes('real'))add('raise-envido','ENVIDO');add('raise-real','REAL');add('raise-falta','FALTA');}}}if(pending.type==='flor'&&pending.called==='flor'){add('raise-conflor','CON FLOR ENVIDO');add('raise-faltaflor','CONTRA FLOR AL RESTO');}
+    // Whoever defended with FLOR can no longer go up: only quiero or no quiero.
+    if(pending.type==='flor'&&pending.called==='conflor'&&!pending.defended)add('raise-faltaflor','CONTRA FLOR AL RESTO');}
    // Someone sang flor, or an envido is waiting: anyone else holding one sings it now, turn or not.
-   if(mayFlor&&(Object.keys(r.flors||{}).length||pending?.type==='envido')&&!pending?.revealMode&&!buttons.some(b=>b.includes('data-team-action="flor"')))add('flor','FLOR',true);
+   // Against the rival's flor, the team answers it (FLOR or a raise) through whoever must respond.
+   const rivalFlor=pending?.type==='flor'&&pending.callerTeam!==mineTeam;
+   if(mayFlor&&!rivalFlor&&(Object.keys(r.flors||{}).length||pending?.type==='envido')&&!pending?.revealMode&&!buttons.some(b=>b.includes('data-team-action="flor"')))add('flor','FLOR',true);
   }
   const signalButtons=playing&&!pending&&!r.folded?.[p]&&r.turn!==p&&playerTeam(r.turn)===mineTeam&&!r.folded?.[r.turn]&&teamPie(r,p)===p;
   const signaled=r.teamSignal?.to===r.turn&&r.teamSignal.handNumber===r.handNumber&&r.teamSignal.trickNo===r.trickNo;

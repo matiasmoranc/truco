@@ -116,7 +116,7 @@ function answers(s,p,random,memory){
   const value=florValue(s.originals?.[p]||[],r.muestra);
   if(b.single||b.called==='flor'){if(value>=37)moves.push(call('raise-conflor'));return [...moves,call('yes'),call('raise-faltaflor'),call('no')];}
   const need=b.called==='conflor'?32:35;
-  if(b.called==='conflor'&&value>=38)moves.push(call('raise-faltaflor'));
+  if(b.called==='conflor'&&!b.defended&&value>=38)moves.push(call('raise-faltaflor'));
   return [...moves,...(value>=need?[call('yes'),call('no')]:[call('no'),call('yes')])];
  }
  return [call('no'),call('yes')];

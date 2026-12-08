@@ -20,7 +20,8 @@ const canOpenEnvido=(r,p)=>r.trickNo===1&&!r.envidoClosed&&!(Number(r.trucoLevel
 const isPie=(r,p)=>ordered(r.mano).filter(q=>team(q)===team(p)&&!r.folded?.[q]).at(-1)===p;
 const owesFlor=(s,p)=>!s.room.florClosed&&(s.room.playedBy?.[p]||0)===0&&s.room.flors?.[p]==null&&flower(s.originals?.[p]||[],s.room.muestra);
 // Someone sang flor (or an envido waits) and no card followed yet: every other flower is sung now.
-const florWindow=(s,p)=>(Object.keys(s.room.flors||{}).length>0||s.room.pendingBet?.type==='envido')&&!s.room.pendingBet?.revealMode&&owesFlor(s,p);
+// Against the rival side's flor there is no window: the one who must respond defends or attacks.
+const florWindow=(s,p)=>(Object.keys(s.room.flors||{}).length>0||s.room.pendingBet?.type==='envido')&&!s.room.pendingBet?.revealMode&&!(s.room.pendingBet?.type==='flor'&&s.room.pendingBet.callerTeam!==team(p))&&owesFlor(s,p);
 
 // Every simulated player wins the trick as cheaply as possible, never overtakes
 // a partner, and otherwise throws its lowest card.
@@ -143,7 +144,7 @@ function answers(s,p,random){
   const ours=[p,partnerOf(p)].filter(q=>!r.folded?.[q]&&(r.flors?.[q]!=null||q===p&&owesFlor(s,p))).map(q=>florValue(s.originals[q],r.muestra));
   if(!ours.length)return [call('no'),call('yes')];
   const best=Math.max(...ours);
-  if(b.called!=='falta'&&best>=FLOR.raise)moves.push(call(b.called==='flor'?'raise-conflor':'raise-faltaflor'));
+  if(b.called!=='falta'&&!(b.called==='conflor'&&b.defended)&&best>=FLOR.raise)moves.push(call(b.called==='flor'?'raise-conflor':'raise-faltaflor'));
   return [...moves,...prefer(best>=(FLOR.accept[b.called]??0),call('yes'),call('no'))];
  }
  return [call('no'),call('yes')];

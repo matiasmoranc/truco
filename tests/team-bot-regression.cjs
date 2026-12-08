@@ -187,11 +187,16 @@ test('After a flor, the others sing theirs before the next card; once a card is 
  // The forgotten flower no longer blocks other calls.
  r.turn='player3';assert.doesNotThrow(()=>ref.action('player3',{kind:'call',value:'truco'}));
 });
-test('A bot holding a flower sings it at once when someone sings flor',()=>{
+test('A rival bot holding a flower does not sing it by itself: it defends (FLOR) or attacks when it must answer',()=>{
  const {s,r,ref}=florTable();
  s.hands.player2=[tcard('♠',1),tcard('♠',4),tcard('♠',7)];s.originals.player2=structuredClone(s.hands.player2);
+ r.players.player2={...r.players.player2,uid:'bot:player2',bot:true};
  ref.action('player1',{kind:'call',value:'flor'});
- assert.equal(r.flors.player2,true);
+ // The partner's flower follows first; the rival bot waits for it.
+ assert.deepEqual(botCommands(s,'player2',()=>.5),[]);ref.action('player3',{kind:'call',value:'flor'});
+ assert.equal(r.flors.player2,undefined);assert.equal(r.pendingBet.responder,'player2');
+ const moves=botCommands(s,'player2',()=>.5);
+ assert.ok(['yes','raise-conflor','raise-faltaflor'].includes(moves[0]?.value),JSON.stringify(moves));assert.ok(!moves.some(m=>m.value==='flor'));
 });
 test('The server tells app and web platforms apart from the request',()=>{
  const {requestPlatform}=require('../functions/activity-service.cjs');
