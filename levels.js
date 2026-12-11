@@ -31,7 +31,7 @@ export const PHOTO_LEVEL=6;
 export const SOUND_MESSAGES=[{id:'fernando',level:2,text:'Andate Fernando!',name:'Audio Viral de Andate Fernando!',src:'assets/sounds/andate-fernando.mp3'},{id:'falta',level:3,text:'Falta envido y truco!',name:'Audio Viral de Falta envido y truco!',src:'assets/sounds/falta-envido-y-truco.mp3'}];
 // Everything a level unlocks, in order, for the level details.
 export function unlocks(){
- return [...ICONS.map(i=>({level:i.level,kind:'icon',id:i.id,name:'Ícono: '+i.name})),...BADGES.map(b=>({level:b.level,kind:'badge',id:b.id,name:b.name})),{level:PHOTO_LEVEL,kind:'photo',id:'photo',name:'Tu foto de perfil'},...SOUND_MESSAGES.map(s=>({level:s.level,kind:'sound',id:s.id,name:s.name}))].sort((a,b)=>a.level-b.level||(a.kind==='badge'?-1:1));
+ return [...ICONS.map(i=>({level:i.level,kind:'icon',id:i.id,name:'Ícono: '+i.name})),...BADGES.map(b=>({level:b.level,kind:'badge',id:b.id,name:b.name})),{level:PHOTO_LEVEL,kind:'photo',id:'photo',name:'Tu foto de perfil'},...SOUND_MESSAGES.map(s=>({level:s.level,kind:'sound',id:s.id,name:s.name})),{level:6,kind:'feature',id:'divisionales',name:'Juego con divisionales'}].sort((a,b)=>a.level-b.level||(a.kind==='badge'?-1:1));
 }
 
 // Points each winning person gets for a finished online game: 1 against a rival of the

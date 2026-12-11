@@ -6,8 +6,9 @@ import {createTableEngine,CodeTakenError} from './table-engine.js';
 import {createDatabase,createDevDatabase,verifyIdToken,playerIdentity,usersBlockEachOther} from './firebase.js';
 import {createFirebaseBank} from './firebase-bank.js';
 import {lobbyStub,bankStub} from './routing.js';
-import {levelAwards,DIAMOND_TENTHS} from '../../levels.js';
+import {levelAwards,levelFor,DIAMOND_TENTHS} from '../../levels.js';
 import {weekKey} from './bar-core.js';
+import {applyResult,divisionPlayers,DIVISION_LEVEL} from '../../divisions.js';
 import chatLog from '../../functions/chat-log.cjs';
 import {openRefusal,busyElsewhere} from './open-tourney.js';
 import botSeat from '../../functions/bot-seat.cjs';
@@ -224,10 +225,12 @@ export class TableRoom extends DurableObject{
   const promise=playerIdentity(this.db,uid);this.identities.set(uid,{promise,at:Date.now()});
   promise.catch(()=>this.identities.delete(uid));return promise;
  }
- // A 1 vs 1 between two people who already finished a game against each other starts with their notebook
- // on the table (friends, strangers or a bot of the house; the first time, nothing). A failed read just skips it.
+ // A 1 vs 1 between two people always starts with their notebook on the table (0 a 0 the first time).
+ // Against a bot of the house only if they already finished a game. A failed read just skips it.
  async friendsWithHost(uid){
-  const m=this.engine.match;if(!m||m.mode==='2v2'||!m.player1||m.player1===uid||!this.bank.playedTogether)return false;
+  const m=this.engine.match;if(!m||m.mode==='2v2'||!m.player1||m.player1===uid)return false;
+  if(!isHouseUid(m.player1)&&!String(m.player1).startsWith('bot:')&&!isHouseUid(uid))return true;
+  if(!this.bank.playedTogether)return false;
   try{return !!(await this.bank.playedTogether(uid,m.player1));}catch{return false;}
  }
  // A bot of the house just sat down at my table: if I already finished a game against that same bot
@@ -276,6 +279,7 @@ export class TableRoom extends DurableObject{
   const m=this.engine.match,award=m?.status==='settled'&&m.id!==this.awarded?m:null;if(award)this.awarded=m.id;
   await this.ctx.storage.put('state',{code:this.code,lastLobby:this.lastLobby,awarded:this.awarded||null,tournament:this.tournament||null,...this.engine.snapshot()});
   if(award)this.ctx.waitUntil(this.awardLevels(award).catch(error=>console.error('level award failed',this.code,error)));
+  if(award)this.ctx.waitUntil(this.awardDivisions(award,!!t).catch(error=>console.error('division award failed',this.code,error)));
   if(t?.result&&!t.reported)this.ctx.waitUntil(this.reportTournament());
   // If the lobby did not get it, the next commit tries again (lastLobby goes back to what the lobby has).
   if(lobbyChanged)this.ctx.waitUntil(lobbyStub(this.env).fetch('https://lobby/update',{method:'POST',body:JSON.stringify({code:this.code,room:lobbyRoom,live})}).then(r=>{if(!r.ok)throw new Error('status '+r.status);}).catch(error=>{console.error('lobby update failed',error);if(this.lastLobby===entry)this.lastLobby=previousLobby;}));
@@ -292,6 +296,19 @@ export class TableRoom extends DurableObject{
   {await this.db.transaction('levels/'+uid,current=>({...(current||{}),points:(Number(current?.points)||0)+points,wins:(Number(current?.wins)||0)+1,updatedAt:Date.now()}));
    // This week's wins too, for the board in the BAR (weeklyWins/{monday}/{uid}).
    await this.db.transaction('weeklyWins/'+weekKey(Date.now())+'/'+uid,current=>(Number(current)||0)+1).catch(error=>console.error('weekly win',error));}
+ }
+ // Divisionales: a finished online 1 vs 1 between two people of level 10 or more adds the game to each one's season
+ // (once per game, see divisionAwards/{id}; the rules are in divisions.js).
+ async awardDivisions(m,tournament){
+  const people=divisionPlayers(m,{tournament});if(!people)return;
+  // Both must be level DIVISION_LEVEL (6) or more (their level before this game's points).
+  const levels=await Promise.all(people.map(async p=>levelFor(Number(await this.db.get('levels/'+p.uid+'/points'))||0).level));
+  if(levels.some(level=>level<DIVISION_LEVEL))return;
+  const first=await this.db.transaction('divisionAwards/'+m.id,current=>current?undefined:{at:Date.now(),code:this.code});
+  if(!first.committed)return;
+  const now=Date.now();
+  // Each one against the other: after 2 games with that person in this divisional, the game does not count for them.
+  for(const {uid,won} of people){const rival=people.find(p=>p.uid!==uid).uid;await this.db.transaction('divisions/'+uid,current=>applyResult(current,won,now,rival));}
  }
  async arm(){
   let at=this.engine.nextDeadline();

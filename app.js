@@ -1,10 +1,11 @@
 import './chat-moderation.js?v=20261013-moderation1';
 import { visitPlatform,takeVisit,markTestDevice,markGuestVisit,trackUsage,journeyStep } from './visit.js?v=20261115-time1';
-import { installFriends } from './friends.js?v=20261207-isla1';
-import { installPlayerPanel } from './player-panel.js?v=20261209-copas1';
-import { createVersus,installMatchNotebook,installFriendCard } from './friend-notebook.js?v=20261130-cuaderno2';
-import { installTournamentScreen } from './tournament-ui.js?v=20261209-abierto1';
-import { installAdsBanner } from './ads-banner.js?v=20261203-ads2';
+import { installFriends } from './friends.js?v=20261209-invitar1';
+import { installPlayerPanel } from './player-panel.js?v=20261211-div2';
+import { installDivisions } from './divisions-ui.js?v=20261211-niv6';
+import { createVersus,installMatchNotebook,installFriendCard } from './friend-notebook.js?v=20261211-div1';
+import { installTournamentScreen } from './tournament-ui.js?v=20261211-div3';
+import { installAdsBanner } from './ads-banner.js?v=20261209-ads4';
 import { installAppReview } from './app-review.js?v=20261209-review4';
 import { installScorer,renderCompactTally } from './scorer.js?v=20261207-nueva1';
 import { installActivity } from './activity.js?v=20261010-adminstats32';
@@ -15,9 +16,9 @@ import {installTeamTable,TEAM_SEATS,playerTeam,positionDealerDeck,renderTeamLobb
 import {installTablePeople} from './table-people.js?v=20261112-qa1';
 import {createLiveTables,LiveError,LIVE_SERVER_URL} from './live-tables.js?v=20261112-qa1';
 import {installMatchPhoto} from './share-photo.js?v=20261027-photo2';
-import {installProfiles,SOUND_MESSAGES} from './profile-level.js?v=20261115-people1';
+import {installProfiles,SOUND_MESSAGES} from './profile-level.js?v=20261211-niv6';
 import {showHowTo,showFeatures,featureTour} from './howto-demos.js?v=20261205-func2';
-import {installIosPromo} from './ios-promo.js?v=20261112-qa1';
+import {installIosPromo} from './ios-promo.js?v=20261211-sinya';
 import {CARD_SIGNS,signFaceSvg} from './card-signs.js?v=20261109-signs3';
 const FIREBASE_VERSION = '12.4.0';
 const $ = (id) => document.getElementById(id);
@@ -308,7 +309,7 @@ function endChatState(){
   return {messages:matchChat.messages||[],pending:matchChat.pendingOwn||[],sending:!!matchChat.sending,unavailable,gone};
 }
 function sendEndChat(text){return sendMatchChat(null,text,true);}
-function showView(id) { if(id==='game-view')journeyStep('played'); if(!$(id).classList.contains('active'))clearToast(); if(id!=='game-view'){state.preparingRoom=null;$('game-view').classList.remove('table-preparing');}document.documentElement.classList.remove('opening-invitation'); views.forEach((name) => $(name).classList.toggle('active', name === id)); document.querySelectorAll('.tab-island-item').forEach(tab=>tab.classList.toggle('active',tab.dataset.view===id)); placeIslandPill(); if(id!=='game-view'){closeMatchChat(true);closeTableTips();} if(id==='welcome-view'){requestAnimationFrame(showLobbyOnboarding);setTimeout(maybeShowFeatures,1500);} }
+function showView(id) { document.getElementById('tab-island')?.classList.remove('compact'); if(id==='game-view')journeyStep('played'); if(!$(id).classList.contains('active'))clearToast(); if(id!=='game-view'){state.preparingRoom=null;$('game-view').classList.remove('table-preparing');}document.documentElement.classList.remove('opening-invitation'); views.forEach((name) => $(name).classList.toggle('active', name === id)); document.querySelectorAll('.tab-island-item').forEach(tab=>tab.classList.toggle('active',tab.dataset.view===id)); placeIslandPill(); if(id!=='game-view'){closeMatchChat(true);closeTableTips();} if(id==='welcome-view'){requestAnimationFrame(showLobbyOnboarding);setTimeout(maybeShowFeatures,1500);} }
 function liveActionsBlocked(){
   return !!(state.room&&!state.localGame&&!state.room.tableClosed&&(navigator.onLine===false||!roomTransportConnected()||state.connectionReady!==true));
 }
@@ -478,10 +479,11 @@ function clearToast(){const el=$('toast');clearTimeout(el._timer);el.classList.r
 function makeCode() { return Array.from({length:5}, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random()*32)]).join(''); }
 const callSeen=new Map();
 const receivedCallNotices=new Map();
-let soundEnabled=localStorage.getItem('truco-call-sound')==='on';
+// The voice of the calls starts on (like the sound messages); only the speaker button turns it off.
+let soundEnabled=(()=>{try{return localStorage.getItem('truco-call-sound')!=='off';}catch{return true;}})();
 let voiceUnlocked=false;
 let activeVoiceUtterance=null;
-// The sound messages play unless the player turned the voice off on purpose (the voice itself starts off).
+// The sound messages play unless the player turned the voice off on purpose.
 const chatSoundsMuted=()=>{try{return localStorage.getItem('truco-call-sound')==='off';}catch{return false;}};
 // The Android app speaks the calls with the phone's own voice (its web view has no speech synthesis).
 const nativeVoice=()=>globalThis.trucoNative?.nativeVoice||null;
@@ -771,15 +773,19 @@ async function registerPush(){
 // Levels and profile pictures (profile-level.js); the lobby re-renders when a rival's level arrives.
 // Pictures at the table, player cards and the people on the result screen (table-people.js).
 let tablePeople=null;
-const profiles=installProfiles({$,document,services:firebaseServices,getState:()=>state,toast:message=>toast(message,true,2600),onChange:()=>{if(state.lobbyRooms&&$('welcome-view').classList.contains('active'))renderLobby(state.lobbyRooms);refreshFriends();tablePeople?.refresh();}});
+const profiles=installProfiles({$,document,services:firebaseServices,getState:()=>state,toast:message=>toast(message,true,2600),onChange:()=>{try{divisions.refresh();}catch{}if(state.lobbyRooms&&$('welcome-view').classList.contains('active'))renderLobby(state.lobbyRooms);refreshFriends();tablePeople?.refresh();}});
 // Friends' avatars arrive after the list: redraw it then (friends is installed just below).
 function refreshFriends(){try{if($('friends-view').classList.contains('active'))friends.render();}catch{}}
 // Friends and table invitations (friends.js).
 // Games against each friend: the notebook on the table, the friend's card and the stats tab.
 const versus=createVersus({api:creditApi});
-const friendCard=installFriendCard({document,versus,profiles,onInvite:f=>friends.inviteFriend(f),toast:(message,error=false)=>toast(message,true,2600)});
+// Divisionales: the lobby card, its screen, promotion and champion, and everyone's shields (divisions-ui.js).
+const divisions=installDivisions({$,document,services:firebaseServices,getState:()=>state,myLevel:()=>profiles.mine()?profiles.levelOf(profiles.mine().points).level:0,playerName:()=>$('account-username')?.textContent||'',toast:message=>toast(message,true,3200)});
+const friendCard=installFriendCard({document,versus,profiles,divisions,onInvite:f=>friends.inviteFriend(f),toast:(message,error=false)=>toast(message,true,2600)});
 const friends=installFriends({$,api:creditApi,versus,openCard:f=>friendCard.open(f),services:firebaseServices,getState:()=>state,document,showView,profiles,createTable:()=>{warmGameConnection();configureSetup();},isPlaying:()=>!!state.room&&!state.learning&&$("game-view").classList.contains("active")&&!["waiting","complete"].includes(state.room.status),balance:()=>credits.wallet()?.balance,canClaim:()=>credits.canClaim(),claimCredits:()=>credits.claim(),openLobby:()=>openLobby(),onChange:()=>tablePeople?.refresh(),
   toast:(message,error=false,duration=2600)=>toast(message,true,duration),
+  // Who already sits at my table: they are left out of the invite list.
+  seatedAtTable:()=>Object.values(state.room?.players||{}).map(p=>p?.uid).filter(Boolean),
   tableToInvite:()=>{const room=state.room;if(!state.roomCode||state.localGame||room?.status!=='waiting')return null;
     return {code:state.roomCode,mode:room.mode==='2v2'?'2v2':'1v1',targetPoints:Number(room.targetPoints)||null,stake:Number(room.creditMatch?.stake)||null,password:state.hostTablePassword?.code===state.roomCode?state.hostTablePassword.password:''};},
   joinInvite:async(code,password)=>{
@@ -812,11 +818,11 @@ if(scorerAfterSignIn)$('auth-title').textContent='Iniciá sesión o creá tu cue
 const account=installAccount({api:creditApi,services:firebaseServices,getState:()=>state,rememberName:rememberPlayerName,document,onReady:async()=>{
   journeyStep('entered');
   const initialCredits=credits.start().then(()=>credits.whenReady());
-  loadCreditFunctions().catch(()=>{});activity.start();friends?.start().catch(()=>{});profiles.start().catch(()=>{});registerPush().catch(()=>{});
+  loadCreditFunctions().catch(()=>{});activity.start();friends?.start().catch(()=>{});profiles.start().catch(()=>{});divisions.start().catch(()=>{});registerPush().catch(()=>{});
   await Promise.all([openInitialRoom(),initialCredits]);
   if(scorerAfterSignIn&&!state.room){scorerAfterSignIn=false;history.replaceState(null,'',location.pathname);$('open-scorer').click();}
   else showLobbyOnboarding();
-},onIdentityChange:(...args)=>{friends?.stop();profiles.stop();return resetAccountRoom(...args);},onNameChanged:()=>showView('welcome-view'),onRegistered:uid=>{journeyStep('registered');state.lobbyOnboardingUid=uid;requestAnimationFrame(showLobbyOnboarding);},onGuest:()=>{
+},onIdentityChange:(...args)=>{friends?.stop();profiles.stop();divisions.stop();return resetAccountRoom(...args);},onNameChanged:()=>showView('welcome-view'),onRegistered:uid=>{journeyStep('registered');state.lobbyOnboardingUid=uid;requestAnimationFrame(showLobbyOnboarding);},onGuest:()=>{
   journeyStep('entered');showView('welcome-view');markGuestVisit().catch(()=>{});
   if(scorerAfterSignIn){scorerAfterSignIn=false;history.replaceState(null,'',location.pathname);$('open-scorer').click();}
 },guestAllowed:()=>!new URLSearchParams(location.search).has('mesa'),inRoom:()=>!!state.room&&!$('welcome-view').classList.contains('active')});
@@ -2881,6 +2887,7 @@ function renderGame() {
   // Team tables count down their pauses (tricks, shown flowers and envidos) like 1v1.
   if(state.room.mode==='2v2'){syncPrivateHand();syncMatchChat();renderCallNotice();teamTable.render();tablePeople.decorateTeamSeats();tablePeople.renderEnd();tablePeople.renderSeats();renderTurnTimer();renderRoundPauseTimer();placeMyFlor();finishRoomPreparation();return;}
   try{matchNotebook?.check();}catch(error){console.error('[truco:notebook]',error);}
+  try{divisions?.checkTable(state);}catch(error){console.error('[truco:divisions]',error);}
   $('opponent-hand').classList.remove('hidden');
   $('team-seats')?.remove();
   syncMatchChat();
@@ -5090,16 +5097,23 @@ $('learn-videos-dialog').addEventListener('close',()=>{const video=$('learn-vide
 // Floating island (phones): tap an icon or slide the finger across them; the pill follows the finger
 // and the section opens when the finger lifts. Leaving a section goes through its own back button; the new
 // navigation stops that back button's late lobby load from pulling the player back to the home.
-function openIslandTab(tab){const current=views.find(name=>$(name).classList.contains('active'));if(!tab||current===tab.dataset.view)return;const back={'scorer-view':'scorer-back','learn-view':'learn-back','friends-view':'friends-back'}[current];if(back)$(back).click();if(tab.dataset.open){state.navigationEpoch=(state.navigationEpoch||0)+1;$(tab.dataset.open).click();}placeIslandPill();}
+function openIslandTab(tab){const current=views.find(name=>$(name).classList.contains('active'));if(!tab||current===tab.dataset.view)return;const back={'scorer-view':'scorer-back','learn-view':'learn-back','friends-view':'friends-back'}[current];if(back)$(back).click();if(tab.dataset.open){state.navigationEpoch=(state.navigationEpoch||0)+1;$(tab.dataset.open).click();}placeIslandPill();$('tab-island').classList.remove('compact');}
 function placeIslandPill(tab=document.querySelector('.tab-island-item.active')){const pill=document.querySelector('.tab-island-pill');if(!pill)return;pill.hidden=!tab;if(tab)pill.style.setProperty('--i',[...tab.parentNode.querySelectorAll('.tab-island-item')].indexOf(tab));}
 {
  const island=$('tab-island'),tabs=[...island.querySelectorAll('.tab-island-item')];let sliding=null;
+ // The pill rides under the finger (clamped to the first and last icon) until the finger lifts.
+ const follow=x=>{const pill=island.querySelector('.tab-island-pill'),box=island.getBoundingClientRect(),w=pill.offsetWidth,pad=pill.offsetLeft,scale=box.width/island.offsetWidth||1;pill.style.setProperty('--x',Math.max(0,Math.min((x-box.left)/scale-pad-w/2,w*(tabs.length-1)))+'px');};
+ const mark=tab=>tabs.forEach(t=>t.classList.toggle('under',t===tab));
  const tabAt=x=>tabs.reduce((best,tab)=>{const r=tab.getBoundingClientRect(),d=Math.abs(x-(r.left+r.width/2));return !best||d<best.d?{tab,d}:best;},null)?.tab;
- island.addEventListener('pointerdown',event=>{if(event.button>0)return;sliding={id:event.pointerId,tab:tabAt(event.clientX)};island.setPointerCapture(event.pointerId);island.classList.add('sliding');placeIslandPill(sliding.tab);});
- island.addEventListener('pointermove',event=>{if(sliding?.id!==event.pointerId)return;const tab=tabAt(event.clientX);if(tab!==sliding.tab){sliding.tab=tab;placeIslandPill(tab);navigator.vibrate?.(5);}});
- const finish=(event,open)=>{if(sliding?.id!==event.pointerId)return;const tab=sliding.tab;sliding=null;island.classList.remove('sliding');if(open)openIslandTab(tab);else placeIslandPill();};
+ island.addEventListener('pointerdown',event=>{if(event.button>0)return;sliding={id:event.pointerId,tab:tabAt(event.clientX)};island.setPointerCapture(event.pointerId);placeIslandPill(sliding.tab);follow(event.clientX);mark(sliding.tab);island.classList.add('sliding');});
+ island.addEventListener('pointermove',event=>{if(sliding?.id!==event.pointerId)return;follow(event.clientX);const tab=tabAt(event.clientX);if(tab!==sliding.tab){sliding.tab=tab;placeIslandPill(tab);mark(tab);navigator.vibrate?.(5);}});
+ const finish=(event,open)=>{if(sliding?.id!==event.pointerId)return;const tab=sliding.tab;sliding=null;mark(null);island.classList.remove('sliding');if(open)openIslandTab(tab);else placeIslandPill();};
  island.addEventListener('pointerup',event=>finish(event,true));
  island.addEventListener('pointercancel',event=>finish(event,false));
+ // Scrolling a section down shrinks the island; scrolling up, reaching the top or touching it restores it.
+ const lastTop=new WeakMap();
+ document.addEventListener('scroll',event=>{const el=event.target===document?document.scrollingElement:event.target;if(!el||el.closest?.('dialog'))return;const top=el.scrollTop,prev=lastTop.get(el)??top;lastTop.set(el,top);if(top<24)island.classList.remove('compact');else if(top-prev>6)island.classList.add('compact');else if(prev-top>6)island.classList.remove('compact');},{capture:true,passive:true});
+ island.addEventListener('pointerdown',()=>island.classList.remove('compact'),{capture:true});
  // Keyboards still press the buttons; pointer taps were already handled above.
  tabs.forEach(tab=>tab.addEventListener('click',event=>{if(event.detail===0)openIslandTab(tab);}));
 }
@@ -5396,12 +5410,12 @@ installScorer({document,showView,renderTally:renderCompactTally,onEvent:(event,e
   onShare:score=>matchPhoto.start(()=>score)});
 
 // Mis estadísticas also counts the tournament cups (cups/{uid}): shown once the person has one, or sees the Torneos section.
-installPlayerPanel({document,api:creditApi,getState:()=>state,versus,profiles,openCard:f=>friendCard.open(f),cups:async()=>{
+installPlayerPanel({document,api:creditApi,getState:()=>state,versus,profiles,divisions,openCard:f=>friendCard.open(f),cups:async()=>{
   if(!state.uid)return null;const fb=await firebaseServices();
   const snap=await fb.get(fb.ref(fb.db,'cups/'+state.uid)),n=Object.keys(snap.val()||{}).length;
   return n>0||tournamentScreen?.sectionOn?.()?n:null;
 }});
-const matchNotebook=installMatchNotebook({document,getState:()=>state,relationOf:uid=>friends.relationOf(uid),versus,now:()=>gameTime()});
+const matchNotebook=installMatchNotebook({document,getState:()=>state,relationOf:uid=>friends.relationOf(uid),versus,divisions,now:()=>gameTime()});
 
 // Online features ask a guest to sign in first.
 $('guest-signin-open').addEventListener('click',()=>account.askSignIn());

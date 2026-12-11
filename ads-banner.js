@@ -1,41 +1,80 @@
-// The ads banner of the lobby (first stage: only for the people added in admin → Publicidad and the
-// administrators; adsLive is readable by them only, so a refused read means "not for you").
-// A place with an ad shows its logo and name running; an empty one invites to advertise (publicidad.html).
+// The ads banner of the lobby. Who sees it is chosen in admin → Publicidad (nobody, the list, everyone with an
+// account, or everyone); adsLive is readable only by them, so a refused read means "not for you".
+// It runs the administrator's own ads (adsLive/lobbyAds, each with its colors, font, size, image and text) and the
+// paid ad of the lobby (adsLive/lobby), one after another. With none, it invites to advertise (publicidad.html).
+// The fonts an ad can use. The ones not loaded by the game come from Google Fonts only when an ad uses them.
+export const AD_FONTS={dm:{css:"'DM Sans',sans-serif",google:null},
+ museomoderno:{css:"'MuseoModerno',sans-serif",google:"MuseoModerno:wght@500;700"},
+ montserrat:{css:"'Montserrat',sans-serif",google:"Montserrat:wght@500;800"},
+ poppins:{css:"'Poppins',sans-serif",google:"Poppins:wght@500;700"},
+ fredoka:{css:"'Fredoka',sans-serif",google:"Fredoka:wght@500;700"},
+ bebas:{css:"'Bebas Neue',sans-serif",google:"Bebas+Neue"},
+ oswald:{css:"'Oswald',sans-serif",google:"Oswald:wght@500;700"},
+ anton:{css:"'Anton',sans-serif",google:"Anton"},
+ righteous:{css:"'Righteous',sans-serif",google:"Righteous"},
+ bungee:{css:"'Bungee',sans-serif",google:"Bungee"},
+ playfair:{css:"'Playfair Display',serif",google:null},
+ merriweather:{css:"'Merriweather',serif",google:"Merriweather:wght@400;700"},
+ robotoslab:{css:"'Roboto Slab',serif",google:"Roboto+Slab:wght@500;700"},
+ lobster:{css:"'Lobster',cursive",google:"Lobster"},
+ pacifico:{css:"'Pacifico',cursive",google:"Pacifico"},
+ caveat:{css:"'Caveat',cursive",google:null},
+ marker:{css:"'Permanent Marker',cursive",google:"Permanent+Marker"},
+ system:{css:"system-ui,sans-serif",google:null}};
+const loadedFonts=new Set();
+export function loadAdFont(key){const g=AD_FONTS[key]?.google;if(!g||loadedFonts.has(key))return;loadedFonts.add(key);
+ const l=document.createElement('link');l.rel='stylesheet';l.href='https://fonts.googleapis.com/css2?family='+g+'&display=swap';document.head.append(l);}
+// One ad as the banner shows it; the administrator panel uses it too for its preview.
+export function adItem(ad){
+ const s=document.createElement('span');s.className='ads-item';
+ if(ad.bg){s.style.background=ad.bg;s.classList.add('styled');}
+ if(ad.color)s.style.color=ad.color;
+ const font=AD_FONTS[ad.font]?ad.font:'dm';loadAdFont(font);s.style.fontFamily=AD_FONTS[font].css;
+ const size=Number(ad.size)||15;s.style.fontSize=size+'px';
+ if(ad.logo){const i=new Image();i.src=ad.logo;i.alt='';i.style.height=Math.round(Math.min(36,size*2.1))+'px';s.append(i);}
+ if(ad.title)s.append(Object.assign(document.createElement('b'),{textContent:ad.title}));
+ if(ad.text)s.append(Object.assign(document.createElement('i'),{textContent:ad.text,className:ad.title?'':'alone'}));
+ return s;
+}
+export function liveLobbyAds(live,now=Date.now()){
+ const own=Object.values(live?.lobbyAds||{}).filter(a=>a&&a.on!==false&&!(Number(a.until)>0&&Number(a.until)<=now)).sort((a,b)=>(a.createdAt||0)-(b.createdAt||0));
+ const paid=live?.lobby&&Number(live.lobby.until)>now?[{title:live.lobby.name,logo:live.lobby.logo,link:live.lobby.link}]:[];
+ return [...own,...paid];
+}
 export function installAdsBanner({$,services,getState}){
  const banner=$('ads-banner');if(!banner)return {follow:async()=>{}};
  const native=!!globalThis.trucoNative?.isNative;
- let followed=null,stop=null,live=null,allowed=false;
+ let followed,stop=null,live=null,allowed=false;
+ const invite=()=>{const s=document.createElement('span');s.className='ads-item';s.innerHTML='<b>Acá puede aparecer tu marca</b><i>Tocá acá para ver las opciones ›</i>';return s;};
+ const openInvite=()=>{location.href=(native?'https://trucouruguayo.uy':'')+'/publicidad.html?lugar=lobby';};
  function render(){
   banner.hidden=!allowed;if(!allowed)return;
-  const ad=live?.lobby&&Number(live.lobby.until)>Date.now()?live.lobby:null;
+  const ads=liveLobbyAds(live);shown=JSON.stringify(ads);
   const track=document.createElement('span');track.className='ads-track';
-  const item=()=>{
-   const s=document.createElement('span');s.className='ads-item';
-   if(ad){if(ad.logo){const i=new Image();i.src=ad.logo;i.alt='';s.append(i);}s.append(Object.assign(document.createElement('b'),{textContent:ad.name}));}
-   else s.innerHTML='<b>Acá puede aparecer tu marca</b><i>Tocá acá para ver las opciones ›</i>';
-   return s;
-  };
-  // Two copies of the same run, so it loops with no gap.
-  for(let k=0;k<2;k++){const half=document.createElement('span');half.className='ads-half';for(let i=0;i<3;i++)half.append(item());track.append(half);}
-  banner.classList.toggle('has-ad',!!ad);banner.replaceChildren(track);
-  banner.setAttribute('aria-label',ad?'Publicidad: '+ad.name:'Acá puede aparecer tu marca. Tocá acá para ver las opciones');
-  banner.onclick=()=>{
-   if(ad?.link){window.open(ad.link,'_blank','noopener');return;}
-   // The apps open the page on the web (the system browser), where the payment works.
-   location.href=(native?'https://trucouruguayo.uy':'')+'/publicidad.html?lugar=lobby';
-  };
+  // Two copies of the same run, so it loops with no gap; a short run repeats to fill the strip.
+  const run=ads.length?ads:[null],per=Math.max(run.length,Math.ceil(3/run.length)*run.length);
+  for(let k=0;k<2;k++){const half=document.createElement('span');half.className='ads-half';
+   for(let i=0;i<per;i++){const ad=run[i%run.length],item=ad?adItem(ad):invite();
+    item.addEventListener('click',event=>{event.stopPropagation();if(ad?.link)window.open(ad.link,'_blank','noopener');else openInvite();});half.append(item);}
+   track.append(half);}
+  // Long runs go slower, so each ad stays readable.
+  track.style.animationDuration=Math.max(24,per*8)+'s';
+  banner.classList.toggle('has-ad',ads.length>0);banner.replaceChildren(track);
+  banner.setAttribute('aria-label',ads.length?'Publicidad: '+ads.map(a=>a.title||a.text).join(', '):'Acá puede aparecer tu marca. Tocá acá para ver las opciones');
+  banner.onclick=()=>{const first=ads.find(a=>a.link);if(first)window.open(first.link,'_blank','noopener');else openInvite();};
  }
- // Local only: ?ads (invitation) or ?ads=demo (an ad) to see the banner without the database.
+ // Local only: ?ads (invitation) or ?ads=demo (two ads) to see the banner without the database.
  const demo=/^(localhost|127.0.0.1)$/.test(location.hostname)?new URLSearchParams(location.search).get('ads'):null;
  async function follow(){
-  if(demo!=null){allowed=true;live=demo==='demo'?{lobby:{name:'Pizzería Sol',until:Date.now()+864e5}}:null;render();return;}
-  const uid=getState().uid;if(uid===followed)return;
+  if(demo!=null){allowed=true;live=demo==='demo'?{lobby:{name:'Pizzería Sol',until:Date.now()+864e5},lobbyAds:{a:{title:'Parrilla El Fogón',text:'2x1 los jueves',bg:'#7a1f1f',color:'#ffe9b0',font:'playfair',size:17,on:true}}}:null;render();return;}
+  // Signed in or not: when the administrator opens the banner to everyone, the database lets guests read it too.
+  const uid=getState().uid||'';if(uid===followed)return;
   followed=uid;try{stop?.();}catch{}stop=null;allowed=false;live=null;render();
-  if(!uid)return;
   const fb=await services();
   stop=fb.onValue(fb.ref(fb.db,'adsLive'),snap=>{allowed=true;live=snap.val();render();},()=>{allowed=false;render();});
  }
- // An ad that ends while the page is open goes back to the invitation.
- setInterval(()=>{if(allowed&&live?.lobby&&Number(live.lobby.until)<=Date.now())render();},60000);
+ // An ad that ends while the page is open leaves the run (only then, so the strip does not jump).
+ let shown='';
+ setInterval(()=>{const key=JSON.stringify(liveLobbyAds(live));if(allowed&&key!==shown)render();},60000);
  return {follow};
 }

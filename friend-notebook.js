@@ -37,16 +37,20 @@ export function versusLine(stats,other){
 }
 
 // The notebook page: "Vos vs Caro", the wins of each one (truco has no ties) and one line below.
-export function notebookElement(document,stats,otherName){
+// shields: {me, other} with {div, cups} (divisions-ui.js), drawn next to each name with badge().
+export function notebookElement(document,stats,otherName,shields=null,badge=null){
  const s=stats||empty,other=firstName(otherName),games=s.won+s.lost;
  const page=el(document,'div','versus-notebook');
  const rings=el(document,'div','versus-rings');for(let i=0;i<10;i++)rings.append(el(document,'i'));
  const inner=el(document,'div','versus-page');
  const h=el(document,'h3','','Vos vs '+other+' ');h.append(el(document,'small','','· '+plural(games,'partida','partidas')));
  inner.append(h);
- for(const [name,value,lead] of [['Vos',s.won,s.won>s.lost],[other,s.lost,s.lost>s.won]]){
+ for(const [name,value,lead,who] of [['Vos',s.won,s.won>s.lost,'me'],[other,s.lost,s.lost>s.won,'other']]){
   const row=el(document,'div','versus-row'+(lead?' lead':''));const n=el(document,'b','',String(value));
-  row.append(el(document,'span','',name),n);inner.append(row);
+  row.append(el(document,'span','',name));
+  const info=badge&&shields?.[who];
+  if(info){const b=el(document,'span');b.innerHTML=badge(info,'sm');row.append(b.firstElementChild);}
+  row.append(n);inner.append(row);
  }
  const {last,mood}=versusLine(s,other),foot=el(document,'p','versus-foot');
  if(last)foot.append(last,el(document,'br'));
@@ -54,7 +58,7 @@ export function notebookElement(document,stats,otherName){
  inner.append(foot);page.append(rings,inner);return page;
 }
 
-export function installMatchNotebook({document,getState,relationOf,versus,now}){
+export function installMatchNotebook({document,getState,relationOf,versus,divisions=null,now}){
  const shown=new Set();let layer=null,timers=[];
  function clear(){for(const t of timers)clearTimeout(t);timers=[];layer?.remove();layer=null;}
  // Called on every render: shows the notebook once, right when a 1 vs 1 game between friends starts.
@@ -76,12 +80,15 @@ export function installMatchNotebook({document,getState,relationOf,versus,now}){
   layer.append(slot,pill);document.body.append(layer);
   // It slides in (from off the left side) once its numbers are there.
   void slot.getBoundingClientRect().width;
-  const put=stats=>{if(!layer||layer.classList.contains('leaving'))return;slot.replaceChildren(notebookElement(document,stats,person.name));void slot.getBoundingClientRect().width;layer.classList.add('in');};
+  // The shields of both (divisionales), asked at the same time as the numbers.
+  const me=getState().uid,pairOf=()=>divisions?{me:divisions.cachedOf(me),other:divisions.cachedOf(person.uid)}:null;
+  const shieldsReady=divisions?Promise.all([divisions.of(me).catch(()=>null),divisions.of(person.uid).catch(()=>null)]):Promise.resolve(null);
+  const put=stats=>{if(!layer||layer.classList.contains('leaving'))return;slot.replaceChildren(notebookElement(document,stats,person.name,pairOf(),divisions?.badge));void slot.getBoundingClientRect().width;layer.classList.add('in');};
   // The numbers are drawn once, already up to date (a rematch must not show the previous count and then change):
   // it waits for the fresh ones; only if they are late (1.5 s) or fail, the ones kept in memory.
   const known=versus.cached()?.[person.uid];let drawn=false;
   const fallback=setTimeout(()=>{if(!drawn&&known){drawn=true;put(known);}},1500);
-  versus.one(person.uid).then(stats=>{clearTimeout(fallback);drawn=true;put(stats);}).catch(()=>{clearTimeout(fallback);if(!drawn){drawn=true;put(known||null);}});
+  Promise.all([versus.one(person.uid),shieldsReady]).then(([stats])=>{clearTimeout(fallback);drawn=true;put(stats);}).catch(()=>{clearTimeout(fallback);if(!drawn){drawn=true;put(known||null);}});
   // The first second the notebook settles; then 5 … 1, and it leaves right when the turn clock starts.
   const left=end-now(),at=ms=>Math.max(0,left-ms);
   const count=n=>{if(!layer)return;pill.classList.add('show');pill.replaceChildren(el(document,'span','versus-ring',String(n)),'Empieza en '+plural(n,'segundo','segundos'));};
@@ -92,7 +99,7 @@ export function installMatchNotebook({document,getState,relationOf,versus,now}){
 }
 
 // A friend's card: the notebook, a few numbers, the last games and an invite button.
-export function installFriendCard({document,versus,profiles=null,onInvite=null,toast=()=>{}}){
+export function installFriendCard({document,versus,profiles=null,divisions=null,onInvite=null,toast=()=>{}}){
  const dialog=el(document,'dialog','versus-card');document.body.append(dialog);
  dialog.addEventListener('click',e=>{if(e.target===dialog)dialog.close();});
  const when=at=>{if(!at)return '';const d=Math.floor((Date.now()-at)/86400000);if(d<1)return 'hoy';if(d<2)return 'ayer';if(d<7)return 'hace '+d+' días';const t=new Date(at);return t.getDate()+'/'+(t.getMonth()+1);};
@@ -102,6 +109,8 @@ export function installFriendCard({document,versus,profiles=null,onInvite=null,t
   const av=el(document,'span','friend-avatar');if(profiles)av.innerHTML=profiles.avatarHtml(profiles.profileOf(friend.uid,friend.name)||{},'player-avatar');
   const who=el(document,'div','versus-card-who');who.append(el(document,'strong','',friend.name));
   const profile=profiles?.profileOf(friend.uid,friend.name);if(profile)who.append(el(document,'small','','Nivel '+profiles.levelOf(profile.points).level));
+  // The friend's divisional shield and cups, once they arrive.
+  if(divisions&&!friend.house){const line=profile?who.lastElementChild:who.appendChild(el(document,'small',''));divisions.of(friend.uid).then(info=>{if(info&&line.isConnected)line.insertAdjacentHTML('beforeend',divisions.badge(info,'sm'));}).catch(()=>{});}
   const close=el(document,'button','account-close','×');close.type='button';close.setAttribute('aria-label','Cerrar');close.onclick=()=>dialog.close();
   head.append(av,who,close);const content=el(document,'div','versus-card-body');content.append(el(document,'p','friend-empty','Cargando…'));
   box.append(head,content);dialog.append(box);if(!dialog.open)dialog.showModal();

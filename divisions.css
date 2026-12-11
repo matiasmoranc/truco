@@ -1,0 +1,114 @@
+/* Divisionales (divisions-ui.js). */
+.dv-shield{position:relative;display:inline-grid;place-items:center;flex:none;width:34px;height:40px;vertical-align:middle}
+.dv-shield svg{position:absolute;inset:0;width:100%;height:100%}
+.dv-shield b{position:relative;font:800 15px 'DM Sans',sans-serif;color:#1a2a20;margin-top:-3px}
+.dv-sm{width:22px;height:26px}.dv-sm b{font-size:10.5px;margin-top:-2px}
+.dv-lg{width:56px;height:66px}.dv-lg b{font-size:24px}
+.dv-xl{width:84px;height:98px}.dv-xl b{font-size:36px;margin-top:-5px}
+
+.dv-strip{display:flex;gap:3px}
+.dv-strip i{flex:1;height:16px;border-radius:4px;font-style:normal;position:relative;display:grid;place-items:center;opacity:.55}
+.dv-strip i.d{background:#e0645a}.dv-strip i.s{background:#e8c341}.dv-strip i.u{background:#3ddc84}
+.dv-strip i.c{background:linear-gradient(#ffe08a,#d9a531);opacity:.8}
+.dv-strip i.c svg{width:11px;height:11px}
+.dv-strip i.won{opacity:1;box-shadow:0 0 0 2px #fff,0 0 8px #ffffffaa;z-index:1}
+.dv-strip.big{gap:4px}.dv-strip.big i{height:24px;border-radius:5px}.dv-strip.big i.c svg{width:15px;height:15px}
+
+.dv-dots{display:flex;gap:4px}
+.dv-dots span{flex:1;height:18px;border-radius:5px;background:#ffffff0d;border:1px dashed #ffffff2e;display:grid;place-items:center;font-size:11px;font-weight:800}
+.dv-dots span.w{background:#3ddc8426;border:1px solid #3ddc84aa;color:#3ddc84}
+.dv-dots span.l{background:#e8766a22;border:1px solid #e8766a99;color:#e8766a}
+.dv-lbl{display:flex;justify-content:space-between;gap:8px;font-size:11.5px;color:#a9b8ad;margin:2px 0 -2px}
+
+/* lobby card */
+.division-card{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:12px;row-gap:3px;align-items:center;width:100%;margin-top:0;padding:8px 12px 7px;border-radius:14px;border:1px solid #d8ba7666;background:#00271c66;color:#f7f3e9;font:inherit;text-align:left;cursor:pointer;box-shadow:inset 0 1px 0 #ffffff0d}
+.division-card[hidden]{display:none}
+.dv-card-t{grid-column:1/3;display:flex;align-items:center;justify-content:space-between;font-size:14px}
+.dv-card-t i{font-style:normal;color:#a9b8ad;font-size:18px;line-height:1}
+.dv-card-l{display:grid;place-items:center}
+.dv-card-r{display:grid;gap:4px;min-width:0}
+.division-card .dv-lbl{font-size:10.5px;margin:0}
+.division-card .dv-dots{gap:3px}.division-card .dv-dots span{height:13px;font-size:9px;border-radius:4px}
+.division-card .dv-strip i{height:12px;border-radius:3px}
+.dv-note{font-size:10px;color:#a9b8ad;text-align:center}
+
+/* Divisionales screen */
+.dv-dialog{width:min(430px,calc(100vw - 20px));max-height:calc(100dvh - 20px);padding:0;border:1px solid #e8c98355;border-radius:22px;background:radial-gradient(ellipse at 50% 0,#1d5a43,#103d2e 55%,#0c2c21);color:#f7f3e9;overflow:auto}
+.dv-dialog::backdrop,.dv-event::backdrop{background:#000a}
+.dv-screen{display:grid;gap:9px;padding:16px 18px 18px}
+.dv-head{display:flex;align-items:center;justify-content:space-between}
+.dv-head h2{margin:0;font-size:20px}
+.dv-hero{display:flex;align-items:center;gap:14px;margin:2px 0 4px}
+.dv-hero h3{margin:0;font-size:22px}
+.dv-hero p{margin:2px 0 0;color:#a9b8ad;font-size:13px}
+.dv-hero .dv-cups-line{color:#ffd77a;font-weight:700}
+.dv-ladder{display:grid;gap:4px}
+.dv-row{display:grid;grid-template-columns:24px 1fr;align-items:center;gap:8px;height:30px;padding:0 8px;border-radius:8px;background:#ffffff06;border:1px solid transparent}
+.dv-row.me{background:#e8c98322;border-color:#e8c983}
+.dv-legend{display:flex;flex-wrap:wrap;gap:6px 12px;justify-content:center;font-size:11px;color:#a9b8ad}
+.dv-legend i{display:inline-block;width:12px;height:9px;border-radius:2px;margin-right:4px}
+.dv-legend i.d{background:#e0645a}.dv-legend i.s{background:#e8c341}.dv-legend i.u{background:#3ddc84}.dv-legend i.c{background:#d9a531}
+.dv-rule{margin:2px 0 0;text-align:center;font-size:11.5px;color:#a9b8ad}
+
+/* promotion, relegation, champion */
+.dv-event{width:min(420px,100vw);height:min(760px,100dvh);max-width:100vw;max-height:100dvh;padding:0;border:0;border-radius:24px;overflow:hidden;color:#f7f3e9;background:radial-gradient(circle at 50% 30%,#2a7a58 0,#11402f 55%,#0b241a 100%)}
+.dv-event[open]{display:flex;flex-direction:column}
+.dv-event.down{background:radial-gradient(circle at 50% 30%,#4a2f2a 0,#26221c 55%,#141814 100%)}
+.dv-event.champ{background:radial-gradient(circle at 50% 30%,#6b5420 0,#2c2a17 50%,#141a12 100%)}
+.dv-rays{position:absolute;left:50%;top:28%;width:900px;height:900px;margin:-450px 0 0 -450px;border-radius:50%;background:repeating-conic-gradient(#e8c9831c 0 10deg,transparent 10deg 20deg);animation:dv-spin 40s linear infinite;pointer-events:none}
+.dv-event.champ .dv-rays{background:repeating-conic-gradient(#ffd77a24 0 10deg,transparent 10deg 20deg)}
+@keyframes dv-spin{to{transform:rotate(360deg)}}
+.dv-confetti{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.dv-confetti i{position:absolute;top:-20px;width:8px;height:14px;border-radius:2px;animation:dv-fall linear 2 both}
+@keyframes dv-fall{from{translate:0 -20px}to{translate:30px 800px}}
+.dv-x{position:absolute;right:16px;top:16px;z-index:3;width:36px;height:36px;border-radius:50%;background:#0006;border:1px solid #ffffff33;color:#fff;font-size:18px}
+.dv-event-body{position:relative;z-index:2;flex:1;display:grid;justify-items:center;align-content:center;gap:6px;padding:40px 20px 10px;text-align:center}
+.dv-event-body h2{margin:6px 0 0;font-size:32px;line-height:1.1}
+.dv-event-body p{margin:0;color:#dfe8e1;font-size:14.5px}
+.dv-event.champ h2{color:#fff3d0}.dv-event.champ p{color:#e9dfc6}
+.dv-tag{font-weight:800;letter-spacing:.14em;font-size:13px}
+.dv-tag.up{color:#3ddc84}.dv-tag.down{color:#e8766a}.dv-tag.gold{color:#ffd77a}
+.dv-arrow{display:flex;align-items:center;gap:14px;margin:8px 0}
+.dv-arrow>.dv-shield:first-child{opacity:.55}
+.dv-arrow span{font-size:24px;color:#3ddc84}.dv-event.down .dv-arrow span{color:#e8766a}
+.dv-cup.big{width:130px;height:130px;filter:drop-shadow(0 8px 24px #ffcf5a88)}
+.dv-share{display:flex;gap:8px;width:100%;margin-top:12px}
+.dv-share button{flex:1;padding:12px 8px;border-radius:12px;font-weight:800;font-size:14px;border:1.5px solid #ffd77a88;color:#ffd77a;background:#0006}
+.dv-season{margin-top:14px;width:100%;display:grid;gap:8px;padding:12px;border-radius:14px;background:#0b1d15aa;border:1px solid #ffffff1f;text-align:left}
+.dv-season small{color:#a9b8ad;font-weight:700}
+.dv-season-txt{display:flex;justify-content:space-between;font-size:12px;color:#d8e0da}
+.dv-go{position:relative;z-index:2;margin:0 16px 20px;justify-content:center;border-radius:14px;font-weight:800}
+
+/* shield and cups next to a name */
+.dv-badge{display:inline-flex;align-items:center;gap:5px;vertical-align:middle}
+.dv-cupcount{display:inline-flex;align-items:center;gap:3px;border-radius:999px;padding:1px 7px;font:800 12px 'DM Sans',sans-serif;background:#f2c24c40;color:#ffd77a}
+.versus-row .dv-badge,.versus-row .dv-badge span{min-width:0;max-width:none;overflow:visible;white-space:nowrap}
+.versus-row .dv-badge{flex:none;margin-left:-6px;font-size:0}
+.versus-row .dv-shield b{font-size:10.5px;font-weight:800;line-height:inherit;color:#1a2a20}
+.versus-row .dv-shield b::after{content:none}
+.versus-row .dv-cupcount{font-size:12px;font-weight:800}
+.versus-notebook .dv-cupcount{color:#6b4a08;background:#f2c24c55}
+.versus-card-who .dv-badge{margin-left:6px}
+
+/* Mis estadísticas */
+.dv-stats{display:grid;gap:10px;margin-top:12px}
+.dv-shelf{border-radius:14px;padding:12px;background:linear-gradient(#3a2a18,#2a1d10);border:1px solid #b08a4655}
+.dv-shelf-t{display:flex;justify-content:space-between;gap:8px;font-weight:800;font-size:14px;color:#ffd77a}
+.dv-shelf-t small{color:#e9dfc6;font-weight:600;text-align:right}
+.dv-cups{display:flex;flex-wrap:wrap;gap:10px;margin-top:10px;padding-bottom:8px;border-bottom:6px solid #5b3b1e}
+.dv-cups div{display:grid;justify-items:center;gap:2px;font-size:10.5px;color:#e9dfc6;text-align:center}
+.dv-cups svg{width:44px;height:44px;filter:drop-shadow(0 3px 6px #ffcf5a66)}
+.dv-cups .empty svg{opacity:.18;filter:none}
+.dv-now{display:flex;align-items:center;gap:10px;width:100%;padding:10px;border-radius:12px;border:1px solid #ffffff1f;background:#ffffff0a;color:inherit;font:inherit;text-align:left}
+.dv-now>span:not(.dv-shield){flex:1;font-size:14px}.dv-now b{color:#e8c983}
+.dv-now small{display:block;color:#a9b8ad;font-size:12px}
+.dv-now i{font-style:normal;color:#a9b8ad;font-size:20px}
+
+/* Lobby buttons without the NUEVO / PRIVADO labels */
+.vlobby-new[hidden]{display:none}
+/* The note under the card, across its whole width and on one line */
+.division-card .dv-note{grid-column:1/3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:min(10.5px,2.9vw);margin-top:2px}
+/* "This game does not count": over the table and the notebook */
+.dv-banner{position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 14px);transform:translateX(-50%);z-index:2000;display:flex;align-items:center;gap:10px;width:min(420px,calc(100vw - 24px));padding:10px 14px;border-radius:14px;background:#0b2c20f2;border:1px solid #e8c983;color:#f7f3e9;font:600 14px/1.3 'DM Sans',sans-serif;box-shadow:0 10px 30px #0008;transition:opacity .5s}
+.dv-banner.out{opacity:0}
+.dv-banner-text{flex:1;min-width:0}

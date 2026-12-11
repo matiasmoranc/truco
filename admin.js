@@ -2,10 +2,11 @@ import {initializeApp} from 'https://www.gstatic.com/firebasejs/12.4.0/firebase-
 import {getAuth,onAuthStateChanged,GoogleAuthProvider,signInWithPopup,signOut,browserLocalPersistence,setPersistence} from 'https://www.gstatic.com/firebasejs/12.4.0/firebase-auth.js';
 import {getFunctions,httpsCallable} from 'https://www.gstatic.com/firebasejs/12.4.0/firebase-functions.js';
 import {getDatabase,ref,get} from 'https://www.gstatic.com/firebasejs/12.4.0/firebase-database.js';
-import {levelFor,pointsToReach} from './levels.js?v=20261115-people1';
+import {levelFor,pointsToReach} from './levels.js?v=20261211-niv6';
 import {installHouseBot} from './admin-housebot.js?v=2';
 import {installTournaments} from './admin-tournaments.js?v=15';
-import {installAds} from './admin-ads.js?v=1';
+import {installAds} from './admin-ads.js?v=8';
+import {installDivisionsTab} from './admin-divisions.js?v=5';
 import {BAR_DECOR} from './bar3d/decor-list.js?v=1';
 // The same panel also reads Truco Argentino: its adminConsole answers the same actions.
 const GAMES={
@@ -38,12 +39,12 @@ async function loadAvatars(list){
 function inLevel(u){const [from,to]=($('level-filter').value||'').split('-').map(Number);if(!from)return true;const level=levelFor(u.points||0).level;return level>=from&&level<=to;}
 // Users list order: a column and its direction (1 up, -1 down); newest sign-ups first.
 let sortBy={key:'joined',dir:-1};
-let houseBot=null,tournamentsTab=null,adsTab=null,auth,call,users=[],pageToken=null,selection=null,busy=false,epoch=0,metrics=null,metricsBusy=false,metricsTimer=null,pagesLoaded=1,fillFailedAt=0,userScope='all',tableData={tables:[],archivedTables:[]};
+let houseBot=null,tournamentsTab=null,adsTab=null,divisionsTab=null,auth,call,users=[],pageToken=null,selection=null,busy=false,epoch=0,metrics=null,metricsBusy=false,metricsTimer=null,pagesLoaded=1,fillFailedAt=0,userScope='all',tableData={tables:[],archivedTables:[]};
 function say(message){$('status').textContent=message;}
 // Test accounts and test devices stay out of every number unless this switch is off.
 function hideTest(){return $('hide-test').checked;}
 try{$('hide-test').checked=localStorage.getItem('admin-show-test')!=='1';}catch{/* Storage unavailable: hide by default. */}
-$('hide-test').onchange=()=>{try{localStorage.setItem('admin-show-test',hideTest()?'0':'1');}catch{}refresh(false,true).then(()=>{if(visitDetail)openVisitDetail(visitDetail.platform,{page:visitDetail.page,hour:visitDetail.hour});if(!$('usage').hidden)refreshUsage();});};
+$('hide-test').onchange=()=>{try{localStorage.setItem('admin-show-test',hideTest()?'0':'1');}catch{}if(!$('divisions').hidden)divisionsTab?.render();refresh(false,true).then(()=>{if(visitDetail)openVisitDetail(visitDetail.platform,{page:visitDetail.page,hour:visitDetail.hour});if(!$('usage').hidden)refreshUsage();});};
 async function setTestUser(u,test){
  try{say(test?'Marcando como prueba…':'Quitando de prueba…');const result=(await call({action:'test-user',uid:u.uid,test})).data;await refresh(false,true);say((u.name||'El usuario')+(test?' quedó marcado como prueba':' vuelve a contar en los números')+(result?.moved?' ('+result.moved+' visitas movidas).':'.'));}
  catch(e){say(errorText(e));}
@@ -51,7 +52,7 @@ async function setTestUser(u,test){
 const number=value=>new Intl.NumberFormat('es-UY').format(Number(value)||0);
 const PLATFORM_LABELS={'app-ios':'App iPhone','app-android':'App Android','web-ios':'Web iPhone','web-android':'Web Android','web-desktop':'Web computadora'};
 const PAGE_LABELS={juego:'Juego',anotador:'Anotador',aprender:'Aprender a jugar',descargar:'Descargar (link de los anuncios)',otra:'Reglas y otras'};
-const TAB_TITLES={tournaments:'Torneos',ads:'Publicidad',metrics:'Resumen',tasks:'Tareas',visits:'Visitas',usage:'Anotador y Aprender',retention:'Retención',users:'Usuarios',tables:'Mesas y partidas',lobby:'Lobby Virtual',reports:'Problemas reportados',messages:'Mensajes a jugadores',chat:'Chat de las mesas',audit:'Historial de cambios'};
+const TAB_TITLES={divisions:'Divisionales',tournaments:'Torneos',ads:'Publicidad',metrics:'Resumen',tasks:'Tareas',visits:'Visitas',usage:'Anotador y Aprender',retention:'Retención',users:'Usuarios',tables:'Mesas y partidas',lobby:'Lobby Virtual',reports:'Problemas reportados',messages:'Mensajes a jugadores',chat:'Chat de las mesas',audit:'Historial de cambios'};
 function errorText(e){return e.code==='functions/not-found'?'Falta publicar las funciones de administración en Firebase.':e.message||'No se pudo completar el cambio.';}
 const AUDIT_LABELS={level:'Cambio de nivel y puntos',rename:'Cambio de nombre',block:'Bloqueo',delete:'Eliminación de cuenta',credits:'Créditos','close-table':'Cierre de mesa','close-legacy-table':'Cierre de mesa','repair-reservation':'Reparación de reserva'};
 // The device a player used last, as the panel names it.
@@ -168,7 +169,7 @@ async function refresh(more=false,preservePages=false){
   $('audit-list').replaceChildren();for(const a of data.audit){
    const card=node('article','','card');card.append(node('h3',AUDIT_LABELS[a.action]||a.action),node('p',a.reason),node('p',a.uid||a.code||''),node('small',new Date(a.at).toLocaleString('es-UY')),node('small','Administrador: '+a.actor));
    if(a.before!==undefined)card.append(node('p',String(a.before)+' → '+String(a.after)));$('audit-list').append(card);
-  }await refreshMetrics();await loadMessages();loadTasks();say('');
+  }await refreshMetrics();await loadMessages();loadTasks();adsTab?.checkNew();say('');
   $('updated').textContent='Actualizado '+new Intl.DateTimeFormat('es-UY',{timeZone:ZONE,hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date());
  }catch(e){if(generation===epoch)say(errorText(e));}finally{busy=false;$('more').disabled=false;$('user-scope').disabled=false;for(const b of document.querySelectorAll('[data-scope]'))b.disabled=false;completeUsers();}
 }
@@ -309,7 +310,7 @@ $('search').addEventListener('input',renderUsers);
 // Tapping a column header orders by it; tapping it again flips the order.
 for(const button of document.querySelectorAll('[data-sort]'))button.onclick=()=>{const key=button.dataset.sort;sortBy=sortBy.key===key?{key,dir:-sortBy.dir}:{key,dir:key==='name'?1:-1};renderUsers();void loadAllUsers();};$('photo-filter').onchange=$('level-filter').onchange=()=>{renderUsers();void loadAllUsers();};$('more').onclick=()=>refresh(true);
 // A tab always opens at the top (not where the previous one was scrolled to).
-function showTab(name){const changed=$(name)?.hidden;if(name==='users'||name==='messages')setTimeout(completeUsers,0);for(const section of Object.keys(TAB_TITLES))$(section).hidden=section!==name;for(const tab of document.querySelectorAll('[data-tab]'))tab.classList.toggle('active',tab.dataset.tab===name);$('page-title').textContent=TAB_TITLES[name];if(name==='usage')refreshUsage();if(name==='chat')loadChat();if(name==='lobby'){loadBar();loadBarDecor();}if(name==='retention')loadRetention();if(name==='tasks')loadTasks();if(name==='tournaments')tournamentsTab?.load();if(name==='ads')adsTab?.load();if(name==='tables')houseBot?.load();if(name==='users')loadDevices();if(changed)window.scrollTo({top:0,left:0,behavior:'instant'});}
+function showTab(name){const changed=$(name)?.hidden;if(name==='users'||name==='messages')setTimeout(completeUsers,0);for(const section of Object.keys(TAB_TITLES))$(section).hidden=section!==name;for(const tab of document.querySelectorAll('[data-tab]'))tab.classList.toggle('active',tab.dataset.tab===name);$('page-title').textContent=TAB_TITLES[name];if(name==='usage')refreshUsage();if(name==='chat')loadChat();if(name==='lobby'){loadBar();loadBarDecor();}if(name==='retention')loadRetention();if(name==='tasks')loadTasks();if(name==='tournaments')tournamentsTab?.load();if(name==='ads')adsTab?.load();if(name==='divisions')divisionsTab?.load();if(name==='tables')houseBot?.load();if(name==='users')loadDevices();if(changed)window.scrollTo({top:0,left:0,behavior:'instant'});}
 $('refresh').onclick=()=>{refresh(false,true);if(!$('lobby').hidden)loadBar(barStats?.day);if(!$('usage').hidden)refreshUsage();if(!$('chat').hidden)loadChat();};
 for(const b of document.querySelectorAll('[data-tab]'))b.onclick=()=>showTab(b.dataset.tab);
 async function showUsers(scope){if(busy)return;userScope=scope;pagesLoaded=1;pageToken=null;users=[];$('search').value='';$('user-scope').value=scope;renderUsers();showTab('users');await refresh();}
@@ -1120,7 +1121,7 @@ async function start(){
   let config=GAMES[GAME].config;
   if(!config)try{config=(await import('./firebase-config.js')).firebaseConfig;}catch{config=JSON.parse(localStorage.getItem('truco-firebase-config')||'null');}
   if(!config)throw new Error('Abrí el juego primero para cargar su configuración.');
-  auth=getAuth(initializeApp(config));call=httpsCallable(getFunctions(auth.app,'us-central1'),'adminConsole');houseBot=installHouseBot({root:$('house-bot-panel'),call:(...a)=>call(...a),columns,node,number});tournamentsTab=installTournaments({root:$('tournaments'),call:httpsCallable(getFunctions(auth.app,'us-central1'),'adminTournament')});adsTab=installAds({root:$('ads'),call:httpsCallable(getFunctions(auth.app,'us-central1'),'adminAds')});
+  auth=getAuth(initializeApp(config));call=httpsCallable(getFunctions(auth.app,'us-central1'),'adminConsole');houseBot=installHouseBot({root:$('house-bot-panel'),call:(...a)=>call(...a),columns,node,number});tournamentsTab=installTournaments({root:$('tournaments'),call:httpsCallable(getFunctions(auth.app,'us-central1'),'adminTournament')});divisionsTab=installDivisionsTab({root:$('divisions'),call:(...a)=>call(...a),hideTest});adsTab=installAds({root:$('ads'),badge:$('ads-count'),call:httpsCallable(getFunctions(auth.app,'us-central1'),'adminAds')});
   await setPersistence(auth,browserLocalPersistence);
   $('login').onclick=async()=>{try{await signInWithPopup(auth,new GoogleAuthProvider());}catch(e){$('access-status').textContent=errorText(e);}};
   $('logout').onclick=$('switch-account').onclick=()=>signOut(auth);

@@ -115,7 +115,7 @@ export function installTournamentScreen({document,$,showView,services,getState,a
   button.hidden=!list.length&&!sectionOn;
   const title=button.querySelector('.vlobby-title');if(title)title.textContent=sectionOn?'Torneos':'Torneo';
   button.classList.toggle('live',playing);
-  const label=button.querySelector('.vlobby-new');if(label)label.textContent=myTurn?'¡TE TOCA!':playing?'EN JUEGO':sectionOn?'NUEVO':'PRIVADO';
+  const label=button.querySelector('.vlobby-new');if(label){label.textContent=myTurn?'¡TE TOCA!':playing?'EN JUEGO':'';label.hidden=!label.textContent;}
  }
 
  // Live scores of the open tables, read from the table server like any visitor (no cards).

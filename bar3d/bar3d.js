@@ -1898,8 +1898,8 @@ async function start(){
   const fb=await services.catch(()=>null);
   if(!fb?.user){showStatus('Para entrar al bar, primero iniciá sesión en el juego con tu cuenta y después volvé a esta página.',[['Ir al juego',null,'/']]);return;}
   token=()=>fb.auth.currentUser.getIdToken();
-  // Ads (first stage): adsLive is readable only by the people added in admin → Publicidad; refused, no wall.
-  fb.onValue(fb.ref(fb.db,'adsLive'),s=>{adWall.group.visible=true;adWall.set(s.val());},()=>{adWall.group.visible=false;});
+  // Ads: adsBarLive is readable only by those the administrator lets see the bar's wall; refused, no wall.
+  fb.onValue(fb.ref(fb.db,'adsBarLive'),s=>{adWall.group.visible=true;adWall.set(s.val());},()=>{adWall.group.visible=false;});
   openDecor();fb.onValue(fb.ref(fb.db,'barDecor'),s=>{const v=s.val()||{};decor.apply(Object.keys(v).filter(k=>v[k]===true));},()=>{});
  }
  let blocked=false,gotTables=false;

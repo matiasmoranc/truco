@@ -96,6 +96,8 @@
       }
     },
     "levelAwards": {".read": false, ".write": false},
+    "divisions": {"$uid": {".read": "auth != null", ".write": false}},
+    "divisionAwards": {".read": false, ".write": false},
     "weeklyWins": {".read": false, ".write": false, "$week": {".indexOn": ".value"}},
     "avatars": {
       "$uid": {
@@ -109,7 +111,11 @@
       }
     },
     "adsLive": {
-      ".read": "auth != null && (root.child('adsAccess').child(auth.uid).exists() || root.child('administrators').child(auth.uid).val() === true)",
+      ".read": "root.child('adsAudience').child('lobby').val() === 'public' || auth != null && root.child('adsAudience').child('lobby').val() !== 'off' && (root.child('administrators').child(auth.uid).val() === true || root.child('adsAudience').child('lobby').val() === 'all' || root.child('adsAccess').child(auth.uid).exists())",
+      ".write": false
+    },
+    "adsBarLive": {
+      ".read": "auth != null && root.child('adsAudience').child('bar').val() !== 'off' && (root.child('administrators').child(auth.uid).val() === true || root.child('adsAudience').child('bar').val() === 'all' || root.child('adsAccess').child(auth.uid).exists())",
       ".write": false
     },
     "barDecor": {

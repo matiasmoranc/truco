@@ -365,7 +365,7 @@ button,a,input,select,textarea{touch-action:manipulation}
 .deck-icon,.sound-icon{display:inline-block;width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;vertical-align:middle}
 .points-picker{position:relative}
 .points-picker-trigger{width:100%;height:50px;padding:0 14px;border:1px solid #ffffff24;border-radius:12px;background:#08201866;color:#f3f4e8;font:inherit;font-size:16px;text-align:left;display:flex;align-items:center;justify-content:space-between;touch-action:manipulation}
-.points-picker-trigger svg{width:20px;height:20px;fill:none;stroke:#e8c983;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;transition:transform .2s}
+.points-picker-trigger svg{width:20px;height:20px;fill:none;stroke:#e8c983;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;transition:transform .3s}
 .points-picker-trigger[aria-expanded=true] svg{transform:rotate(180deg)}
 .points-picker-menu{position:absolute;z-index:30;left:0;right:0;bottom:calc(100% + 8px);padding:8px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;border:1px solid #d8b87566;border-radius:16px;background:linear-gradient(150deg,#143b2d,#0b241b);box-shadow:0 14px 36px #0008}
 .points-picker-menu.hidden{display:none!important}
@@ -2210,6 +2210,11 @@ input,textarea,[contenteditable=""],[contenteditable="true"]{-webkit-user-select
 #waiting-view .invite-whatsapp .whatsapp-brand-icon{width:24px;height:24px}
 /* Invite a friend: the note sits right under the title, apart from the search box */
 #invite-friend-dialog .friends-head{margin-bottom:4px}
+/* The title, the close button and the search stay on top; only the list scrolls. */
+#invite-friend-dialog[open]{display:flex;flex-direction:column;overflow:hidden}
+#invite-friend-dialog>*{flex:none}
+#invite-friend-dialog #invite-friend-list{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;margin-bottom:0}
+#invite-friend-list .friend-who small.is-online::before{content:"";display:inline-block;width:8px;height:8px;margin-right:6px;border-radius:50%;background:#3ddc84;box-shadow:0 0 0 2px #3ddc8433;vertical-align:1px}
 #invite-friend-dialog .invite-friend-note{margin:0 0 16px;color:#cbd6cf;font-size:14px;line-height:1.4}
 /* Invitation: credits shown with the coin icon; claim the daily credits right there */
 .table-invite-dialog .join-summary dd.credit-amount{display:flex;align-items:center;justify-content:flex-end;gap:8px}
@@ -2834,15 +2839,18 @@ input,textarea,[contenteditable=""],[contenteditable="true"]{-webkit-user-select
  background:linear-gradient(90deg,#5a5e5d,#6b6f6e 50%,#5a5e5d);box-shadow:0 -6px 18px #0006;color:#fff;font:inherit}
 .ads-banner[hidden]{display:none}
 .welcome:has(.ads-banner:not([hidden])){padding-bottom:calc(58px + env(safe-area-inset-bottom,0px))!important}
-.ads-banner::after{content:"PUBLICIDAD";position:absolute;right:8px;top:3px;font:700 7px 'DM Sans',sans-serif;letter-spacing:.14em;color:#ffffffb0}
 .ads-track{display:flex;width:max-content;height:44px;animation:ads-run 24s linear infinite}
 .ads-banner:hover .ads-track{animation-play-state:paused}
 .ads-half{display:flex;align-items:center}
 .ads-item{display:flex;align-items:center;gap:8px;padding:0 30px;white-space:nowrap;height:100%}
-.ads-item b{font:700 15px 'DM Sans',sans-serif;color:#fff}
-.ads-item i{font-style:normal;font-size:14px;color:#fff}
+.ads-item{color:#fff;font-family:'DM Sans',sans-serif;font-size:15px}
+.ads-item b{font-weight:700;color:inherit}
+.ads-item.styled{padding:0 26px}
+.ads-item.styled+.ads-item::before,.ads-item+.ads-item.styled::before{display:none}
+.ads-item i{font-style:normal;font-size:.93em;color:inherit}
+.ads-item i.alone::before{content:none}
 .ads-item i::before{content:"– "}
-.ads-item img{height:32px;max-width:110px;object-fit:contain;border-radius:6px;background:#fff;padding:2px 4px}
+.ads-item img{height:32px;flex:none;max-width:160px;object-fit:contain;background:none;padding:0;border:0;border-radius:0}
 .ads-item+.ads-item::before{content:"";width:5px;height:5px;border-radius:50%;background:#ffffffa0;margin-right:22px;margin-left:-22px}
 @keyframes ads-run{to{transform:translateX(-50%)}}
 @media(prefers-reduced-motion:reduce){.ads-track{animation-duration:60s}}
@@ -2919,21 +2927,30 @@ input,textarea,[contenteditable=""],[contenteditable="true"]{-webkit-user-select
  body:has(#welcome-view.active,#learn-view.active,#scorer-view.active,#friends-view.active) .tab-island{display:flex}
  body:has(#scorer-view.active #scorer-board:not([hidden])) .tab-island,body:has(dialog[open]:not(.lobby-welcome-dialog)) .tab-island,.app-shell[inert] .tab-island{display:none!important}
  .tab-island{position:fixed;left:50%;bottom:calc(12px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:40;width:calc(100vw - 28px);max-width:350px;height:60px;padding:7px;box-sizing:border-box;align-items:stretch;border-radius:999px;
-  background:linear-gradient(180deg,#2a2e2dc4,#141716d6);-webkit-backdrop-filter:blur(22px) saturate(1.6);backdrop-filter:blur(22px) saturate(1.6);
-  box-shadow:0 14px 34px #000a,0 2px 6px #0006,inset 0 1px 0 #ffffff2e,inset 0 -1px 0 #ffffff12;touch-action:none;user-select:none;-webkit-user-select:none}
+  background:linear-gradient(180deg,#2a2e2d73,#14171699);-webkit-backdrop-filter:blur(16px) saturate(1.9) brightness(1.05);backdrop-filter:blur(16px) saturate(1.9) brightness(1.05);
+  box-shadow:0 14px 34px #0008,0 2px 6px #0005,inset 0 1px 0 #ffffff3d,inset 0 -1px 0 #ffffff14;touch-action:none;user-select:none;-webkit-user-select:none;
+  transition:transform .55s cubic-bezier(.3,1.5,.5,1)}
+ /* Pressing grows the island a little and turns the pill into a bigger glass drop that follows the finger;
+    letting go settles it on the chosen icon and both shrink back with a small bounce. */
+ .tab-island.sliding{transform:translateX(-50%) scale(1.035,1.033);transition-duration:.45s}
+ /* Scrolling down shrinks the island out of the way; scrolling up brings it back. */
+ .tab-island.compact:not(.sliding){transform:translateX(-50%) scale(.84)}
  .tab-island::before{content:"";position:absolute;inset:0;border-radius:inherit;padding:1.5px;pointer-events:none;
   background:linear-gradient(115deg,#ffffff80,#ffffff14 22%,#ffffff08 50%,#ffffff14 78%,#ffffff66);
   -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude}
  .tab-island-pill{position:absolute;left:7px;top:7px;bottom:7px;width:calc((100% - 14px)/4);transform:translateX(calc(var(--i,0)*100%));border-radius:999px;pointer-events:none;
-  background:linear-gradient(180deg,#ffffff38,#ffffff1f);box-shadow:inset 0 1px 0 #ffffff40,inset 0 -1px 0 #ffffff10,0 2px 8px #0004;
-  transition:transform .32s cubic-bezier(.3,1.3,.5,1)}
- .tab-island.sliding .tab-island-pill{transition:transform .16s ease-out;background:linear-gradient(180deg,#ffffff47,#ffffff29)}
+  background:#ffffff26;box-shadow:none;
+  transition:transform .40s cubic-bezier(.28,1.45,.5,1),scale .40s cubic-bezier(.28,1.45,.5,1),background .3s,box-shadow .3s}
+ .tab-island.sliding .tab-island-pill{transform:translateX(var(--x,0px));scale:1.106 1.157;transition:transform .14s ease-out,scale .30s ease-out,background .2s,box-shadow .2s;
+  background:#ffffff2e}
  .tab-island-pill[hidden]{display:none}
  .tab-island-item{position:relative;flex:1 1 0;display:grid;place-items:center;border:0;border-radius:999px;background:transparent;color:#fff;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:none}
- .tab-island-item svg{width:29px;height:29px;fill:none;stroke:currentColor;stroke-width:2.1;stroke-linecap:round;stroke-linejoin:round;transition:transform .2s}
+ .tab-island-item svg{width:29px;height:29px;fill:none;stroke:currentColor;stroke-width:2.1;stroke-linecap:round;stroke-linejoin:round;transition:transform .3s}
  .tab-island-item.active svg{stroke-width:2.3}
  #tab-home.active svg{fill:currentColor}
  .tab-island.sliding .tab-island-item svg{transform:scale(.94)}
+ .tab-island.sliding .tab-island-item.under svg{transform:scale(1.067)}
+ @media (prefers-reduced-motion:reduce){.tab-island,.tab-island.sliding,.tab-island.compact:not(.sliding){transform:translateX(-50%)}.tab-island.sliding .tab-island-pill{scale:none}}
  .tab-island-item .friends-badge{position:absolute;top:6px;right:calc(50% - 26px);min-width:18px;height:18px;padding:0 5px;margin:0;font-size:11px;border:2px solid #161918}
  body:has(.tab-island) :is(#welcome-view,#learn-view,#friends-view).active,body:not(:has(#scorer-view.active #scorer-board:not([hidden]))) #scorer-view.active{padding-bottom:calc(98px + env(safe-area-inset-bottom,0px))}
  /* The lobby ad strip stays at the very bottom and the island floats just above it. */

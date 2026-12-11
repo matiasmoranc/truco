@@ -1,8 +1,16 @@
 'use strict';
-// Advertising, first stage: private. Only the people the administrator adds (adsAccess/{uid}) and the
-// administrators see the lobby banner, the bar's ad wall and the publicidad.html page.
-// - adsSlots/{slot}: {price} set from the admin (the default price is used when there is none).
-// - adsLive/{slot}: {name,logo,link,from,until,requestId}: the ad being shown; readable by those who can see ads.
+// Advertising. The administrator chooses who sees each place (adsAudience/{lobby|bar}): 'off' (nobody, not even the
+// administrators), 'list' (the people added in adsAccess/{uid} and the administrators; the default) or 'all'
+// (everyone with an account); the lobby banner also 'public' (everyone, signed in or not). The page publicidad.html
+// opens to the list, and to everyone once a place is 'all' or 'public'.
+// - adsLive/lobbyAds/{id}: the administrator's own ads for the lobby banner, each with its look:
+//   {title,text,logo,link,bg,color,font,size,on,createdAt,until}. The banner runs the ones on, one after another.
+// - adsSlots/{slot}: {price, discount:{percent,until}} set from the admin (the default price is used when there is
+//   none). A discount lowers the price per week while it lasts (until empty: until it is taken off).
+// - adsAdmin/seenAt: when the administrator last opened the Publicidad tab; newer requests are "new".
+// - adsLive/{slot}: {name,logo,link,from,until,requestId}: the ad being shown; readable by those who can see the
+//   lobby banner (the apps read it whole). adsBarLive/{bar1..3}: a copy of the bar's places, readable by those who
+//   can see the bar's ad wall.
 // - adRequests/{id}: what a business asked for: {uid,business,contact,slot,weeks,amount,logo,link,message,
 //   mode:'pay'|'contact', status:'pending'|'paid'|'contact'|'approved'|'rejected'|'refunded'}. Functions only.
 // - adMine/{uid}/{id}: true, so the page shows a person their own requests.
@@ -12,11 +20,27 @@ const MP_API='https://api.mercadopago.com';
 const SITE='https://trucouruguayo.uy/';
 const WEEK=7*24*3600*1000;
 const SLOTS={
- lobby:{name:'Banner del lobby',where:'Corre en la pantalla principal del juego, arriba de las mesas abiertas. Lo ve todo el que entra a jugar.',price:1500,order:0},
- bar1:{name:'Cuadro 1 del Lobby Virtual',where:'Pared de publicidad del bar 3D, el primero desde la entrada.',price:800,order:1},
- bar2:{name:'Cuadro 2 del Lobby Virtual',where:'Pared de publicidad del bar 3D, el del medio.',price:800,order:2},
- bar3:{name:'Cuadro 3 del Lobby Virtual',where:'Pared de publicidad del bar 3D, el del fondo.',price:800,order:3},
+ lobby:{name:'Banner del lobby',where:'La franja de abajo de la pantalla principal del juego. La ve todo el que entra a jugar.',price:1500,order:0},
+ bar1:{name:'Cuadro 1 del Lobby Virtual',where:'Pared de publicidad del Lobby Virtual, el primero desde la entrada.',price:800,order:1},
+ bar2:{name:'Cuadro 2 del Lobby Virtual',where:'Pared de publicidad del Lobby Virtual, el del medio.',price:800,order:2},
+ bar3:{name:'Cuadro 3 del Lobby Virtual',where:'Pared de publicidad del Lobby Virtual, el del fondo.',price:800,order:3},
 };
+const AUDIENCES=['off','list','all','public'],PLACES=['lobby','bar'];
+const FONTS=['dm','museomoderno','montserrat','poppins','fredoka','bebas','oswald','anton','righteous','bungee','playfair','merriweather','robotoslab','lobster','pacifico','caveat','marker','system'],COLOR=/^#[0-9a-fA-F]{6}$/,AD_IMAGE_MAX=200000;
+// One ad of the lobby banner as the administrator wrote it, checked.
+function cleanLobbyAd(input={}){
+ const title=text(input.title,40),body=text(input.text,90);
+ if(!title&&!body)throw new Error('Escribí un título o un texto.');
+ let link=text(input.link,200);
+ if(link&&!/^https?:\/\//i.test(link))link='https://'+link;
+ if(link&&!/^https?:\/\/[^\s/$.?#][^\s]*\.[^\s]{2,}$/i.test(link))throw new Error('El link no parece válido.');
+ const logo=typeof input.logo==='string'&&input.logo?input.logo:'';
+ if(logo&&(!LOGO.test(logo)||logo.length>AD_IMAGE_MAX))throw new Error('La imagen tiene que ser PNG, JPG o WEBP liviana.');
+ const bg=COLOR.test(input.bg)?input.bg.toLowerCase():'#3a3f3d',color=COLOR.test(input.color)?input.color.toLowerCase():'#ffffff';
+ const font=FONTS.includes(input.font)?input.font:'dm',size=Math.round(Number(input.size));
+ const until=Number(input.until)>0?Number(input.until):null;
+ return {title,text:body,logo:logo||null,link:link||null,bg,color,font,size:size>=12&&size<=26?size:15,on:input.on!==false,until};
+}
 const ID=/^[A-Za-z0-9_-]{1,40}$/,UID=/^[A-Za-z0-9_-]{1,128}$/;
 const LOGO=/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/,LOGO_MAX=450000;
 const text=(v,max)=>typeof v==='string'?v.replace(/\s+/g,' ').trim().slice(0,max):'';
@@ -58,11 +82,14 @@ function createAdsService({db,mpToken,webhookUrl,fetchImpl=(...args)=>fetch(...a
   if(!res.ok)throw new Error('Mercado Pago respondió '+res.status+(data?.message?': '+data.message:''));
   return data;
  }
+ async function audience(){const v=(await val('adsAudience'))||{};return Object.fromEntries(PLACES.map(p=>[p,AUDIENCES.includes(v[p])&&(p==='lobby'||v[p]!=='public')?v[p]:'list']));}
  async function allowed(uid){
   if(!UID.test(String(uid||'')))return false;
-  const [access,admin]=await Promise.all([val('adsAccess/'+uid),val('administrators/'+uid)]);
-  return !!access||admin===true;
+  const [access,admin,who]=await Promise.all([val('adsAccess/'+uid),val('administrators/'+uid),audience()]);
+  return !!access||admin===true||Object.values(who).some(m=>m==='all'||m==='public');
  }
+ // The bar's places as they are in adsLive, for the update that changes them.
+ const barCopy=(slot,value)=>slot.startsWith('bar')?{['adsBarLive/'+slot]:value}:{};
  async function mustSee(user){if(!(await allowed(user.uid)))throw new Error('Esta página todavía no está abierta.');}
  // Each place with its price and until when it is taken (shown now, or paid and waiting for approval).
  async function slots(){
@@ -72,7 +99,9 @@ function createAdsService({db,mpToken,webhookUrl,fetchImpl=(...args)=>fetch(...a
    const price=Number(stored?.[id]?.price)>0?Number(stored[id].price):s.price;
    const on=live?.[id]&&Number(live[id].until)>t?live[id]:null;
    const held=Object.values(requests||{}).some(r=>r?.slot===id&&r.status==='paid');
-   return {id,name:s.name,where:s.where,price,busyUntil:on?Number(on.until):null,held};
+   const d=stored?.[id]?.discount,percent=Math.round(Number(d?.percent)),cut=percent>0&&percent<=90&&!(Number(d?.until)>0&&Number(d.until)<=t);
+   const discount=cut?{percent,until:Number(d.until)>0?Number(d.until):null}:null;
+   return {id,name:s.name,where:s.where,price,discount,weekPrice:discount?Math.round(price*(100-percent)/100):price,busyUntil:on?Number(on.until):null,held};
   });
  }
  // The page's numbers: registered players (accounts, without the test ones), and per whole week since 16/11 the
@@ -108,8 +137,8 @@ function createAdsService({db,mpToken,webhookUrl,fetchImpl=(...args)=>fetch(...a
   await mustSee(user);
   const r=cleanRequest(input),list=await slots(),slot=list.find(s=>s.id===r.slot);
   if(r.mode==='pay'&&(slot.busyUntil||slot.held))throw new Error('Ese lugar está ocupado. Elegí otro o escribinos.');
-  const amount=slot.price*r.weeks,ref=db.ref('adRequests').push(),id=ref.key;
-  const record={...r,uid:user.uid,name:user.name||null,amount,status:r.mode==='pay'?'pending':'contact',createdAt:now()};
+  const amount=slot.weekPrice*r.weeks,ref=db.ref('adRequests').push(),id=ref.key;
+  const record={...r,uid:user.uid,name:user.name||null,amount,discount:slot.discount?.percent||null,status:r.mode==='pay'?'pending':'contact',createdAt:now()};
   await db.ref().update({['adRequests/'+id]:record,['adMine/'+user.uid+'/'+id]:true});
   if(r.mode==='contact')return {id,contact:true};
   const back=SITE+'publicidad.html?pedido='+encodeURIComponent(id);
@@ -139,9 +168,17 @@ function createAdsService({db,mpToken,webhookUrl,fetchImpl=(...args)=>fetch(...a
 
  // ---- Administrator ----
  async function adminList(){
-  const [requests,access,live,list]=await Promise.all([val('adRequests'),val('adsAccess'),val('adsLive'),slots()]);
-  return {requests:Object.entries(requests||{}).map(([id,r])=>({id,...r})).sort((a,b)=>b.createdAt-a.createdAt).slice(0,100),
-   access:access||{},live:live||{},slots:list,now:now()};
+  const [requests,access,live,list,who,seenAt]=await Promise.all([val('adRequests'),val('adsAccess'),val('adsLive'),slots(),audience(),val('adsAdmin/seenAt')]);
+  return {seenAt:Number(seenAt)||0,requests:Object.entries(requests||{}).map(([id,r])=>({id,...r})).sort((a,b)=>b.createdAt-a.createdAt).slice(0,100),
+   access:access||{},live:live||{},slots:list,audience:who,now:now()};
+ }
+ // Who sees a place; it also copies the bar's places again, so the wall shows what is on now.
+ async function setAudience(place,mode){
+  if(!PLACES.includes(place))throw new Error('Lugar inválido.');
+  if(!AUDIENCES.includes(mode)||(place==='bar'&&mode==='public'))throw new Error('Opción inválida.');
+  const live=(await val('adsLive'))||{},patch={['adsAudience/'+place]:mode};
+  for(const slot of Object.keys(SLOTS).filter(s=>s.startsWith('bar')))patch['adsBarLive/'+slot]=live[slot]||null;
+  await db.ref().update(patch);
  }
  async function setAccess({username,uid:given},add){
   let uid=given;
@@ -151,11 +188,33 @@ function createAdsService({db,mpToken,webhookUrl,fetchImpl=(...args)=>fetch(...a
   const name=(await val('profiles/'+uid+'/name'))||String(username||'Jugador');
   await db.ref('adsAccess/'+uid).set({name,addedAt:now()});
  }
+ // The administrator's own ads of the lobby banner: add or change one, or delete it.
+ async function saveLobbyAd(id,input){
+  const ad=cleanLobbyAd(input);
+  if(id){if(!ID.test(id))throw new Error('Publicidad inválida.');const old=await val('adsLive/lobbyAds/'+id);if(!old)throw new Error('Esa publicidad ya no existe.');
+   await db.ref('adsLive/lobbyAds/'+id).set({...ad,createdAt:old.createdAt||now()});return {id};}
+  const count=Object.keys((await val('adsLive/lobbyAds'))||{}).length;if(count>=20)throw new Error('Hay 20 publicidades: borrá alguna primero.');
+  const ref=db.ref('adsLive/lobbyAds').push();await ref.set({...ad,createdAt:now()});return {id:ref.key};
+ }
+ async function removeLobbyAd(id){if(!ID.test(String(id||'')))throw new Error('Publicidad inválida.');await db.ref('adsLive/lobbyAds/'+id).remove();}
  async function setPrice(slot,price){
   if(!SLOTS[slot])throw new Error('Lugar inválido.');
   price=Math.round(Number(price));if(!(price>=50&&price<=1000000))throw new Error('Poné un precio entre $ 50 y $ 1.000.000.');
   await db.ref('adsSlots/'+slot+'/price').set(price);
  }
+ // A discount for a place, shown on the page: a percent (0 takes it off) and, if given, the day it ends.
+ async function setDiscount(slot,percent,until){
+  if(!SLOTS[slot])throw new Error('Lugar inválido.');
+  percent=Math.round(Number(percent)||0);if(!(percent>=0&&percent<=90))throw new Error('Poné un descuento de 0 a 90 %.');
+  until=Number(until)>0?Number(until):null;if(percent&&until&&until<=now())throw new Error('La fecha de fin ya pasó.');
+  await db.ref('adsSlots/'+slot+'/discount').set(percent?{percent,until}:null);
+ }
+ // New requests for the panel: the ones that came in after the administrator last opened the Publicidad tab.
+ async function unseen(){
+  const [requests,seenAt]=await Promise.all([val('adRequests'),val('adsAdmin/seenAt')]);
+  return Object.values(requests||{}).filter(r=>r&&r.status!=='pending'&&Number(r.createdAt)>(Number(seenAt)||0)).length;
+ }
+ async function markSeen(){await db.ref('adsAdmin/seenAt').set(now());}
  // Approving puts the ad on its place for the weeks asked for, from now (a "contact" one too, once agreed).
  async function approve(id){
   const r=await val('adRequests/'+id);if(!r)throw new Error('Ese pedido no existe.');
@@ -163,7 +222,8 @@ function createAdsService({db,mpToken,webhookUrl,fetchImpl=(...args)=>fetch(...a
   const live=await val('adsLive/'+r.slot);
   if(live&&Number(live.until)>now()&&live.requestId!==id)throw new Error('Ese lugar está ocupado hasta el '+new Date(live.until).toLocaleDateString('es-UY',{timeZone:'America/Montevideo'})+'. Sacá el aviso de ahora primero.');
   const from=now(),until=from+r.weeks*WEEK;
-  await db.ref().update({['adsLive/'+r.slot]:{name:r.business,logo:r.logo||null,link:r.link||null,from,until,requestId:id},
+  const ad={name:r.business,logo:r.logo||null,link:r.link||null,from,until,requestId:id};
+  await db.ref().update({['adsLive/'+r.slot]:ad,...barCopy(r.slot,ad),
    ['adRequests/'+id+'/status']:'approved',['adRequests/'+id+'/from']:from,['adRequests/'+id+'/until']:until});
  }
  // Rejecting a paid request gives the money back.
@@ -179,9 +239,19 @@ function createAdsService({db,mpToken,webhookUrl,fetchImpl=(...args)=>fetch(...a
  async function takeDown(slot){
   if(!SLOTS[slot])throw new Error('Lugar inválido.');
   const live=await val('adsLive/'+slot);
-  const patch={['adsLive/'+slot]:null};if(live?.requestId)patch['adRequests/'+live.requestId+'/until']=now();
+  const patch={['adsLive/'+slot]:null,...barCopy(slot,null)};if(live?.requestId)patch['adRequests/'+live.requestId+'/until']=now();
   await db.ref().update(patch);
  }
- return {allowed,info,mine,request,paymentNotice,adminList,setAccess,setPrice,approve,reject,takeDown};
+ // Deletes a request from the list (a test, or one already dealt with). If it is on its place now, it comes off too.
+ // A paid one waiting for review is not deleted: rejecting it gives the money back first.
+ async function removeRequest(id){
+  const r=await val('adRequests/'+id);if(!r)return;
+  if(r.status==='paid')throw new Error('Ese pedido está pago: rechazalo primero para devolver el dinero.');
+  const live=r.slot?await val('adsLive/'+r.slot):null,patch={['adRequests/'+id]:null};
+  if(r.uid&&UID.test(r.uid))patch['adMine/'+r.uid+'/'+id]=null;
+  if(live?.requestId===id)Object.assign(patch,{['adsLive/'+r.slot]:null,...barCopy(r.slot,null)});
+  await db.ref().update(patch);
+ }
+ return {allowed,audience,info,mine,request,paymentNotice,adminList,setAccess,setAudience,saveLobbyAd,removeLobbyAd,setPrice,setDiscount,unseen,markSeen,approve,reject,takeDown,removeRequest};
 }
-module.exports={createAdsService,cleanRequest,paymentCounts,statWeeks,SLOTS,WEEK};
+module.exports={createAdsService,cleanRequest,cleanLobbyAd,FONTS,paymentCounts,statWeeks,SLOTS,WEEK,AUDIENCES};

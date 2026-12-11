@@ -2,7 +2,7 @@
 // were, the level details with what each level unlocks, the icon or photo of every
 // player with its badge on the edge, and the "you went up a level" celebration.
 // Levels are written only by the table server; a player writes only its own avatar.
-import {levelFor,badgeFor,ICONS,PHOTO_LEVEL,unlocks,BADGES,houseLevel,houseIcon,pointsToReach,SOUND_MESSAGES} from './levels.js?v=20261115-people1';
+import {DIAMOND_LEVEL,levelFor,badgeFor,ICONS,PHOTO_LEVEL,unlocks,BADGES,houseLevel,houseIcon,pointsToReach,SOUND_MESSAGES} from './levels.js?v=20261211-niv6';
 
 // Profile icons and badges: pictures in assets/profile. The "gaucho" id is kept for
 // players who already chose it; it now shows the coat of arms of Uruguay.
@@ -96,6 +96,11 @@ export function installProfiles({$,document,services,getState,toast,onChange=()=
     if(got){const b=document.createElement('button');b.type='button';b.className='unlock-photo-button';b.textContent='Cómo usar';
      b.onclick=event=>{event.stopPropagation();showSoundHowTo(sound);};
      li.querySelector('.unlock-level').replaceWith(b);}
+    list.append(li);continue;
+   }
+   // A part of the game that opens at that level (divisionales at 6).
+   if(u.kind==='feature'){
+    li.innerHTML=`<span class="player-avatar unlock-avatar unlock-feature"><svg viewBox="0 0 46 54" aria-hidden="true"><path d="M23 4 41 10v16c0 12-8 20-18 24C13 46 5 38 5 26V10Z" fill="#c9ccd0" stroke="#fff8" stroke-width="2"/><text x="23" y="33" text-anchor="middle" font-family="DM Sans,sans-serif" font-weight="800" font-size="17" fill="#1a2a20">10</text></svg></span><span class="unlock-name">${escapeAttr(u.name)}</span><span class="unlock-level${got?' in-use':''}">${got?'Activo':'Nivel '+u.level}</span>`;
     list.append(li);continue;
    }
    const chosen=u.kind==='icon'?!showsPhoto(p)&&(p.icon||'persona')===u.id:u.kind==='photo'?showsPhoto(p):shownBadge(p)?.id===u.id;
@@ -210,7 +215,8 @@ export function installProfiles({$,document,services,getState,toast,onChange=()=
   const fb=await services();if(listening!==uid)return;
   let points=0,avatar={},loaded=0;
   const update=()=>{mine={points,...avatar};cache.set(uid,{at:Date.now(),value:mine});renderHeader();onChange();
-   if(loaded!==3)return;const level=levelOf(points).level,previous=seenLevel(uid,level);if(previous&&level>previous)celebrate(previous,level);};
+   if(loaded!==3)return;const level=levelOf(points).level,previous=seenLevel(uid,level);// Congratulations up to level 30 (Diamante); after that the levels go up quietly.
+   if(previous&&level>previous&&level<=DIAMOND_LEVEL)celebrate(previous,level);};
   unsubscribers.push(fb.onValue(fb.ref(fb.db,'levels/'+uid+'/points'),snap=>{points=Number(snap.val())||0;loaded|=1;update();},()=>{}));
   unsubscribers.push(fb.onValue(fb.ref(fb.db,'avatars/'+uid),snap=>{avatar=snap.val()||{};loaded|=2;update();},()=>{}));
  }

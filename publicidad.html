@@ -2,120 +2,190 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#10291f">
 <meta name="robots" content="noindex">
 <title>Publicitá en Truco Uruguayo</title>
 <link rel="icon" href="./favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#0d2119;--felt:#163a2c;--felt2:#10291f;--ink:#f7f3e9;--muted:#a9b8ad;--line:#ffffff1f;--gold:#e8c983;--gold2:#d8b875;--red:#d67869;--ok:#7fc79a}
+:root{--bg:#0d2119;--ink:#f7f3e9;--muted:#a9b8ad;--line:#ffffff1f;--gold:#e8c983;--gold2:#d8b875;--red:#e48d7f;--ok:#7fc79a}
 *{box-sizing:border-box}
+/* No zoom (pinch or double tap) and no selecting text by holding it; the form fields can still be written in. */
+html{touch-action:pan-x pan-y;-webkit-text-size-adjust:100%}
+body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+input,textarea{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
 body{margin:0;background:radial-gradient(ellipse at 50% 0,#1b4331 0,#10291f 45%,#0b1b14 100%) fixed;color:var(--ink);font:15px/1.55 'DM Sans',system-ui,sans-serif;min-height:100vh}
 a{color:var(--gold)}
 .wrap{max-width:880px;margin:0 auto;padding:max(20px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) 60px max(16px,env(safe-area-inset-left))}
 header{display:flex;align-items:center;gap:12px;margin-bottom:26px}
-header img{width:46px;height:46px;border-radius:12px}
-header b{font:700 13px 'DM Sans';letter-spacing:.18em;color:var(--gold2)}
-header a{margin-left:auto;font-size:13px;text-decoration:none;border:1px solid #d8b87566;padding:7px 12px;border-radius:999px}
-h1{font:700 clamp(32px,6vw,50px)/1.05 'Playfair Display',serif;margin:0 0 12px;letter-spacing:-.02em;text-wrap:balance}
+header img{height:40px;width:auto;object-fit:contain}
+header b{font:700 12px 'DM Sans';letter-spacing:.14em;color:var(--gold2);white-space:nowrap}
+header a{margin-left:auto;white-space:nowrap;font-size:13px;text-decoration:none;border:1px solid #d8b87566;padding:7px 12px;border-radius:999px}
+h1{font:800 clamp(30px,6vw,44px)/1.1 'DM Sans',system-ui,sans-serif;margin:0 0 12px;letter-spacing:-.02em;text-wrap:balance}
 h1 em{color:var(--gold);font-style:normal}
-h2{font:700 22px 'Playfair Display',serif;margin:0 0 14px}
+h2{font:800 21px 'DM Sans',system-ui,sans-serif;margin:0 0 6px;text-wrap:balance}
+h2 span{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--gold);color:#1a2a20;font:800 15px 'DM Sans';margin-right:8px;vertical-align:3px}
+.sub{color:var(--muted);margin:0 0 16px;font-size:14px}
 .lead{color:#c7d2c9;font-size:17px;max-width:620px;margin:0 0 22px}
-.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:0 0 34px}
-@media(max-width:560px){.stat{padding:12px 10px}.stat b{font-size:24px!important}.stat span{font-size:12px!important;line-height:1.3;display:block}}
-.stat{background:#ffffff0a;border:1px solid var(--line);border-radius:14px;padding:14px 16px}
-.stat b{display:block;font:700 30px 'Playfair Display',serif;color:var(--gold)}
-.stat span{color:var(--muted);font-size:13px}
-section{margin-bottom:34px}
-.slots{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
-.slot{all:unset;box-sizing:border-box;cursor:pointer;display:flex;flex-direction:column;gap:10px;background:linear-gradient(160deg,#173f2f,#0f2a1f);border:1.5px solid var(--line);border-radius:16px;padding:14px;transition:border-color .15s,transform .15s}
+section{margin-bottom:40px}
+.hidden{display:none!important}
+.center{text-align:center;padding:60px 10px;color:#c7d2c9}
+
+/* Numbers */
+.updated{color:var(--muted);font-size:13px;margin:0 0 10px}
+.updated b{color:#d8e0da;font-weight:700}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+@media(max-width:640px){.stats{grid-template-columns:1fr}}
+.stat{background:#ffffff0a;border:1px solid var(--line);border-radius:14px;padding:14px 16px;display:grid;gap:2px;align-content:start}
+.stat b{font:800 32px/1.1 'DM Sans',system-ui,sans-serif;color:var(--gold)}
+.stat strong{font-size:15px}
+.stat p{margin:4px 0 0;color:var(--muted);font-size:13px;line-height:1.45}
+.stats-note{color:var(--muted);font-size:12.5px;margin:10px 0 0}
+
+/* Places */
+.slots{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px}
+.slot{all:unset;box-sizing:border-box;cursor:pointer;display:flex;flex-direction:column;gap:10px;background:linear-gradient(160deg,#173f2f,#0f2a1f);border:2px solid var(--line);border-radius:18px;padding:12px;transition:border-color .15s,transform .15s;position:relative}
 .slot:hover{transform:translateY(-2px)}
-.slot[aria-pressed="true"]{border-color:var(--gold);box-shadow:0 0 0 3px #e8c98326}
-.slot[disabled]{cursor:not-allowed;opacity:.6}
-.slot h3{margin:0;font-size:16px}
+.slot:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+.slot[aria-pressed="true"]{border-color:var(--gold);box-shadow:0 0 0 4px #e8c98326}
+.slot:hover{border-color:#e8c98399;box-shadow:0 8px 24px #0006}
+.pick{display:block;text-align:center;padding:11px;border-radius:12px;border:1.5px solid #e8c98399;color:var(--gold);font-weight:800;font-size:14.5px}
+.slot:hover .pick{background:#e8c9831f}
+.slot[aria-pressed="true"] .pick{background:var(--gold);border-color:var(--gold);color:#1a2a20}
+.slot h3{margin:2px 0 0;font-size:17px}
 .slot p{margin:0;color:var(--muted);font-size:13px;line-height:1.45}
-.slot .price{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-top:auto}
-.slot .price>span:first-child{white-space:nowrap}
-.tag{white-space:nowrap}
-.slot .price b{font-size:20px;color:var(--gold)}
-.tag{font-size:11px;font-weight:700;letter-spacing:.06em;padding:3px 8px;border-radius:999px;background:#7fc79a26;color:var(--ok)}
-.tag.busy{background:#d6786926;color:var(--red)}
-.preview{height:92px;border-radius:10px;background:#0a1d15;border:1px solid #ffffff14;position:relative;overflow:hidden;display:grid;place-items:center}
-.pv-banner{position:absolute;left:8px;right:8px;top:30px;height:26px;border-radius:7px;background:linear-gradient(90deg,#2a5a43,#1d4a37);border:1px solid #e8c98366;overflow:hidden;display:flex;align-items:center}
-.pv-banner i{white-space:nowrap;font:700 11px 'DM Sans';color:var(--gold);font-style:normal;padding-left:100%;animation:run 7s linear infinite}
-.pv-tiles{position:absolute;left:8px;right:8px;top:8px;height:16px;display:flex;gap:4px}.pv-tiles span{flex:1;border-radius:4px;background:#ffffff12}
-.pv-rows{position:absolute;left:8px;right:8px;top:62px;display:grid;gap:4px}.pv-rows span{height:9px;border-radius:3px;background:#ffffff0f}
+.price{display:flex;align-items:baseline;flex-wrap:wrap;gap:6px 8px;margin-top:auto}
+.price b{font:800 22px 'DM Sans';color:var(--gold)}
+.price s{color:var(--muted);font-size:14px}
+.price small{color:#c7d2c9;font-size:13px}
+.tags{display:flex;gap:6px;flex-wrap:wrap}
+.tag{font-size:11.5px;font-weight:800;letter-spacing:.03em;padding:3px 9px;border-radius:999px;background:#7fc79a26;color:var(--ok);white-space:nowrap}
+.tag.busy{background:#e48d7f26;color:var(--red)}
+.tag.off{background:#e8c983;color:#1a2a20}
+
+/* Previews, drawn like the game looks today */
+.preview{height:190px;border-radius:12px;background:#0a1d15;border:1px solid #ffffff14;position:relative;overflow:hidden;display:grid;place-items:center}
+.phone{position:absolute;left:0;right:0;margin:0 auto;bottom:0;width:112px;height:172px;border-radius:18px 18px 0 0;border:3px solid #2b3a33;border-bottom:0;background:linear-gradient(#1d4a37,#15382a);position:relative;overflow:hidden;box-shadow:0 10px 30px #0008}
+.ph-top{position:absolute;left:8px;right:8px;top:8px;display:flex;justify-content:space-between;align-items:center}
+.ph-logo{width:20px;height:13px;border-radius:3px;background:#f3ead2cc}
+.ph-pill{width:38px;height:12px;border-radius:999px;background:#0f2a1f;border:1px solid #e8c98355}
+.ph-create{position:absolute;left:8px;right:8px;top:34px;height:22px;border-radius:7px;background:linear-gradient(#f0d898,#d8b46a)}
+.ph-create::after{content:"Crear mesa";position:absolute;left:8px;top:5px;font:800 8px 'DM Sans';color:#3b2b14}
+.ph-bar{position:absolute;left:8px;right:8px;top:61px;height:13px;border-radius:5px;background:#0f2a1f;border:1px solid #ffffff1c}
+.ph-rows{position:absolute;left:8px;right:8px;top:82px;display:grid;gap:4px}
+.ph-rows span{height:13px;border-radius:4px;background:#ffffff10}
+.ph-island{position:absolute;left:14px;right:14px;bottom:24px;height:15px;border-radius:999px;background:#ffffff1a;border:1px solid #ffffff22}
+.ph-banner{position:absolute;left:0;right:0;bottom:0;height:20px;background:linear-gradient(90deg,#5a5e5d,#6b6f6e 50%,#5a5e5d);overflow:hidden;display:flex;align-items:center;box-shadow:0 0 0 2px var(--gold),0 0 18px #e8c983aa;animation:glow 1.8s ease-in-out infinite}
+.ph-banner i{white-space:nowrap;font:800 8.5px 'DM Sans';color:#fff;font-style:normal;padding-left:100%;animation:run 6s linear infinite}
 @keyframes run{to{transform:translateX(-100%)}}
-.pv-wall{position:absolute;inset:0;background:linear-gradient(#1d3b2c,#15301f);display:flex;align-items:center;justify-content:center;gap:9px}
-.pv-wall span{width:44px;height:34px;border:3px solid #b08a46;background:#f3ead2;border-radius:2px;display:grid;place-items:center;font:800 7px 'DM Sans';color:#3b2b14;text-align:center;line-height:1.1}
-.pv-wall span.me{border-color:var(--gold);box-shadow:0 0 0 2px #e8c98380,0 0 14px #e8c98366;background:#fff8e2}
+@keyframes glow{50%{box-shadow:0 0 0 2px var(--gold),0 0 6px #e8c98355}}
+.bar{position:absolute;inset:0;background:linear-gradient(#33231a,#2a1c12)}
+.frames{position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);display:flex;justify-content:center;gap:12px}
+.frame{width:72px;height:58px;border:4px solid #8a6a36;background:#efe4c8;border-radius:2px;display:grid;place-items:center;text-align:center;font:800 8px/1.1 'DM Sans';color:#3b2b14;opacity:.45}
+.frame.me{opacity:1;border-color:var(--gold);box-shadow:0 0 0 2px #e8c98390,0 0 22px #e8c983aa;background:#fff8e2;font-size:10px;animation:pulse 1.8s ease-in-out infinite}
+@keyframes pulse{50%{box-shadow:0 0 0 2px #e8c98355,0 0 8px #e8c98355}}
+@media(prefers-reduced-motion:reduce){.ph-banner,.ph-banner i,.frame.me{animation:none}}
+
+/* Time and price */
+.time{background:#ffffff08;border:1px solid var(--line);border-radius:18px;padding:18px;display:grid;gap:16px}
+.stepper{display:flex;align-items:center;justify-content:center;gap:0;align-self:center;background:#0a1d15;border:1.5px solid #e8c98366;border-radius:18px;padding:6px}
+.step{all:unset;box-sizing:border-box;cursor:pointer;width:48px;height:48px;border-radius:13px;background:#e8c9831f;display:grid;place-items:center;font:700 28px/1 'DM Sans';color:var(--gold)}
+.step:disabled{opacity:.35;cursor:default}
+.step:focus-visible{outline:2px solid var(--gold)}
+.weeks{min-width:120px;padding:0 10px;text-align:center}
+.step:hover:not(:disabled){background:#e8c98340}
+.weeks b{display:block;font:800 34px/1 'DM Sans',system-ui,sans-serif}
+.weeks small{color:var(--muted)}
+.bill{border-radius:14px;background:#e8c98314;border:1px solid #e8c98340;padding:14px 16px;display:grid;gap:6px}
+.bill div{display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-size:14px}.bill div b{white-space:nowrap}.bill div:first-child span{font-weight:800}
+.bill .minus{color:var(--ok);font-weight:700}
+.bill .total{border-top:1px dashed #e8c98355;padding-top:8px;margin-top:2px;align-items:baseline}
+.bill .total span{font-weight:700}
+.bill .total b{font:800 28px 'DM Sans',system-ui,sans-serif;color:var(--gold)}
+.bill p{margin:0;color:#c7d2c9;font-size:13px}
+
+/* Contact */
 form{background:#ffffff08;border:1px solid var(--line);border-radius:18px;padding:18px;display:grid;gap:14px}
+.how{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:0;padding:0;list-style:none;counter-reset:s}
+@media(max-width:640px){.how{grid-template-columns:1fr}}
+.how li{counter-increment:s;background:#0a1d15;border:1px solid var(--line);border-radius:12px;padding:12px 12px 12px 44px;position:relative;font-size:13.5px;color:#d8e0da}
+.how li::before{content:counter(s);position:absolute;left:12px;top:12px;width:22px;height:22px;border-radius:50%;background:#e8c98333;color:var(--gold);display:grid;place-items:center;font-weight:800;font-size:12px}
+.how b{color:var(--ink)}
 .row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 @media(max-width:560px){.row{grid-template-columns:1fr}}
 label{display:grid;gap:6px;font-size:13px;font-weight:600;color:#d8e0da}
 label small{font-weight:400;color:var(--muted)}
-input,select,textarea{font:inherit;color:var(--ink);background:#0a1d15;border:1px solid #ffffff26;border-radius:10px;padding:11px 12px;min-width:0;width:100%}
-input:focus,select:focus,textarea:focus{outline:2px solid #e8c98366;border-color:var(--gold)}
-textarea{min-height:76px;resize:vertical}
+input,textarea{font:inherit;font-size:16px;color:var(--ink);background:#0a1d15;border:1px solid #ffffff26;border-radius:10px;padding:11px 12px;min-width:0;width:100%}
+input:focus,textarea:focus{outline:2px solid #e8c98366;border-color:var(--gold)}
+textarea{min-height:84px;resize:vertical}
 .logo-drop{display:flex;align-items:center;gap:14px;border:1.5px dashed #e8c98366;border-radius:12px;padding:12px;cursor:pointer;background:#0a1d15}
-.logo-drop .box{width:88px;height:66px;border-radius:8px;background:#f3ead2;display:grid;place-items:center;overflow:hidden;flex:none;color:#7a6a45;font-size:11px;font-weight:700;text-align:center}
+.logo-drop .box{width:80px;height:60px;border-radius:8px;background:#f3ead2;display:grid;place-items:center;overflow:hidden;flex:none;color:#7a6a45;font-size:11px;font-weight:700;text-align:center}
 .logo-drop .box img{max-width:100%;max-height:100%;object-fit:contain}
 .logo-drop input{display:none}
-.total{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 14px;border-radius:12px;background:#e8c9831a;border:1px solid #e8c98340}
-.total b{font:700 24px 'Playfair Display',serif;color:var(--gold)}
-.actions{display:flex;gap:10px;flex-wrap:wrap}
-.btn{flex:1 1 220px;border:0;border-radius:12px;padding:14px 16px;font:700 15px 'DM Sans';cursor:pointer}
-.btn.pay{background:#009ee3;color:#fff}
-.btn.talk{background:transparent;color:var(--ink);border:1.5px solid #93aa9a}
-.btn:disabled{opacity:.5;cursor:wait}
-.note{color:var(--muted);font-size:13px;margin:0}
+.chosen{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 14px;border-radius:12px;background:#e8c9831a;border:1px solid #e8c98340;font-size:14px}
+.chosen b{color:var(--gold);font-size:18px}
+.send{border:0;border-radius:14px;padding:16px;font:800 17px 'DM Sans';cursor:pointer;background:var(--gold);color:#1a2a20;width:100%}
+.send:disabled{opacity:.55;cursor:wait}
+.note{color:var(--muted);font-size:13px;margin:0;text-align:center}
 .msg{padding:12px 14px;border-radius:12px;font-weight:600;margin:0}
-.msg.ok{background:#7fc79a22;color:#b8ecc9}.msg.err{background:#d6786922;color:#ffc3b9}
+.msg.ok{background:#7fc79a22;color:#b8ecc9}.msg.err{background:#e48d7f22;color:#ffc3b9}
 .mine{display:grid;gap:8px}
 .mine div{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 14px;border-radius:12px;background:#ffffff08;border:1px solid var(--line);font-size:14px}
 .mine em{font-style:normal;font-weight:700}
-.center{text-align:center;padding:60px 10px;color:#c7d2c9}
-.hidden{display:none!important}
 </style>
 </head>
 <body>
 <div class="wrap">
- <header><img src="assets/truco-v3-512.webp" alt=""><b>TRUCO URUGUAYO</b><a href="/">Volver al juego</a></header>
+ <header><img src="assets/truco-v3-512.webp" alt="Truco Uruguayo"><a href="/">Volver al juego</a></header>
  <div id="loading" class="center">Cargando…</div>
  <div id="closed" class="center hidden"><h1>Muy pronto</h1><p id="closed-text">Muy pronto vas a poder poner tu marca en Truco Uruguayo.</p></div>
  <main id="page" class="hidden">
-  <h1>Tu marca, en la mesa de <em>todo el país</em></h1>
-  <p class="lead">Truco Uruguayo se juega todos los días en celulares y computadoras de todo Uruguay. Poné tu logo donde la gente juega: en el lobby del juego o en los cuadros del Lobby Virtual, el bar 3D.</p>
-  <div class="stats" id="stats"></div>
+  <h1>Tu marca, <em>en el juego</em></h1>
+  <p class="lead">Mostrá tu marca a quienes juegan Truco Uruguayo todos los días, en celulares y computadoras. Elegí dónde aparecer y por cuánto tiempo, y nosotros nos encargamos del resto.</p>
 
   <section>
-   <h2>1. Elegí el lugar</h2>
+   <p class="updated" id="updated"></p>
+   <div class="stats" id="stats"></div>
+  </section>
+
+  <section>
+   <h2><span>1</span>Elegí dónde aparecer</h2>
    <div class="slots" id="slots"></div>
   </section>
 
   <section>
-   <h2>2. Contanos de tu marca</h2>
+   <h2><span>2</span>Elegí cuánto tiempo</h2>
+   <p class="sub">El precio es <b>por semana</b>. Sumá o sacá semanas y mirá el total.</p>
+   <div class="time">
+    <div class="stepper">
+     <button class="step" id="less" type="button" aria-label="Una semana menos">−</button>
+     <div class="weeks" aria-live="polite"><b id="weeks-n">1</b><small id="weeks-days">semana · 7 días</small></div>
+     <button class="step" id="more" type="button" aria-label="Una semana más">+</button>
+    </div>
+    <div class="bill" id="bill"></div>
+   </div>
+  </section>
+
+  <section>
+   <h2><span>3</span>Contactanos</h2>
+   <p class="sub">No pagás nada ahora. Dejanos tus datos y te escribimos para armar juntos el diseño, o te ayudamos a hacerlo.</p>
    <form id="form" novalidate>
     <div class="row">
      <label>Nombre de tu marca<input id="business" maxlength="60" autocomplete="organization" required></label>
-     <label>Teléfono o mail<input id="contact" maxlength="120" autocomplete="email" required></label>
+     <label>WhatsApp o mail <small>(por acá te escribimos)</small><input id="contact" maxlength="120" autocomplete="email" required></label>
     </div>
+    <label>¿Qué tenés en mente? <small>(opcional)</small><textarea id="message" maxlength="500" placeholder="Por ejemplo: quiero poner el logo de mi empresa y una frase del slogan."></textarea></label>
     <div class="row">
-     <label>Semanas<select id="weeks"></select></label>
-     <label>Tu página o Instagram <small>(opcional: al tocar tu aviso se abre)</small><input id="link" maxlength="200" inputmode="url" placeholder="instagram.com/tumarca"></label>
+     <label>Tu página o Instagram <small>(opcional)</small><input id="link" maxlength="200" inputmode="url" placeholder="instagram.com/tumarca"></label>
+     <label class="logo-drop" id="logo-drop"><span class="box" id="logo-box">Tu logo</span><span><b>Subí tu logo</b> <small>(opcional)</small><br><small>PNG, JPG o WEBP</small></span><input id="logo" type="file" accept="image/png,image/jpeg,image/webp"></label>
     </div>
-    <label class="logo-drop" id="logo-drop"><span class="box" id="logo-box">Tu logo</span><span><b>Subí tu logo</b><br><small>PNG, JPG o WEBP. Mejor con fondo blanco o transparente.</small></span><input id="logo" type="file" accept="image/png,image/jpeg,image/webp"></label>
-    <label>¿Algo más? <small>(opcional)</small><textarea id="message" maxlength="500" placeholder="Por ejemplo: quiero hacer un torneo con mi marca."></textarea></label>
-    <div class="total"><span id="total-text">Elegí un lugar</span><b id="total">$ 0</b></div>
-    <p id="form-msg" class="msg hidden"></p>
-    <div class="actions">
-     <button class="btn pay" id="pay" type="submit">Pagar con Mercado Pago</button>
-     <button class="btn talk" id="talk" type="button">Prefiero que me escriban</button>
-    </div>
-    <p class="note">Revisamos cada aviso antes de publicarlo. Si no lo aprobamos, te devolvemos el dinero. ¿No tenés logo o querés ayuda para armarlo? Tocá “Prefiero que me escriban” y te contactamos.</p>
+    <div class="chosen" id="chosen"></div>
+    <p id="form-msg" class="msg hidden" role="status"></p>
+    <button class="send" id="send" type="submit">Contactar</button>
+    <p class="note">Te escribimos al WhatsApp o mail que dejaste. No publicamos nada hasta mostrarte cómo queda y que nos des el visto bueno.</p>
    </form>
   </section>
 
@@ -126,23 +196,27 @@ textarea{min-height:76px;resize:vertical}
  </main>
 </div>
 <script type="module">
+// Safari on iPhone ignores user-scalable=no: its pinch zoom is stopped here (double tap is stopped by touch-action in the CSS).
+for(const type of ['gesturestart','gesturechange','gestureend'])document.addEventListener(type,e=>e.preventDefault(),{passive:false});
+document.addEventListener('touchmove',e=>{if(e.touches.length>1)e.preventDefault();},{passive:false});
 const $=id=>document.getElementById(id);
 const money=n=>'$ '+Math.round(n).toLocaleString('es-UY');
 const date=t=>new Date(t).toLocaleDateString('es-UY',{timeZone:'America/Montevideo',day:'numeric',month:'long'});
-const STATUS={pending:'Esperando el pago',paid:'Pago recibido · lo estamos revisando',contact:'Te vamos a escribir',approved:'Publicado',rejected:'No aprobado',refunded:'Devuelto'};
+const STATUS={pending:'Esperando el pago',paid:'Pago recibido · lo estamos revisando',contact:'Recibido · te vamos a escribir',approved:'Publicado',rejected:'No aprobado',refunded:'Devuelto'};
+const MAX_WEEKS=12;
 const params=new URLSearchParams(location.search);
 const LOCAL=/^(localhost|127\.0\.0\.1)$/.test(location.hostname),DEMO=LOCAL&&params.has('demo');
-let call,slots=[],chosen=params.get('lugar'),logo='';
+let call,slots=[],chosen=params.get('lugar'),weeks=1,logo='';
 
 // Local preview with made-up numbers (?demo): nothing is sent.
 const demoCall=async(name,data)=>{
  if(data.action==='info')return {slots:[
-  {id:'lobby',name:'Banner del lobby',where:'Corre en la pantalla principal del juego, arriba de las mesas abiertas. Lo ve todo el que entra a jugar.',price:1500,busyUntil:null,held:false},
-  {id:'bar1',name:'Cuadro 1 del Lobby Virtual',where:'Pared de publicidad del bar 3D, el primero desde la entrada.',price:800,busyUntil:Date.now()+5*864e5,held:false},
-  {id:'bar2',name:'Cuadro 2 del Lobby Virtual',where:'Pared de publicidad del bar 3D, el del medio.',price:800,busyUntil:null,held:false},
-  {id:'bar3',name:'Cuadro 3 del Lobby Virtual',where:'Pared de publicidad del bar 3D, el del fondo.',price:800,busyUntil:null,held:false}],stats:{registered:4120,visitorsWeek:2164,playersWeek:736,weeks:2}};
- if(data.action==='mine')return {requests:[{id:'x',business:'Pizzería Sol',slot:'lobby',weeks:2,amount:3000,status:'paid',createdAt:Date.now()}]};
- if(data.action==='request')return data.request.mode==='contact'?{contact:true}:{url:'#pagado'};
+  {id:'lobby',name:'Banner del lobby',where:'La franja de abajo de la pantalla principal del juego. La ve todo el que entra a jugar.',price:1500,weekPrice:1200,discount:{percent:20,until:Date.now()+9*864e5},busyUntil:null,held:false},
+  {id:'bar1',name:'Cuadro 1 del Lobby Virtual',where:'Pared de publicidad del Lobby Virtual, el primero desde la entrada.',price:800,weekPrice:800,discount:null,busyUntil:Date.now()+5*864e5,held:false},
+  {id:'bar2',name:'Cuadro 2 del Lobby Virtual',where:'Pared de publicidad del Lobby Virtual, el del medio.',price:800,weekPrice:800,discount:null,busyUntil:null,held:false},
+  {id:'bar3',name:'Cuadro 3 del Lobby Virtual',where:'Pared de publicidad del Lobby Virtual, el del fondo.',price:800,weekPrice:800,discount:null,busyUntil:null,held:false}],stats:{registered:4120,visitorsWeek:2164,playersWeek:736,weeks:3}};
+ if(data.action==='mine')return {requests:[]};
+ if(data.action==='request')return {contact:true};
 };
 
 async function connect(){
@@ -160,31 +234,52 @@ async function connect(){
 }
 
 function closed(text){$('loading').classList.add('hidden');$('closed').classList.remove('hidden');if(text)$('closed-text').innerHTML=text;}
+// The place drawn like the game looks today: the lobby (logo, Crear mesa, Lobby Virtual, the tables, the island
+// menu and the banner at the bottom) or the ad wall of the 3D bar with its three frames.
 function preview(id){
- const box=document.createElement('div');box.className='preview';
- if(id==='lobby')box.innerHTML='<div class="pv-tiles"><span></span><span></span><span></span></div><div class="pv-banner"><i>TU MARCA ACÁ · TU MARCA ACÁ · TU MARCA ACÁ</i></div><div class="pv-rows"><span></span><span></span></div>';
- else{const n=Number(id.slice(3));box.innerHTML='<div class="pv-wall">'+[1,2,3].map(i=>`<span class="${i===n?'me':''}">${i===n?'TU<br>MARCA':''}</span>`).join('')+'</div>';}
+ const box=document.createElement('div');box.className='preview';box.setAttribute('aria-hidden','true');
+ if(id==='lobby')box.innerHTML='<div class="phone"><div class="ph-top"><span class="ph-logo"></span><span class="ph-pill"></span></div><div class="ph-create"></div><div class="ph-bar"></div><div class="ph-rows"><span></span><span></span><span></span></div><div class="ph-island"></div><div class="ph-banner"><i>TU MARCA ACÁ · TU PROMO · TU MARCA ACÁ</i></div></div>';
+ else{const n=Number(id.slice(3));box.innerHTML='<div class="bar"><div class="frames">'+[1,2,3].map(i=>`<span class="frame${i===n?' me':''}">${i===n?'TU<br>MARCA':''}</span>`).join('')+'</div></div>';}
  return box;
 }
+const weeksText=w=>w+(w===1?' semana':' semanas');
 function renderSlots(){
  const list=$('slots');list.replaceChildren();
  for(const s of slots){
-  const taken=s.busyUntil||s.held,b=document.createElement('button');b.type='button';b.className='slot';b.setAttribute('aria-pressed',String(chosen===s.id));
+  const b=document.createElement('button');b.type='button';b.className='slot';b.setAttribute('aria-pressed',String(chosen===s.id));
   const h=document.createElement('h3');h.textContent=s.name;const p=document.createElement('p');p.textContent=s.where;
+  const tags=document.createElement('div');tags.className='tags';
+  const add=(text,cls='')=>{const t=document.createElement('span');t.className='tag '+cls;t.textContent=text;tags.append(t);};
+  if(s.discount)add(s.discount.percent+' % OFF'+(s.discount.until?' hasta el '+date(s.discount.until):''),'off');
+  add(s.busyUntil?'Ocupado hasta el '+date(s.busyUntil):s.held?'Reservado':'Disponible',s.busyUntil||s.held?'busy':'');
   const price=document.createElement('div');price.className='price';
-  price.innerHTML=`<span><b>${money(s.price)}</b> <small>por semana</small></span>`;
-  const tag=document.createElement('span');tag.className='tag'+(taken?' busy':'');tag.textContent=s.busyUntil?'Ocupado hasta el '+date(s.busyUntil):s.held?'Reservado':'Disponible';price.append(tag);
-  b.append(preview(s.id),h,p,price);
-  b.onclick=()=>{chosen=s.id;renderSlots();renderTotal();};
+  if(s.discount){const old=document.createElement('s');old.textContent=money(s.price);price.append(old);}
+  const now=document.createElement('b');now.textContent=money(s.weekPrice);const per=document.createElement('small');per.textContent='por semana';price.append(now,per);
+  const pick=document.createElement('span');pick.className='pick';pick.textContent=chosen===s.id?'✓ Elegido':'Elegir este lugar';
+  b.append(preview(s.id),h,p,tags,price,pick);
+  b.onclick=()=>{chosen=s.id;renderSlots();renderTime();};
   list.append(b);
  }
 }
-function renderTotal(){
- const s=slots.find(x=>x.id===chosen),w=Number($('weeks').value)||1;
- $('total-text').textContent=s?s.name+' · '+w+(w===1?' semana':' semanas'):'Elegí un lugar';
- $('total').textContent=money(s?s.price*w:0);
- const taken=s&&(s.busyUntil||s.held);
- $('pay').disabled=!s||!!taken;$('pay').textContent=taken?'Ese lugar está ocupado':'Pagar con Mercado Pago';
+function renderTime(){
+ $('weeks-n').textContent=weeks;$('weeks-days').textContent=(weeks===1?'semana':'semanas')+' · '+weeks*7+' días';
+ $('less').disabled=weeks<=1;$('more').disabled=weeks>=MAX_WEEKS;
+ const s=slots.find(x=>x.id===chosen),bill=$('bill');bill.replaceChildren();
+ const line=(a,b,cls='')=>{const d=document.createElement('div');if(cls)d.className=cls;const x=document.createElement('span'),y=document.createElement('b');x.textContent=a;y.textContent=b;d.append(x,y);bill.append(d);return d;};
+ const para=t=>{const p=document.createElement('p');p.textContent=t;bill.append(p);};
+ if(!s){para('Elegí un lugar en el paso 1 para ver el precio.');renderChosen();return;}
+ line(s.name,'');
+ line(money(s.price)+' por semana × '+weeksText(weeks),s.discount?money(s.price*weeks):'');
+ if(s.discount)line('Descuento '+s.discount.percent+' %','− '+money((s.price-s.weekPrice)*weeks),'minus');
+ line('Total por '+weeksText(weeks),money(s.weekPrice*weeks),'total');
+ if(s.busyUntil)para('Este lugar está ocupado hasta el '+date(s.busyUntil)+': si lo pedís, lo reservamos para cuando se libere.');
+ renderChosen();
+}
+function renderChosen(){
+ const s=slots.find(x=>x.id===chosen),c=$('chosen');c.replaceChildren();
+ const a=document.createElement('span'),b=document.createElement('b');
+ if(s){a.textContent=s.name+' · '+weeksText(weeks);b.textContent=money(s.weekPrice*weeks);}else a.textContent='Todavía no elegiste un lugar (paso 1).';
+ c.append(a,b);
 }
 function say(text,ok=false){const m=$('form-msg');m.textContent=text;m.className='msg '+(ok?'ok':'err');}
 // The logo is shrunk here (at most 640 px, PNG keeps transparency) so it travels light.
@@ -202,45 +297,51 @@ async function loadMine(){
  const {requests}=await call('adsPlayer',{action:'mine'});
  $('mine-box').classList.toggle('hidden',!requests.length);$('mine').replaceChildren(...requests.map(r=>{
   const d=document.createElement('div'),s=slots.find(x=>x.id===r.slot);
-  d.innerHTML='<span></span><em></em>';d.firstChild.textContent=r.business+' · '+(s?.name||r.slot)+' · '+r.weeks+(r.weeks===1?' semana':' semanas')+(r.mode==='contact'?'':' · '+money(r.amount));
+  d.innerHTML='<span></span><em></em>';d.firstChild.textContent=r.business+' · '+(s?.name||r.slot)+' · '+weeksText(r.weeks)+' · '+money(r.amount);
   d.lastChild.textContent=(STATUS[r.status]||r.status)+(r.status==='approved'&&r.until?' hasta el '+date(r.until):'');
   d.lastChild.style.color=r.status==='approved'?'var(--ok)':['rejected','refunded'].includes(r.status)?'var(--red)':'var(--gold)';
   return d;}));
 }
-async function send(mode){
- const s=slots.find(x=>x.id===chosen);
- if(!s){say('Elegí un lugar arriba.');return;}
- const request={business:$('business').value,contact:$('contact').value,slot:chosen,weeks:Number($('weeks').value),link:$('link').value,message:$('message').value,logo,mode};
- if(request.business.trim().length<2){say('Escribí el nombre de tu marca.');return;}
- if(request.contact.trim().length<5){say('Dejanos un teléfono o un mail.');return;}
- if(mode==='pay'&&!logo){say('Subí el logo de tu marca para pagar. Si no tenés, tocá “Prefiero que me escriban”.');return;}
- $('pay').disabled=$('talk').disabled=true;
+async function send(){
+ if(!slots.some(x=>x.id===chosen)){say('Elegí un lugar en el paso 1.');$('slots').scrollIntoView({behavior:'smooth',block:'center'});return;}
+ const request={business:$('business').value,contact:$('contact').value,slot:chosen,weeks,link:$('link').value,message:$('message').value,logo,mode:'contact'};
+ if(request.business.trim().length<2){say('Escribí el nombre de tu marca.');$('business').focus();return;}
+ if(request.contact.trim().length<5){say('Dejanos un WhatsApp o un mail para escribirte.');$('contact').focus();return;}
+ $('send').disabled=true;$('send').textContent='Enviando…';
  try{
-  const r=await call('adsPlayer',{action:'request',request});
-  if(r.url){say('Te llevamos a Mercado Pago…',true);location.href=r.url;return;}
-  say('¡Listo! Te vamos a escribir a '+request.contact.trim()+' para armar tu aviso.',true);$('form').reset();logo='';$('logo-box').textContent='Tu logo';await loadMine();
+  await call('adsPlayer',{action:'request',request});
+  say('¡Listo! Recibimos tu pedido. Te vamos a escribir a '+request.contact.trim()+' para armar tu publicidad.',true);
+  $('form').reset();logo='';$('logo-box').textContent='Tu logo';await loadMine().catch(()=>{});
  }catch(error){say(error?.message||'No se pudo enviar. Probá de nuevo.');}
- finally{$('talk').disabled=false;renderTotal();}
+ finally{$('send').disabled=false;$('send').textContent='Contactar';}
+}
+function renderStats(st){
+ // Counted by the server per whole week (Monday to Sunday) since 16/11, the average of those weeks.
+ const cards=[[st.registered,'Jugadores registrados','Todas las cuentas creadas en el juego.'],
+  [st.visitorsWeek,'Visitantes por semana','Cuántas veces se abre el juego en una semana. Cada celular o computadora cuenta una vez por día, y se suman los 7 días.'],
+  [st.playersWeek,'Jugadores únicos por semana','Personas distintas que jugaron con su cuenta en la semana. Cada una cuenta una sola vez, aunque juegue todos los días.'],
+  ];
+ $('stats').replaceChildren(...cards.map(([n,t,why])=>{const d=document.createElement('div');d.className='stat';d.innerHTML='<b></b><strong></strong><p></p>';d.children[0].textContent=Number(n||0).toLocaleString('es-UY');d.children[1].textContent=t;d.children[2].textContent=why;return d;}));
+
 }
 async function start(){
  try{call=await connect();}catch{closed('No pudimos cargar la página. Probá de nuevo en un rato.');return;}
  if(!call){closed('Para ver esta página, primero <a href="/">iniciá sesión en el juego</a> y después volvé acá.');return;}
  let info;try{info=await call('adsPlayer',{action:'info'});}catch{closed();return;}
- slots=info.slots;if(!slots.some(s=>s.id===chosen))chosen=null;
- const st=info.stats||{};
- $('stats').innerHTML='';
- // Counted by the server: registered players now, and per whole week since 16/11 the visitors and the different players.
- for(const [n,t] of [[st.registered,'jugadores registrados'],[st.visitorsWeek,'visitantes por semana'],[st.playersWeek,'jugadores distintos por semana']]){const d=document.createElement('div');d.className='stat';d.innerHTML='<b></b><span></span>';d.firstChild.textContent=Number(n||0).toLocaleString('es-UY');d.lastChild.textContent=t;$('stats').append(d);}
- $('weeks').innerHTML=Array.from({length:12},(_,i)=>`<option value="${i+1}">${i+1} ${i?'semanas':'semana'}</option>`).join('');
- renderSlots();renderTotal();
+ slots=info.slots.map(s=>({...s,weekPrice:s.weekPrice??s.price,discount:s.discount||null}));if(!slots.some(s=>s.id===chosen))chosen=null;
+ renderStats(info.stats||{});
+ const at=new Date(info.now||Date.now()),zone={timeZone:'America/Montevideo'};
+ const stamp=at.toLocaleDateString('es-UY',{...zone,day:'numeric',month:'long',year:'numeric'})+', '+at.toLocaleTimeString('es-UY',{...zone,hour:'2-digit',minute:'2-digit',hourCycle:'h23'})+' h';
+ $('updated').innerHTML='Datos actualizados: <b></b>';$('updated').lastChild.textContent=stamp;
+ renderSlots();renderTime();
  $('loading').classList.add('hidden');$('page').classList.remove('hidden');
- if(params.get('pedido'))say('¡Gracias! Si el pago se aprobó, en unos minutos lo vas a ver en “Tus pedidos”. Revisamos tu aviso y lo publicamos.',true);
+ if(params.get('pedido'))say('¡Gracias! En unos minutos lo vas a ver en “Tus pedidos”.',true);
  loadMine().catch(()=>{});
 }
-$('weeks').onchange=renderTotal;
+$('less').onclick=()=>{weeks=Math.max(1,weeks-1);renderTime();};
+$('more').onclick=()=>{weeks=Math.min(MAX_WEEKS,weeks+1);renderTime();};
 $('logo').onchange=async e=>{const f=e.target.files?.[0];if(!f)return;try{logo=await readLogo(f);const i=new Image();i.src=logo;i.alt='Tu logo';$('logo-box').replaceChildren(i);$('form-msg').classList.add('hidden');}catch(error){logo='';say(error.message);}};
-$('form').onsubmit=e=>{e.preventDefault();send('pay');};
-$('talk').onclick=()=>send('contact');
+$('form').onsubmit=e=>{e.preventDefault();send();};
 start();
 </script>
 </body>

@@ -42,7 +42,7 @@ function joinTable(ledger,{code,uid,name,password='',team,friends=false,via=null
  const wallet=checkWallet(next,uid,m.stake),host=next.wallets[m.player1];
  if(!m.house&&m.stake>0&&host?.locked!==m.stake)fail('La reserva de la mesa no es válida.');
  if(wallet){wallet.balance-=m.stake;wallet.locked=m.stake;}m.player2=uid;m.players.player2={uid,name,online:true};m.status='reserved';
- // friends: the two already finished a game together (people or a bot of the house): the notebook opens the game.
+ // friends: two people at a 1 vs 1, or a person and a bot of the house who already finished a game: the notebook opens the game.
  if(friends===true)m.friends=true;
  if(m.house&&via==='bar')m.via='bar';
  m.session=newSession(code,m.players,m.targetPoints,{id:m.id,stake:m.stake,pot:m.stake*2,hasPassword:!!m.secret,matchNumber:1,...(m.friends?{friends:true}:{})},now);m.revision++;return next;

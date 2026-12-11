@@ -4,7 +4,7 @@
 // friend, who gets the invitation live in the game (and as a phone notification)
 // with Entrar / Rechazar.
 const coinIcon='<svg class="credit-coin-icon" viewBox="-2 -2 52 54" aria-hidden="true"><g transform="rotate(-9 21 35)"><path d="M6 35v7a15 6 0 0 0 30 0v-7"/><ellipse cx="21" cy="35" rx="15" ry="6"/></g><g transform="rotate(9 27 23)"><path d="M12 23v7a15 6 0 0 0 30 0v-7"/><ellipse cx="27" cy="23" rx="15" ry="6"/></g><g transform="rotate(-12 20 12)"><path d="M5 12v7a15 6 0 0 0 30 0v-7"/><ellipse cx="20" cy="12" rx="15" ry="6"/></g></svg>';
-export function installFriends({$,api,services,getState,toast,tableToInvite,joinInvite,showView,openLobby,profiles=null,createTable=()=>{},isPlaying=()=>false,balance=()=>undefined,canClaim=()=>false,claimCredits=async()=>{},onChange=()=>{},versus=null,openCard=null,document}){
+export function installFriends({$,api,services,getState,toast,tableToInvite,seatedAtTable=()=>[],joinInvite,showView,openLobby,profiles=null,createTable=()=>{},isPlaying=()=>false,balance=()=>undefined,canClaim=()=>false,claimCredits=async()=>{},onChange=()=>{},versus=null,openCard=null,document}){
  let overview={friends:[],incoming:[],outgoing:[]},recent=null,unsubscribers=[],listening=null,statusTimer=null;
  // Friends' presence (presence/{uid}: lobby, playing or off, and since when), one listener each.
  let presence={},presenceSubs=new Map(),presenceFb=null,pendingInvite=null;
@@ -167,23 +167,35 @@ export function installFriends({$,api,services,getState,toast,tableToInvite,join
  $('friends-online-dialog').addEventListener('click',event=>{if(event.target===$('friends-online-dialog'))$('friends-online-dialog').close();});
 
  // Inviting a friend to the table I am waiting at.
+ // Those online first, with "En línea" and a green dot; those already sitting at my table are left out.
+ let inviteKey='';
  function renderInviteList(){
   const query=$('invite-friend-search').value.trim().toLocaleLowerCase('es');
-  const friends=overview.friends.filter(f=>f.name.toLocaleLowerCase('es').includes(query));
+  const seated=new Set(seatedAtTable());
+  const friends=overview.friends.filter(f=>!seated.has(f.uid)&&f.name.toLocaleLowerCase('es').includes(query)).sort(byPresence);
+  inviteKey=JSON.stringify([query,[...seated],friends.map(f=>[f.uid,stateOf(f.uid),invited.get(f.uid)||''])]);
   list($('invite-friend-list'),friends.map(f=>{
    const state=invited.get(f.uid);
-   return row(f.name,state==='sent'?'Invitación enviada':state==='declined'?'No puede ahora':state==='busy'?'Está en una partida':null,[button(state==='sent'?'Reenviar':'Invitar',async()=>{
+   // No level here: the second line is only "En línea" (with its dot) or how the invitation went.
+   const item=personRow(f,state==='sent'?'Invitación enviada':state==='declined'?'No puede ahora':state==='busy'?'Está en una partida':undefined,[button(state==='sent'?'Reenviar':'Invitar',async()=>{
     const table=tableToInvite();if(!table)throw new Error('La mesa ya no está esperando jugadores.');
     // Problems show inside the window (a toast would sit behind it) and fade after 5 seconds.
     try{await call('invite',{uid:f.uid,table});}
     catch(error){if(/ya está en una partida/.test(error?.message||'')){invited.set(f.uid,'busy');renderInviteList();}inviteError(error?.message||'No se pudo enviar la invitación.');return;}
     invited.set(f.uid,'sent');toast('Invitación enviada a '+f.name+'.');renderInviteList();
-   },state!=='sent')]);
-  }),overview.friends.length?'Ningún amigo con ese nombre.':'Todavía no tenés amigos. Agregalos desde "Amigos" en la pantalla principal.');
+   },state!=='sent')],{live:true});
+   item.querySelector('.friend-level')?.remove();return item;
+  }),overview.friends.length?(friends.length||query?'Ningún amigo con ese nombre.':'Tus amigos ya están en esta mesa.'):'Todavía no tenés amigos. Agregalos desde "Amigos" en la pantalla principal.');
  }
  let inviteErrorTimer=null;
  function inviteError(message){const box=$('invite-friend-error');box.textContent=message;box.hidden=false;clearTimeout(inviteErrorTimer);inviteErrorTimer=setTimeout(()=>{box.hidden=true;},5000);}
- $('invite-friend').onclick=()=>{$('invite-friend-error').hidden=true;$('invite-friend-search').value='';$('invite-friend-dialog').showModal();renderInviteList();};
+ // While the window is open it follows who connects and who sits down, redrawing only when something changed.
+ let inviteTimer=null;
+ $('invite-friend').onclick=()=>{$('invite-friend-error').hidden=true;$('invite-friend-search').value='';$('invite-friend-dialog').showModal();renderInviteList();
+  clearInterval(inviteTimer);inviteTimer=setInterval(()=>{if(!$('invite-friend-dialog').open){clearInterval(inviteTimer);return;}
+   const seated=[...new Set(seatedAtTable())],query=$('invite-friend-search').value.trim().toLocaleLowerCase('es');
+   const key=JSON.stringify([query,seated,overview.friends.filter(f=>!seated.includes(f.uid)&&f.name.toLocaleLowerCase('es').includes(query)).sort(byPresence).map(f=>[f.uid,stateOf(f.uid),invited.get(f.uid)||''])]);
+   if(key!==inviteKey)renderInviteList();},1500);};
  $('invite-friend-close').onclick=()=>$('invite-friend-dialog').close();
  $('invite-friend-search').oninput=renderInviteList;
 

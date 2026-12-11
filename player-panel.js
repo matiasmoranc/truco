@@ -1,4 +1,4 @@
-export function installPlayerPanel({document,api,getState,versus=null,openCard=null,profiles=null,cups=null}){
+export function installPlayerPanel({document,api,getState,versus=null,openCard=null,profiles=null,cups=null,divisions=null}){
  const $=id=>document.getElementById(id);
  const node=(tag,text,cls)=>{const n=document.createElement(tag);n.textContent=text;if(cls)n.className=cls;return n;};
  const dialog=document.createElement('dialog');dialog.className='player-overlay';
@@ -22,6 +22,8 @@ export function installPlayerPanel({document,api,getState,versus=null,openCard=n
    const cupCount=cups?await cups().catch(()=>null):null;if(token!==generation)return;
    if(cupCount!=null){const box=node('div','','player-stat player-cups');box.append(node('strong',String(cupCount)),node('small',cupCount===1?'Copa ganada':'Copas ganadas'));stats.append(box);}
    const general=node('div','','player-tab-panel');general.append(stats);
+   // Divisionales: the current one and the shelf of champion cups.
+   const shelf=divisions&&getState().uid?divisions.shelf():null;if(shelf)general.append(shelf);
    if(!versus){body.append(general);return;}
    // Two tabs: everything, or against each friend.
    const tabs=node('div','','player-tabs'),friendsPanel=node('div','','player-tab-panel');friendsPanel.hidden=true;

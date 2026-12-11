@@ -1,0 +1,7 @@
+Novedades de la versión 1.0.19
+
+• Llegaron las Divisionales: desde el nivel 6, jugá temporadas de 10 partidos contra otras personas, subí de divisional y buscá la copa de campeón en la Divisional 1.
+• El cuaderno de estadísticas entre jugadores en todas las partidas.
+• Corrección en la regla de la flor y sus respuestas.
+• Arreglo en los sonidos que fallaban.
+• Mejoras y arreglos.

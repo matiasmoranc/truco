@@ -295,6 +295,14 @@ exports.adminConsole=onCall({...options,memory:'1GiB',timeoutSeconds:60,secrets:
   const minLevel=Math.max(1,Math.min(60,Math.floor(Number(data.minLevel)||1)));
   return stats.summary(rows,levels.val()||{},{minLevel,includeQuits:data.includeQuits===true});
  }
+ if(action==='divisions'){
+  // The Divisionales tab: every player's divisional record, with their name and level points (the panel does the numbers).
+  const [divs,tests]=await Promise.all([db.ref('divisions').get(),db.ref('adminConfig/testUsers').get()]);
+  const all=divs.val()||{},test=tests.val()||{},uids=Object.keys(all).filter(validKey).slice(0,3000);
+  const info=await Promise.all(uids.map(uid=>Promise.all([db.ref('profiles/'+uid+'/name').get(),db.ref('levels/'+uid+'/points').get()])));
+  return {now:Date.now(),players:uids.map((uid,i)=>{const r=all[uid]||{};return {uid,name:info[i][0].val()||'',points:Number(info[i][1].val())||0,test:!!test[uid],
+   div:r.div,games:typeof r.games==='string'?r.games:'',best:r.best,season:r.season,cups:Object.keys(r.cups||{}).length,event:r.event||null,updatedAt:r.updatedAt||0};})};
+ }
  if(action==='bar-stats'){
   const dayOf=at=>new Date(at-3*3600000).toISOString().slice(0,10),now=Date.now();
   const days=Array.from({length:30},(_,i)=>dayOf(now-(29-i)*86400000)),day=/^\d{4}-\d{2}-\d{2}$/.test(String(data.day||''))?String(data.day):days.at(-1);
@@ -790,11 +798,18 @@ exports.adminAds=onCall(adsOptions,async request=>{
  try{
   if(data.action==='list')return await ads.adminList();
   if(data.action==='access'){await ads.setAccess({username:data.username,uid:data.uid},data.add!==false);return {ok:true};}
+  if(data.action==='lobbyAd')return await ads.saveLobbyAd(id,data.ad||{});
+  if(data.action==='lobbyAdRemove'){await ads.removeLobbyAd(id);return {ok:true};}
+  if(data.action==='audience'){await ads.setAudience(String(data.place||''),String(data.mode||''));return {ok:true};}
   if(data.action==='price'){await ads.setPrice(String(data.slot||''),data.price);return {ok:true};}
+  if(data.action==='discount'){await ads.setDiscount(String(data.slot||''),data.percent,data.until);return {ok:true};}
+  if(data.action==='unseen')return {count:await ads.unseen()};
+  if(data.action==='seen'){await ads.markSeen();return {ok:true};}
   if(data.action==='takeDown'){await ads.takeDown(String(data.slot||''));return {ok:true};}
   if(!id)throw new HttpsError('invalid-argument','Pedido inválido.');
   if(data.action==='approve'){await ads.approve(id);return {ok:true};}
   if(data.action==='reject'){await ads.reject(id);return {ok:true};}
+  if(data.action==='removeRequest'){await ads.removeRequest(id);return {ok:true};}
  }catch(error){throw asHttps(error);}
  throw new HttpsError('invalid-argument','Acción inválida.');
 });
