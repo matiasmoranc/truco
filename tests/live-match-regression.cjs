@@ -18,7 +18,7 @@ test('Match preload overlaps identity validation, releases on rejection, and nev
 });
 // Tables dealt with no flower, so the first player can throw a card.
 function fixture(mode='1v1'){
- for(let i=0;i<200;i++){const l=dealt(mode),s=l.matches.m.session;if(!Object.keys(s.hands||{}).some(p=>owesFlor(s,p)))return l;}
+ for(let i=0;i<200;i++){const l=dealt(mode),s=l.matches.m.session;if(!Object.keys(s.hands||{}).some(p=>flower(s.hands[p],s.room.muestra)))return l;}
  throw new Error('No table without flor.');
 }
 function dealt(mode){

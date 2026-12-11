@@ -7,7 +7,7 @@ const people=Object.fromEntries(['player1','player2','player3','player4'].map(p=
 // A fresh hand where the bot on turn got `value` from its partner; envido and flor are already settled.
 function signaled(value){
  const s=newTeamSession('ABCDE',people,30,{id:'m1',stake:1,pot:4,matchNumber:1},1000),r=s.room,p=r.turn;
- Object.assign(r,{envidoClosed:true,flors:{[p]:true},florSettled:true,pendingBet:null});
+ Object.assign(r,{envidoClosed:true,flors:{[p]:true},florSettled:true,florFollow:null,pendingBet:null});
  r.teamSignal={id:'n1',from:'player3',to:p,text:'',value,handNumber:r.handNumber,trickNo:r.trickNo,time:1000};
  return {s,r,p,sorted:[...s.hands[p]].sort((a,b)=>strength(a,r.muestra)-strength(b,r.muestra))};
 }
@@ -35,6 +35,8 @@ test('Gritá makes the bot call truco before playing',()=>{
 test('Envido declarations: the first must say a number, and whoever\'s partner already leads is skipped',()=>{
  const {createTeamReferee}=require('../functions/team-referee.cjs');
  const s=newTeamSession('ABCDE',people,30,{id:'m2',stake:1,pot:4,matchNumber:1},1000),r=s.room;
+ // No flower held over from the random deal.
+ Object.assign(r,{flors:{},florSettled:true,florFollow:null});
  const order=['player1','player2','player3','player4'];
  r.pendingBet={id:'b1',type:'envido',caller:'player2',callerTeam:'player2',responder:'player1',stake:2,accepted:0,called:'envido',revealMode:true,reveals:{},order,revealTurn:'player1'};
  const ref=createTeamReferee(s,{now:1500});
@@ -81,7 +83,7 @@ test('A timed-out flor declaration uses the flor points, and says son buenas whe
 
 test('Only the pie bot sings envido; the first of its team just plays',()=>{
  const s=newTeamSession('ABCDE',people,30,{id:'m5',stake:1,pot:4,matchNumber:1},1000),r=s.room;
- Object.assign(r,{mano:'player1',turn:'player1',trickNo:1,envidoClosed:false,playedBy:{},flors:{},trickCards:[],pendingBet:null,trucoLevel:1});
+ Object.assign(r,{mano:'player1',turn:'player1',trickNo:1,envidoClosed:false,playedBy:{},flors:{},florSettled:true,florFollow:null,trickCards:[],pendingBet:null,trucoLevel:1});
  s.truth={player1:36,player2:0,player3:36,player4:0};
  for(const q of ['player1','player2','player3','player4'])r.flors[q]=true;
  assert.ok(!botCommands(s,'player1',()=>0.99).some(c=>c.kind==='call'&&['envido','real'].includes(c.value)));
@@ -120,7 +122,7 @@ test('Rivals use the declared envido and shown cards: 35 with a 12 and a 5 shown
 const tcard=(suit,rank)=>({id:({'♦':'oro','♥':'copa','♠':'espada','♣':'basto'})[suit]+'-'+rank,suit,rank,label:String(rank)});
 function opening(){
  const s=newTeamSession('ABCDE',people,30,{id:'m9',stake:1,pot:4,matchNumber:1},1000),r=s.room;
- Object.assign(r,{mano:'player1',turn:'player1',trickNo:1,envidoClosed:false,playedBy:{},flors:{},trickCards:[],tricks:[],trucoLevel:1,lastTrucoTeam:null,pendingBet:null,muestra:tcard('♦',6)});
+ Object.assign(r,{mano:'player1',turn:'player1',trickNo:1,envidoClosed:false,playedBy:{},flors:{},florFollow:null,trickCards:[],tricks:[],trucoLevel:1,lastTrucoTeam:null,pendingBet:null,muestra:tcard('♦',6)});
  // Fixed hands without flor: a random flower would make a bot sing it instead of the move under test.
  s.hands={player1:[tcard('♥',4),tcard('♣',5),tcard('♠',6)],player2:[tcard('♠',3),tcard('♥',5),tcard('♣',12)],player3:[tcard('♣',2),tcard('♠',7),tcard('♥',11)],player4:[tcard('♥',1),tcard('♣',6),tcard('♠',10)]};s.originals=structuredClone(s.hands);
  return {s,r};

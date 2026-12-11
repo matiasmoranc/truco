@@ -59,7 +59,8 @@ test('The fourth player starts the deal directly without drawing cards',()=>{
 });
 
 test('Firebase round-trips preserve directly dealt hands and dealer rotation',()=>{
- let l=databaseRoundTrip(full());const s=l.matches.m1.session;assert.equal(s.room.status,'started');
+ // A deal without flowers, so folding is never held by a flor being sung.
+ let l;do l=databaseRoundTrip(full());while(SEATS.some(p=>flower(l.matches.m1.session.hands[p],l.matches.m1.session.room.muestra)));const s=l.matches.m1.session;assert.equal(s.room.status,'started');
  // A flower sung on the deal may hold the table a moment for the partner's.
  const at=Math.max(3100,l.matches.m1.session.room.florFollow?.at||0);
  for(const p of ['player1','player3'])l=databaseRoundTrip(act(l,l.matches.m1.players[p].uid,{kind:'fold'},at));
@@ -186,7 +187,7 @@ test('Gritá is only accepted while the team has the word to call truco',()=>{
 });
 test('A flower holder who must answer an envido has the flor sung for them, so the table never gets stuck',()=>{
  const players=Object.fromEntries(SEATS.map(p=>[p,{uid:p,name:p}]));let s,responder;
- do{s=newTeamSession('ABCDE',players,30,{id:'m',stake:0,pot:0},100);createTeamReferee(s,{now:100}).start();responder=SEATS.find(p=>team(p)!==team(s.room.mano)&&flower(s.hands[p],s.room.muestra));}while(!responder);
+ do{s=newTeamSession('ABCDE',players,30,{id:'m',stake:0,pot:0},100);createTeamReferee(s,{now:100}).start();responder=SEATS.find(p=>team(p)!==team(s.room.mano)&&flower(s.hands[p],s.room.muestra));}while(!responder||SEATS.some(p=>team(p)===team(s.room.mano)&&flower(s.hands[p],s.room.muestra)));
  const r=s.room;Object.assign(r,{flors:{},florSettled:false,florClosed:false,florWinner:null,envidoClosed:false,scores:{player1:0,player2:0},handScoreEntries:[]});
  r.pendingBet={id:'b',type:'envido',called:'envido',caller:r.mano,callerTeam:team(r.mano),responder,stake:2,accepted:0};
  createTeamReferee(s,{now:200}).advance();

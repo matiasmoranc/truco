@@ -401,3 +401,11 @@ test('1v1: attacking a flor with con flor envido still lets the first flor go up
  createReferee(s,{now:500}).action('player1',{kind:'call',value:'raise-faltaflor'});
  assert.equal(s.room.pendingBet.called,'falta');assert.equal(s.room.pendingBet.responder,'player2');
 });
+
+test('A flor dealt that opens the flor bet does not count as cards seen: leaving at once gives the stakes back',()=>{
+ const {cardsSeen}=require('../functions/cards-seen.cjs');
+ const room={status:'started',handNumber:1,playedCount:0,trucoLevel:1,envidoClosed:true,flors:{player1:27},createdAt:100,turnClock:{startedAt:200},
+  pendingBet:{type:'flor',called:'flor',single:true,caller:'player1',responder:'player2',stake:3,accepted:0}};
+ assert.equal(cardsSeen(room,300),false);
+ assert.equal(cardsSeen({...room,pendingBet:{type:'truco',caller:'player1',responder:'player2'}},300),true);
+});
