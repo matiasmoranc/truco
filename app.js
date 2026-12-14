@@ -1530,7 +1530,7 @@ async function sendWaitingChat(event){
 // "Buscar gente en línea": opens a public table (1 vs 1, 20 points) and waits for someone, showing it in
 // the lobby. While alone the creator can change the points or the kind of table; after 60 seconds a bot
 // takes the empty seats, unless they turned that off.
-const SEARCH_BOT_MS=60000;
+const SEARCH_BOT_MS=30000;
 async function searchPeople({mode='1v1',points=20,botOff=false}={}){
   if(!account.isReady()){$('guest-signin-open')?.click();return;}
   if(state.enteringRoom||state.roomCode){console.warn('[truco:search] busy',{entering:!!state.enteringRoom,code:state.roomCode});return;}
@@ -1574,7 +1574,7 @@ function renderSearchPanel(){
     $('search-bot-text').textContent='No se va a asignar un bot: la mesa espera a que entre alguien.';
     $('search-bot-toggle').textContent='Activar bot';$('search-bot-seconds').textContent='';$('search-bot').style.setProperty('--left','0');
   }else{
-    $('search-bot-text').innerHTML='Se asignará un <b>bot</b> a la partida en 60 segundos si no se une nadie';
+    $('search-bot-text').innerHTML='Se asignará un <b>bot</b> a la partida en 30 segundos si no se une nadie';
     $('search-bot-toggle').textContent='No quiero bot';$('search-bot-seconds').textContent=String(left);
     $('search-bot').style.setProperty('--left',String(left/(SEARCH_BOT_MS/1000)));
     if(left<=0&&!search.botSent){void fillWithBots();return;}
