@@ -1360,7 +1360,9 @@ function renderPlaying(){
   };
   const html=tables.sort(([a],[b])=>a.localeCompare(b)).map(([code,t])=>{
     const p=t.players||{},two=t.mode==='2v2',target=Number(t.targetPoints)||0,s1=Number(t.scores?.player1)||0,s2=Number(t.scores?.player2)||0;
-    return `<article class="playing-card"><div class="playing-meta"><span>${two?'2 vs 2':'1 vs 1'}</span><span>a <b>${target||'—'}</b> puntos</span></div>${side(two?[p.player1,p.player3]:[p.player1],s1,target,s1>s2)}${side(two?[p.player2,p.player4]:[p.player2],s2,target,s2>s1)}</article>`;
+    // A person against a bot in 1 vs 1: the person always on top, the bot below.
+    const top=side(two?[p.player1,p.player3]:[p.player1],s1,target,s1>s2),bottom=side(two?[p.player2,p.player4]:[p.player2],s2,target,s2>s1),flip=!two&&isBot(p.player1)&&!isBot(p.player2);
+    return `<article class="playing-card"><div class="playing-meta"><span>${two?'2 vs 2':'1 vs 1'}</span><span>a <b>${target||'—'}</b> puntos</span></div>${flip?bottom+top:top+bottom}</article>`;
   }).join('');
   if(list.dataset.html!==html){list.innerHTML=html;list.dataset.html=html;}
   box.classList.toggle('hidden',!tables.length);
