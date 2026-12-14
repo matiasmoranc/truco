@@ -6,7 +6,7 @@ import {levelFor,pointsToReach} from './levels.js?v=20261211-niv6';
 import {installHouseBot} from './admin-housebot.js?v=2';
 import {installTournaments} from './admin-tournaments.js?v=15';
 import {installAds} from './admin-ads.js?v=8';
-import {installDivisionsTab} from './admin-divisions.js?v=5';
+import {installDivisionsTab} from './admin-divisions.js?v=6';
 import {BAR_DECOR} from './bar3d/decor-list.js?v=1';
 // The same panel also reads Truco Argentino: its adminConsole answers the same actions.
 const GAMES={

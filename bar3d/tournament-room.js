@@ -6,7 +6,7 @@
 // (the same TV as the bar's, see bar3d.js).
 // World units as bar3d.js: x across (the bar is 0..1600, this room is x < 0), y deep.
 import * as THREE from 'three';
-import {U} from './people.js?v=20261128-cambiador1';
+import {U} from './people.js?v=20261214-navidad2';
 
 export const TOR={x0:-820,x1:0,y0:500,y1:1340,door:{y0:860,y1:1000}};
 // Where its six tables stand (cells 200..205 of the layout).

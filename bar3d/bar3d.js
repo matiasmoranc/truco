@@ -8,8 +8,8 @@ import {CSS2DRenderer,CSS2DObject} from 'three/addons/renderers/CSS2DRenderer.js
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {installDiamondRoom} from './diamond-room.js?v=20261202-diamante1';
 import {installTournamentRoom,drawBoard as drawCruces,TOR,TOR_TABLES,startDate,startClock} from './tournament-room.js?v=20261207-fluido1';
-import {HEIGHTS,U,SEAT_H,MAX_SPEED,lerp,smooth,clamp01,SKINS,HAIRS,SHIRT_COLORS,PANTS,SHOES,customLooks,defaultLook,looks,lookKey,isBot,hashOf,M,G,geo,capsule,dome,ring,part,buildPerson as makePerson,animate,EMOTES} from './people.js?v=20261128-cambiador1';
-import {openFittingRoom} from './fitting-room.js?v=20261128-cambiador1';
+import {HEIGHTS,U,SEAT_H,MAX_SPEED,lerp,smooth,clamp01,SKINS,HAIRS,SHIRT_COLORS,PANTS,SHOES,customLooks,defaultLook,looks,lookKey,isBot,hashOf,M,G,geo,capsule,dome,ring,part,buildPerson as makePerson,animate,EMOTES} from './people.js?v=20261214-navidad2';
+import {openFittingRoom} from './fitting-room.js?v=20261214-navidad';
 import {installDecor} from './decor.js?v=20261201-decor1';
 import {installAdWall} from './ad-wall.js?v=20261203-ads1';
 
@@ -100,6 +100,9 @@ function tableOf(code){
  return null;
 }
 let slotSeq=0;
+// Who brings or takes a table: asked ones, the waiter who was asked (at the back or at the bar); the rest, the one from the door.
+const tripsFor=slot=>slot.p?(slot.w==='barra'?barman.tables:fondo.trips):state.trips;
+const dropTrips=slot=>{state.trips=state.trips.filter(t=>t.slot!==slot);fondo.trips=fondo.trips.filter(t=>t.slot!==slot);barman.tables=barman.tables.filter(t=>t.slot!==slot);};
 function syncSlots(initial){
  const cells=state.layout;if(!cells)return;
  for(const slot of [...state.slots]){
@@ -107,20 +110,20 @@ function syncSlots(initial){
   // Still in the layout: it shows what is there now (a waiting table can change kind).
   // A table being taken away whose place now holds another one: the old one goes now, and the new one is
   // brought (by the waiter at the back when it was asked for), not swapped in on the spot.
-  if(c&&slot.leaving){state.slots=state.slots.filter(o=>o!==slot);state.trips=state.trips.filter(t=>t.slot!==slot);fondo.trips=fondo.trips.filter(t=>t.slot!==slot);continue;}
+  if(c&&slot.leaving){state.slots=state.slots.filter(o=>o!==slot);dropTrips(slot);continue;}
   if(slot.tor&&!iAmTourney()){state.slots=state.slots.filter(o=>o!==slot);continue;}
-  if(c){slot.code=c.c||null;slot.kind=c.k==='2v2'?'2v2':'1v1';slot.p=c.c?null:c.p??null;slot.by=c.by||null;slot.leaving=false;continue;}
+  if(c){slot.code=c.c||null;slot.kind=c.k==='2v2'?'2v2':'1v1';slot.p=c.c?null:c.p??null;slot.by=c.by||null;slot.w=c.c?slot.w:c.w||null;slot.leaving=false;continue;}
   if(slot.leaving)continue;slot.code=null;
   // Gone: the waiter takes it away (on the first look, or not set down yet, it just goes). A tournament table just goes.
-  if(initial||!slot.placed||slot.tor){state.slots=state.slots.filter(o=>o!==slot);state.trips=state.trips.filter(t=>t.slot!==slot);fondo.trips=fondo.trips.filter(t=>t.slot!==slot);}
-  else{slot.leaving=true;(slot.p?fondo.trips:state.trips).push({type:'take',slot});}
+  if(initial||!slot.placed||slot.tor){state.slots=state.slots.filter(o=>o!==slot);dropTrips(slot);}
+  else{slot.leaving=true;tripsFor(slot).push({type:'take',slot});}
  }
  for(const [cell,c] of Object.entries(cells)){
   const i=Number(cell);if(!(i>=0&&i<COLS.length*MAX_ROWS||isDiaCell(i)||isTorCell(i)&&iAmTourney())||state.slots.some(o=>o.cell===i))continue;
   // The tournament room's tables are there with their match (no waiter brings them).
   const tor=isTorCell(i);
-  const slot={id:++slotSeq,kind:c.k==='2v2'?'2v2':'1v1',...(isDiaCell(i)?{diamond:true}:{}),...(tor?{tor:true}:{}),cell:i,...cellAt(i),code:c.c||null,p:c.c?null:c.p??null,by:c.by||null,placed:!!initial||tor};
-  state.slots.push(slot);if(!initial&&!tor)(slot.p?fondo.trips:state.trips).push({type:'bring',slot});
+  const slot={id:++slotSeq,kind:c.k==='2v2'?'2v2':'1v1',...(isDiaCell(i)?{diamond:true}:{}),...(tor?{tor:true}:{}),cell:i,...cellAt(i),code:c.c||null,p:c.c?null:c.p??null,by:c.by||null,w:c.w||null,placed:!!initial||tor};
+  state.slots.push(slot);if(!initial&&!tor)tripsFor(slot).push({type:'bring',slot});
  }
  checkMyChair();
  renderCount();
@@ -157,7 +160,8 @@ function stepMozo(now,dt){
 
 // The waiter at the back of the bar: standing by the wall, he takes the order for a new table (which kind
 // and how many points), brings it from there and leaves it free with those settings for anyone to sit
-// (cloudflare/src/bar-core.js barRequest). One left unused he takes back after 10 minutes.
+// (cloudflare/src/bar-core.js barRequest). One left unused he takes back after 5 minutes. The barman does the
+// same from the counter (see stepBarman), setting it as close to the counter as there is room.
 const FONDO_HOME={x:1330,y:2290};
 const fondo={trips:[],job:null,body:{uid:'fondo',dx:FONDO_HOME.x,dy:FONDO_HOME.y,vx:0,vy:0,heading:Math.PI},sayUntil:0,say:''};
 function stepFondo(now,dt){
@@ -199,7 +203,7 @@ function stepDoorman(now,dt){
  animate(diaRoom.doorman,{dt,now});
 }
 const nearFondo=me=>!!me&&Math.hypot(me.dx-fondo.body.dx,me.dy-fondo.body.dy)<190&&!fondo.job;
-function openTableOrder(){
+function openTableOrder(w='fondo'){
  let k='1v1',p=20;
  const s=sheet(`<h3>¿Qué mesa te traigo?</h3><p class="sub">La dejo libre en el salón, lista para jugar.</p>
   <div class="points"><button type="button" data-k="1v1" aria-pressed="true">1 vs 1</button><button type="button" data-k="2v2" aria-pressed="false">2 vs 2</button></div>
@@ -209,17 +213,19 @@ function openTableOrder(){
  s.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{k=b.dataset.k;s.querySelectorAll('[data-k]').forEach(o=>o.setAttribute('aria-pressed',String(o===b)));});
  s.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{p=Number(b.dataset.p);s.querySelectorAll('[data-p]').forEach(o=>o.setAttribute('aria-pressed',String(o===b)));});
  s.querySelector('[data-close]').onclick=closeSheet;
- s.querySelector('[data-ask]').onclick=()=>{if(!lobby?.ready){toast('Sin conexión. Probá en un momento.');return;}closeSheet();askTable(k,p,1);};
+ s.querySelector('[data-ask]').onclick=()=>{if(!lobby?.ready){toast('Sin conexión. Probá en un momento.');return;}closeSheet();askTable(k,p,1,w);};
 }
 // The order goes to the server; with no answer in 4 seconds it is sent once more, then I am told.
-function askTable(k,p,tries){
- const ask=state.tableAsk={k,p,at:performance.now()};lobby?.send({t:'bar-request',k,p});fondoSays('Ya va…');
- setTimeout(()=>{if(state.tableAsk!==ask)return;if(tries<2&&lobby?.ready){askTable(k,p,tries+1);return;}state.tableAsk=null;fondoSays('¿Perdón?');toast('El mozo no te escuchó. Probá de nuevo en un momento.');},4000);
+function askTable(k,p,tries,w='fondo'){
+ const ask=state.tableAsk={k,p,w,at:performance.now()};lobby?.send({t:'bar-request',k,p,w});if(w==='fondo')fondoSays('Ya va…');
+ setTimeout(()=>{if(state.tableAsk!==ask)return;if(tries<2&&lobby?.ready){askTable(k,p,tries+1,w);return;}state.tableAsk=null;if(w==='fondo')fondoSays('¿Perdón?');toast('El mozo no te escuchó. Probá de nuevo en un momento.');},4000);
 }
-function onTableOrder(ok){
- state.tableAsk=null;
- if(ok){fondoSays('¡Ya te la traigo!');toast('El mozo te trae la mesa y la deja libre.');}
- else{fondoSays('Ahora no tengo lugar.');toast('Ahora no hay lugar para otra mesa. Probá en un rato.');}
+// One table per person: until someone uses it, or it is taken away after 5 minutes, they cannot ask for another.
+function onTableOrder(m){
+ const w=state.tableAsk?.w||m.w||'fondo',say=t=>{if(w==='fondo')fondoSays(t);};state.tableAsk=null;
+ if(m.ok){say('¡Ya te la traigo!');toast('Seguí al mozo.');}
+ else if(m.error==='mine'){say('Ya te traje una.');toast('Ya pediste una mesa. Cuando alguien la use, o si pasan 5 minutos sin usarla, podés pedir otra.');}
+ else{say('Ahora no tengo lugar.');toast('Ahora no hay lugar para otra mesa. Probá en un rato.');}
 }
 
 // ---------- 3D: the room and the furniture ----------
@@ -282,10 +288,11 @@ function instanced(parts,spots){for(const [geometry,material] of parts){const m=
  spots.forEach((sp,i)=>{o.position.set(sp.x,sp.y||0,sp.z);o.rotation.set(sp.rx||0,sp.ry||0,sp.rz||0);o.scale.setScalar(sp.s||1);o.updateMatrix();m.setMatrixAt(i,o.matrix);if(sp.color)m.setColorAt(i,new THREE.Color(sp.color));});
  m.castShadow=true;m.receiveShadow=true;scene.add(m);}}
 const mergeOf=list=>mergeGeometries(list.map(([g,x=0,y=0,z=0,rx=0,ry=0,rz=0])=>{const c=(g.index?g.toNonIndexed():g.clone());c.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(x,y,z),new THREE.Quaternion().setFromEuler(new THREE.Euler(rx,ry,rz)),new THREE.Vector3(1,1,1)));return c;}));
-// A bar stool: a round padded seat with a metal rim, one column, a foot ring and a heavy base.
+// A bar stool: a round padded seat with a metal rim, one column, a foot ring and a heavy base. The padding is a
+// low cap whose base sits on the seat's top face.
 function buildStools(){
  const leather=mat('#7a2f2f',{roughness:.45}),metal=mat('#c9c2b4',{metalness:.85,roughness:.28});
- const seat=mergeOf([[new THREE.CylinderGeometry(.27,.25,.09,28),0,SEAT_H,0],[new THREE.SphereGeometry(.27,28,8,0,Math.PI*2,0,.45),0,SEAT_H-.03,0]]);
+ const seat=mergeOf([[new THREE.CylinderGeometry(.27,.25,.09,28),0,SEAT_H,0],[new THREE.SphereGeometry(.27,28,8,0,Math.PI*2,0,.45),0,SEAT_H+.045-.27*Math.cos(.45),0]]);
  const frame=mergeOf([[new THREE.TorusGeometry(.255,.02,8,32),0,SEAT_H-.05,0,Math.PI/2],[new THREE.CylinderGeometry(.04,.045,SEAT_H-.06,14),0,(SEAT_H-.06)/2,0],
   [new THREE.TorusGeometry(.19,.016,8,32),0,.22,0,Math.PI/2],[new THREE.CylinderGeometry(.24,.27,.035,28),0,.018,0],
   ...[0,1,2].map(i=>[new THREE.BoxGeometry(.19,.015,.015),Math.cos(i*2.09)*.095,.22,Math.sin(i*2.09)*.095,0,-i*2.09,0])]);
@@ -806,7 +813,7 @@ function dropActor(a){dropPerson(a.person);scene.remove(a.tag.o);a.tag.el.remove
 // Ask the server how people at the tables and the counter look (new ones, every 2 s at most).
 const lookAsked=new Set();let lookAskAt=0;
 function askLooks(uids,now){
- if(now-lookAskAt<2000)return;const fresh=uids.filter(u=>!lookAsked.has(u)&&!isBot(u,'')).slice(0,60);if(!fresh.length)return;
+ if(now-lookAskAt<2000||!bar?.ready)return;const fresh=uids.filter(u=>!lookAsked.has(u)&&!isBot(u,'')).slice(0,60);if(!fresh.length)return;
  lookAskAt=now;for(const u of fresh)lookAsked.add(u);bar?.send({t:'looks',uids:fresh});
 }
 function updateActors(now,dt){
@@ -884,10 +891,13 @@ function drawWalkers(now,dt){
   w.rest=lerp(w.rest||0,atBar?1:0,Math.min(1,dt*(atBar?3:8)));const back=Math.cos((w.heading||0)-Math.PI)<0;
   holdItem(v.person,held.get(w.uid)||null);
   animate(v.person,{speed:Math.hypot(w.vx||0,w.vy||0),accel:w.accel||0,turn:w.turnRate||0,sit:w.sit||0,rest:w.rest,restBack:back,handsDown:!!(sitAt&&sitAt.y<260&&Math.cos(sitAt.face||0)>.5),holding:!!held.get(w.uid),dt});
-  v.person.root.position.copy(P(x,y-(w.rest||0)*10));v.person.root.rotation.y=w.heading||0;
+  // Leaning, the body turns square to the counter (facing it, or with the back to it), however it stopped.
+  const h=w.heading||0,square=back?0:Math.PI,turn=Math.atan2(Math.sin(square-h),Math.cos(square-h));
+  v.person.root.position.copy(P(x,y-(w.rest||0)*10));v.person.root.rotation.y=h+turn*(w.rest||0);
   // Choosing my look: whoever stands right next to me steps out of the picture.
   const meW=state.editingLook&&state.walkers.get(state.me?.uid),aside=!!meW&&!me&&Math.hypot(w.dx-meW.dx,w.dy-meW.dy)<160;
-  v.person.root.visible=!aside;v.tag.el.style.visibility=aside?'hidden':'';
+  // My own character carries no name and photo over the head (everyone else's does).
+  v.person.root.visible=!aside;v.tag.el.style.visibility=aside||me?'hidden':'';
   v.ring.position.set(w.dx*U,.02,w.dy*U);v.ring.scale.setScalar(reachOf(w)/HEAR_RADIUS);
   v.tag.o.position.set(x*U,2.45-b*.45,y*U);v.tag.set(w.name,avatarOf(w.uid,w.name),me);
   if(w.gesture&&w.gesture!==v.person.gesture)v.person.gesture=w.gesture;
@@ -979,7 +989,7 @@ function obstacles(staff=false){
  }
  return list;
 }
-function movingBodies(){const list=[...state.walkers.values(),...actors.values(),fondo.body];if(mozoBody)list.push(mozoBody);return list;}
+function movingBodies(){const list=[...state.walkers.values(),...actors.values(),fondo.body];if(mozoBody)list.push(mozoBody);if(!barman.body.ghost)list.push(barman.body);return list;}
 // Push a circle out of every box and every other person; returns the push direction (to cancel speed into walls).
 function collide(w){
  const obs=obstacles(!!w.staff);let nx=0,ny=0;
@@ -1271,7 +1281,7 @@ function openTable(slot){
    ${slot.p?'':`<div class="points">${[10,20,30,40].map(n=>`<button type="button" data-p="${n}" aria-pressed="${n===20}">${n}</button>`).join('')}</div>`}
    <div class="row"><button class="btn ghost" data-close>Cancelar</button><button class="btn" data-sit>Sentarme</button></div>`);
   s.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{points=Number(b.dataset.p);s.querySelectorAll('[data-p]').forEach(o=>o.setAttribute('aria-pressed',String(o===b)));});
-  s.querySelector('[data-sit]').onclick=()=>{if(!state.slots.includes(slot)||slot.leaving){closeSheet();toast('Esa mesa ya no está. Elegí otra.');return;}if(slot.code){openTable(slot);return;}location.href='/?crear='+slot.kind+'&puntos='+points+'&desde=bar'+(slot.diamond?'&diamante=1':'');};
+  s.querySelector('[data-sit]').onclick=()=>{if(!state.slots.includes(slot)||slot.leaving){closeSheet();toast('Esa mesa ya no está. Elegí otra.');return;}if(slot.code){openTable(slot);return;}goCreate(slot,'/?crear='+slot.kind+'&puntos='+points+'&desde=bar'+(slot.diamond?'&diamante=1':''));};
   s.querySelector('[data-close]').onclick=closeSheet;return;
  }
  if(t.tor){openTorTable(t);return;}
@@ -1447,7 +1457,20 @@ const COUNTER_TOP=1.37,BARMAN_HOME={x:640,y:84};
 const BAR_MENU=[['refresco','Refresco','🥤'],['cafe','Café','☕'],['agua','Agua','💧'],['cerveza','Cerveza','🍺'],['vino','Vino','🍷'],['hamburguesa','Hamburguesa','🍔'],['papas','Papas fritas','🍟'],['ensalada','Ensalada','🥗']];
 const DRINK_SET=new Set(['refresco','cafe','agua','cerveza','vino']);
 const held=new Map(),foods=new Map();
-const barman={body:{uid:'barman',dx:BARMAN_HOME.x,dy:BARMAN_HOME.y,vx:0,vy:0,heading:0,ghost:true},queue:[],job:null,idleAt:0};
+const barman={body:{uid:'barman',dx:BARMAN_HOME.x,dy:BARMAN_HOME.y,vx:0,vy:0,heading:0,ghost:true},queue:[],tables:[],job:null,idleAt:0};
+// A table asked at the bar: he goes out round the end of the counter, sets it down (or takes it away) and comes back.
+// Behind the counter he passes through (ghost); on the floor he walks around tables and people like the others.
+const BAR_OUT={x:BOARD_PASS,y:300};
+function barmanTable(j,b,now,dt,go){
+ const {slot}=j;let carrying=false;
+ if(j.phase==='out'){b.ghost=true;if(go(j.legs[0])){j.legs.shift();if(!j.legs.length){j.phase='go';b.ghost=false;b.path=null;}}carrying=j.type==='bring';}
+ else if(j.phase==='go'){j.spot??=mozoSpot(slot);carrying=j.type==='bring';if(walkBody(b,j.spot,dt,NPC_SPEED)){j.phase='place';j.until=now+650;}}
+ else if(j.phase==='place'){physics(b,{x:0,y:0},dt);turnToward(b,Math.atan2(slot.x-b.dx,slot.y-b.dy),dt);carrying=j.type==='bring';
+  if(now>=j.until){if(j.type==='bring')slot.placed=true;else if(slot.leaving){state.slots=state.slots.filter(o=>o!==slot);j.took=true;}j.phase='back';b.path=null;}}
+ else if(j.phase==='back'){carrying=j.type==='take'&&!!j.took;if(walkBody(b,BAR_OUT,dt,NPC_SPEED)){j.phase='in';b.ghost=true;j.legs=[{x:BOARD_PASS,y:BARMAN_HOME.y},BARMAN_HOME];}}
+ else if(j.phase==='in'){carrying=j.type==='take'&&!!j.took;if(go(j.legs[0])){j.legs.shift();if(!j.legs.length){barman.job=null;barman.idleAt=now;syncSlots(false);}}}
+ return carrying;
+}
 function itemMesh(kind){
  const g=new THREE.Group(),plate=()=>g.add(part(geo('plate',()=>new THREE.CylinderGeometry(.17,.15,.02,24)),M('#f4f1ea',{roughness:.4}),{y:.01}));
  const glass=(r,h,mat,y=0)=>part(geo('glass'+r+h,()=>new THREE.CylinderGeometry(r,r*.85,h,18)),mat,{y:y+h/2});
@@ -1494,16 +1517,19 @@ function stepBarman(now,dt){
  const go=p=>{const dx=p.x-b.dx,dy=p.y-b.dy,d=Math.hypot(dx,dy);if(d<8)return true;const v=Math.min(NPC_SPEED,d*3+20);physics(b,{x:dx/d*v,y:dy/d*v},dt);return false;};
  const stay=()=>{physics(b,{x:0,y:0},dt);turnToward(b,0,dt);};
  if(!barman.job&&barman.queue.length)barman.job={...barman.queue.shift(),phase:'go'};
- const j=barman.job;let gesture=null;
- if(j){const X=Math.max(60,Math.min(WORLD.w-260,j.x));
+ if(!barman.job&&barman.tables.length){const trip=barman.tables.shift();if(!(trip.type==='take'&&!trip.slot.leaving))barman.job={...trip,table:true,phase:'out',legs:[{x:BOARD_PASS,y:BARMAN_HOME.y},BAR_OUT]};}
+ const j=barman.job;let gesture=null,carrying=false;
+ if(j?.table)carrying=barmanTable(j,b,now,dt,go);
+ else if(j){const X=Math.max(60,Math.min(WORLD.w-260,j.x));
   if(j.phase==='go'){if(go({x:X,y:BARMAN_HOME.y})){j.phase='place';j.until=now+650;gesture={kind:'throw',start:now,dur:620};}}
   else{stay();if(now>=j.until){deliver(j);barman.job=null;barman.idleAt=now;}}}
  else if(now-barman.idleAt>9000){if(go(BARMAN_HOME))stay();}
  else stay();
- const v=view('barman',()=>{const person=buildPerson({skin:'#a8704a',hair:'#1f1a17',style:'curly',face:''},{waiter:true});return {person,labels:[]};});
+ const v=view('barman',()=>{const person=buildPerson({skin:'#a8704a',hair:'#1f1a17',style:'curly',face:''},{waiter:true});
+  const carried=new THREE.Group();carried.add(box(1.3,.07,.9,wood,0,0,0),box(1.15,.02,.75,felt,0,.045,0));person.root.add(carried);carried.position.set(0,1.62,.55);return {person,labels:[],carried};});
  if(gesture)v.person.gesture=gesture;
- v.person.root.position.copy(P(b.dx,b.dy));v.person.root.rotation.y=b.heading||0;
- animate(v.person,{speed:Math.hypot(b.vx,b.vy),accel:b.accel||0,turn:b.turnRate||0,dt,now});
+ v.person.root.position.copy(P(b.dx,b.dy));v.person.root.rotation.y=b.heading||0;v.carried.visible=carrying;
+ animate(v.person,{speed:Math.hypot(b.vx,b.vy),accel:b.accel||0,turn:b.turnRate||0,carry:carrying,dt,now});
 }
 // Food stays only while its owner is at the counter; I put it down for everyone when I leave.
 function tendCounter(now){
@@ -1515,15 +1541,16 @@ function tendCounter(now){
  $('report-near').hidden=!(me&&Math.hypot(me.dx-SIGN.x,me.dy-SIGN.y)<200&&!state.editingLook);
  $('ask-table').hidden=!(nearFondo(me)&&!state.editingLook&&!sitting);
  const live=!sitting&&me&&!state.editingLook?state.slots.find(sl=>sl.placed&&tableOf(sl.code)?.live&&Math.hypot(me.dx-sl.x,me.dy-sl.y)<HEAR_RADIUS+TABLE_REACH+40):null;
- $('watch').hidden=!(state.watching||live);$('watch').textContent=state.watching?'✕ Dejar de mirar':'👀 Mirar la partida';$('watch').dataset.cell=live?.cell??'';$('leave').hidden=!held.has(state.me?.uid);
+ $('watch').hidden=!(state.watching||live);$('watch').textContent=state.watching?'✕ Dejar de mirar':'👀 Mirar partida';$('watch').dataset.cell=live?.cell??'';$('leave').hidden=!held.has(state.me?.uid);
  for(const [key,f] of [...foods]){const uid=key.split('|')[0],w=state.walkers.get(uid),mine=uid===state.me?.uid;
   if(!w||!atCounter(w,mine)||Math.abs(w.dx-f.x)>160){dropFood(key);if(mine)bar?.send({t:'drop',what:key.endsWith('|left')?'left':'food'});}}
 }
 function openMenu(){
  const s=sheet(`<h3>¿Qué te sirvo?</h3>
-  <div class="menu">${BAR_MENU.map(([k,l,e])=>`<button type="button" data-item="${k}"><span>${e}</span>${l}</button>`).join('')}</div>
-  <div class="row"><button class="btn ghost" data-close>Cerrar</button></div>`);
+  <div class="menu">${BAR_MENU.filter(([k])=>DRINK_SET.has(k)).map(([k,l,e])=>`<button type="button" data-item="${k}"><span>${e}</span>${l}</button>`).join('')}</div>
+  <div class="row"><button class="btn ghost" data-table>Quiero jugar</button><button class="btn ghost" data-close>Cerrar</button></div>`);
  s.querySelectorAll('[data-item]').forEach(b=>b.onclick=()=>{bar?.send({t:'order',item:b.dataset.item});closeSheet();});
+ s.querySelector('[data-table]').onclick=()=>{closeSheet();openTableOrder('barra');};
  s.querySelector('[data-close]').onclick=closeSheet;
 }
 $('order').onclick=e=>{e.stopPropagation();openMenu();};
@@ -1562,8 +1589,10 @@ function renderArming(){
  armLabel.el.querySelector('[data-sit]').onclick=e=>{e.stopPropagation();const slot=a.slot;
   if(!state.slots.includes(slot)||slot.leaving){stopArming();toast('Esa mesa ya no está. Elegí otra.');return;}
   if(slot.code){stopArming();openTable(slot);return;}
-  location.href='/?crear='+slot.kind+'&puntos='+a.points+'&desde=bar';};
+  goCreate(slot,'/?crear='+slot.kind+'&puntos='+a.points+'&desde=bar');};
 }
+// Off to open the game: the lobby keeps the table I sat at for it (bar-core.js barLayout claims), so I stay in my chair.
+function goCreate(slot,url){lobby?.send({t:'bar-claim',cell:slot.cell});setTimeout(()=>{location.href=url;},lobby?.ready?150:0);}
 function stopArming(){if(!state.arming)return;state.arming=null;bar?.send({t:'arming',cell:null});if(armLabel){scene.remove(armLabel.o);armLabel.el.remove();armLabel=null;}}
 function tendArming(){
  const a=state.arming;if(!a)return;
@@ -1774,7 +1803,7 @@ function onLobby(m){
  else if(m.t==='bar-online'){state.online=m.people||[];renderCount();return;}
  else if(m.t==='bar-layout'){state.layout=m.cells||{};syncSlots(firstTables);firstTables=false;return;}
  else if(m.t==='bar-board'){onBoard(m.board);return;}
- else if(m.t==='bar-request'){onTableOrder(!!m.ok);return;}
+ else if(m.t==='bar-request'){onTableOrder(m);return;}
  else return;
  checkMyChair();checkJoin();
  renderCount();
@@ -1913,7 +1942,7 @@ async function start(){
  lobby=openLobby();
  setInterval(()=>{if(!gotTables&&!blocked&&lobby?.ws?.readyState!==0){lobby.closed=true;try{lobby.ws.close();}catch{}lobby=openLobby();}},10000);
  bar=new Channel('/bar',token,{},onBar,(status,data)=>{
-  if(status==='ready'){net.bar=true;state.me=data;if(!state.walkers.has(data.uid))addWalker(data);if(!blocked)$('status').hidden=true;
+  if(status==='ready'){net.bar=true;lookAsked.clear();state.me=data;if(!state.walkers.has(data.uid))addWalker(data);if(!blocked)$('status').hidden=true;
    cam.target.copy(P(data.x,data.y));enterTourney();}
   else if(status==='refused')refused(data);
   else if(status==='reconnecting'||status==='closed')net.bar=false;

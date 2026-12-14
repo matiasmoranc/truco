@@ -14,6 +14,8 @@ function databaseRoundTrip(value){if(value===null)return undefined;if(Array.isAr
 // Each flower holder declares in turn from the mano: their real points if they beat the best so far, else son buenas.
 function declareFlowers(l,now){for(let i=0;i<4;i++){const s=l.matches.m1.session,b=s.room.pendingBet;if(!b?.revealMode||b.type!=='flor')break;const p=b.revealTurn,v=florValue(s.originals[p],s.room.muestra),best=Math.max(-1,...Object.values(b.reveals||{}));l=act(l,s.room.players[p].uid,v>best?{kind:'declare',value:v}:{kind:'declare',good:true},now+i);}return l;}
 // Lets every pending flower be sung (each one a moment after the previous): the table waits until then.
+// Declared flowers are scored when the hand ends: one team goes to the deck (1 point of the hand to the other).
+function closeHand(l,uids,now){for(const [i,uid] of uids.entries())l=act(l,uid,{kind:'fold'},now+i);return act(l,'a',{kind:'tick'},now+3100,'close'+now);}
 function waitFlors(l,now=1000){for(let i=0;i<4;i++){const f=l.matches.m1.session.room.florFollow;if(!f)break;now=Math.max(now,f.at);l=act(l,'a',{kind:'tick'},now,'wf'+i+'-'+now);}return l;}
 const card=(suit,rank)=>({id:({'♦':'oro','♥':'copa','♠':'espada','♣':'basto'})[suit]+'-'+rank,suit,rank,label:String(rank)});
 function started(){const l=full(),s=l.matches.m1.session;Object.assign(s.room,{status:'started',mano:'player1',dealer:'player4',turn:'player1',handNumber:1,muestra:card('♦',6),playedBy:{},folded:{},envidoClosed:true,
@@ -73,7 +75,8 @@ test('Each teammate sings their own flower and the team scores six; opponents us
  // The partner's flower follows by itself a moment later.
  l=act(l,'b',{kind:'tick'},1999);assert.equal(l.matches.m1.session.room.flors.player3,undefined);l=act(l,'b',{kind:'tick'},2000);assert.equal(l.matches.m1.session.room.flors.player3,true);assert.equal(l.matches.m1.session.room.scores.player1,6);assert.equal(l.matches.m1.session.room.envidoClosed,true);
  l=started();s=l.matches.m1.session;s.hands.player1=[card('♦',2),card('♦',4),card('♦',5)];s.originals.player1=s.hands.player1;s.hands.player2=[card('♣',4),card('♣',5),card('♣',7)];s.originals.player2=s.hands.player2;l=act(l,'a',{kind:'call',value:'flor'},1000);l=waitFlors(l);assert.equal(l.matches.m1.session.room.flors.player2,undefined);assert.equal(l.matches.m1.session.room.pendingBet.responder,'player2');l=act(l,'b',{kind:'call',value:'raise-conflor'},3001);assert.equal(l.matches.m1.session.room.flors.player2,true);assert.equal(l.matches.m1.session.room.pendingBet.responder,'player1');l=act(l,'a',{kind:'call',value:'yes'},3002);assert.equal(l.matches.m1.session.room.pendingBet.revealMode,true);assert.equal(l.matches.m1.session.room.scores.player1,0);
- l=declareFlowers(l,3003);assert.equal(l.matches.m1.session.room.scores.player1,5);assert.equal(l.matches.m1.session.room.florCompared,true);});
+ l=declareFlowers(l,3003);assert.equal(l.matches.m1.session.room.scores.player1,0);assert.equal(l.matches.m1.session.room.florCompared,true);
+ l=closeHand(l,['b','d'],3100);assert.equal(l.matches.m1.session.room.scores.player1,5+1);});
 test('A normal complete 2v2 game pays exactly once without abandoning',()=>{let l=started(),now=1000;for(let i=0;i<12&&l.matches.m1.status!=='settled';i++){const wait=l.matches.m1.session.room.florFollow?.at;if(wait>now)now=wait;for(const [uid,t] of [['b',now],['d',now+1]]){if(l.matches.m1.session.room.status!=='started')break;l=databaseRoundTrip(act(l,uid,{kind:'fold'},t));}l=databaseRoundTrip(act(l,'a',{kind:'tick'},now+3100));l=databaseRoundTrip(act(l,'a',{kind:'tick'},now+9000));now+=10000;}assert.equal(l.matches.m1.status,'settled');
  // Usually team 1; team 2 can get there first when its flor, sung on the way to the deck, is counted before the hand.
  const firstTeam=l.matches.m1.session.room.matchResult.winner==='player1',pair=firstTeam?['a','c']:['b','d'];assert.deepEqual(l.matches.m1.winners,pair);assert.equal(l.wallets[pair[1]].balance,12);assert.deepEqual(reservationAlerts(l,now),[]);assert.equal(Object.values(l.wallets).reduce((n,w)=>n+w.balance+w.locked,0),50);});
@@ -88,7 +91,7 @@ test('Twenty complete random deals play through four-seat calls, cards, pauses a
    if(r.status==='drawing'){seat=SEATS.find(p=>!r.openingDraw?.cards?.[p]);command=seat?{kind:'draw'}:{kind:'tick'};seat??='player1';if(command.kind==='tick')now+=3000;}
    else if(r.status!=='started'||r.resolvingTrick||r.pendingNextHand||r.florFollow&&now<r.florFollow.at){seat='player1';command={kind:'tick'};now+=6000;}
    else if(r.pendingBet){seat=r.pendingBet.revealMode?r.pendingBet.revealTurn:r.pendingBet.responder;command=r.pendingBet.revealMode?(r.pendingBet.type==='flor'?(()=>{const v=florValue(s.originals[seat],r.muestra),best=Math.max(-1,...Object.values(r.pendingBet.reveals||{}));return v>best?{kind:'declare',value:v}:{kind:'declare',good:true};})():{kind:'declare',value:s.truth[seat]}):r.pendingBet.type!=='flor'&&flower(s.originals[seat],r.muestra)&&!r.flors?.[seat]&&!r.florClosed&&!r.playedBy?.[seat]?{kind:'call',value:'flor'}:{kind:'call',value:'yes'};}
-   else{seat=r.turn;command=flower(s.originals[seat],r.muestra)&&!r.flors?.[seat]&&!r.florClosed&&!r.playedBy?.[seat]?{kind:'call',value:'flor'}:!r.envidoClosed&&r.trucoLevel===1&&!r.playedBy?.[seat]&&r.trickNo===1&&step%5===0?{kind:'call',value:'envido'}:r.trucoLevel===1&&step%7===0?{kind:'call',value:'truco'}:{kind:'play',cardId:s.hands[seat][0].id};}
+   else{seat=r.turn;command=flower(s.originals[seat],r.muestra)&&!r.flors?.[seat]&&!r.florClosed&&!r.playedBy?.[seat]?{kind:'call',value:'flor'}:!r.envidoClosed&&r.trucoLevel===1&&!r.playedBy?.[seat]&&r.trickNo===1&&step%5===0&&!(q=>flower(s.originals[q],r.muestra)&&r.flors?.[q]==null&&!r.florClosed&&!r.playedBy?.[q]&&!r.folded?.[q])(SEATS[(SEATS.indexOf(seat)+2)%4])?{kind:'call',value:'envido'}:r.trucoLevel===1&&step%7===0?{kind:'call',value:'truco'}:{kind:'play',cardId:s.hands[seat][0].id};}
    now+=20;l=databaseRoundTrip(act(l,l.matches.m1.players[seat].uid,command,now,'g'+game+'s'+step));
   }
   assert.equal(l.matches.m1.status,'settled','game '+game+' must finish');assert.equal(l.matches.m1.winners.length,2);assert.equal(Object.values(l.wallets).reduce((n,w)=>n+w.balance+w.locked,0),50);validateAccounting(base(),l);
@@ -148,9 +151,26 @@ test('Accepted con flor envido in 2v2 is declared from the mano with real points
  const room=l.matches.m1.session.room,first=room.pendingBet.revealTurn,uid=room.players[first].uid,truth=florValue(l.matches.m1.session.originals[first],room.muestra);
  assert.equal(room.pendingBet.order[0],first);assert.equal(room.scores.player1+room.scores.player2,0);
  assert.throws(()=>act(l,uid,{kind:'declare',good:true},3002),/mano/);
- assert.throws(()=>act(l,uid,{kind:'declare',value:truth+1},3003),/flor/);
  l=declareFlowers(l,3004);assert.equal(l.matches.m1.session.room.pendingBet,null);
- assert.equal(l.matches.m1.session.room.scores.player1+l.matches.m1.session.room.scores.player2>0,true);
+ // Nothing is scored until the hand ends and the points are checked.
+ assert.equal(l.matches.m1.session.room.scores.player1+l.matches.m1.session.room.scores.player2,0);assert.ok(l.matches.m1.session.room.florAudit);
+ assert.ok(truth>0);
+});
+test('A wrong flor declaration in 2v2 is checked when the hand ends: the first who lied loses the flor and the hand, and is shown',()=>{
+ let l=started(),s=l.matches.m1.session;s.room.turn='player3';
+ s.hands.player3=[card('♣',1),card('♣',4),card('♣',6)];s.hands.player4=[card('♥',1),card('♥',4),card('♥',6)];s.originals=structuredClone(s.hands);
+ l=act(l,'c',{kind:'call',value:'flor'},1000);l=waitFlors(l);l=act(l,'d',{kind:'call',value:'raise-conflor'},3001);l=act(l,'c',{kind:'call',value:'yes'},3002);
+ const room=l.matches.m1.session.room,truth=florValue(s.originals.player3,room.muestra);assert.equal(room.pendingBet.revealTurn,'player3');
+ // player3 says more than they have; player4 (the same points) does not beat that: only son buenas.
+ l=act(l,'c',{kind:'declare',value:truth+5},3003);
+ assert.throws(()=>act(l,'d',{kind:'declare',value:truth+6},3004),/son buenas/);
+ l=act(l,'d',{kind:'declare',good:true},3005);assert.equal(l.matches.m1.session.room.scores.player2,0);
+ // Team 2 goes to the deck, but the hand goes to them too: player3 lied.
+ l=closeHand(l,['b','d'],3100);const r=l.matches.m1.session.room;
+ assert.equal(r.scores.player2,5+1);assert.equal(r.scores.player1,0);
+ const lie=r.endReveal.groups.find(g=>g.liar);assert.equal(lie.player,'player3');assert.equal(lie.label,'DIJO MAL LOS PUNTOS DE LA FLOR: DIJO '+(truth+5)+' Y TENÍA '+truth);
+ assert.ok(r.handScoreEntries.some(e=>e.player==='player2'&&e.points===5&&/C dijo mal los puntos de la flor/.test(e.detail)));
+ assert.ok(r.handScoreEntries.some(e=>e.player==='player2'&&e.points===1&&/C dijo mal los puntos de la flor\)/.test(e.detail)));
 });
 test('La mia es flor in 2v2 keeps playing and the higher flower takes 3 points when the hand ends',()=>{
  let l=started(),s=l.matches.m1.session;s.room.turn='player3';
@@ -308,7 +328,7 @@ test('The singer\'s partner sings a second later, then the rivals answer by hand
  l=act(l,'c',{kind:'call',value:'yes'},4200);r=l.matches.m1.session.room;assert.equal(r.pendingBet.revealMode,true);assert.equal(r.pendingBet.revealTurn,'player1');
  l=declareFlowers(l,4300);r=l.matches.m1.session.room;
  const best=['player1','player2','player3'].reduce((a,p)=>florValue(l.matches.m1.session.originals[p],r.muestra)>florValue(l.matches.m1.session.originals[a],r.muestra)?p:a);
- assert.equal(team(best),'player1');assert.equal(r.scores.player1,8);assert.equal(r.scores.player2,0);
+ assert.equal(team(best),'player1');assert.equal(r.scores.player1,0);l=closeHand(l,['b','d'],4400);r=l.matches.m1.session.room;assert.equal(r.scores.player1,8+1);assert.equal(r.scores.player2,0);
  assert.ok(r.handScoreEntries.some(e=>e.player==='player1'&&e.points===8&&/con flor envido/.test(e.detail)));
 });
 test('The flor raise goes back to the pie of the team that sang, when the pie holds the flower',()=>{
@@ -398,4 +418,16 @@ test('2v2 flor vs flor: la mía es flor after the defense keeps playing; attacki
  l=act(l,'a',{kind:'tick'},3100);assert.equal(R().flors.player2,true);
  l=act(l,'c',{kind:'call',value:'raise-faltaflor'},3200);assert.equal(R().pendingBet.called,'falta');assert.equal(R().pendingBet.responder,'player4');
  l=act(l,'d',{kind:'call',value:'no'},3300);assert.equal(R().scores.player1,5);
+});
+test('2v2: the team that calls and goes to the deck before the answer gives those points as if accepted and won',()=>{
+ let l=started();l=act(l,'a',{kind:'call',value:'truco'},1000);l=act(l,'a',{kind:'fold'},1001);l=act(l,'c',{kind:'fold'},1002);l=act(l,'b',{kind:'tick'},4200);
+ assert.equal(l.matches.m1.session.room.scores.player2,2);
+ l=started();l.matches.m1.session.room.envidoClosed=false;l=act(l,'a',{kind:'call',value:'real'},1000);l=act(l,'a',{kind:'fold'},1001);l=act(l,'c',{kind:'fold'},1002);l=act(l,'b',{kind:'tick'},4200);
+ const r=l.matches.m1.session.room;assert.equal(r.scores.player2,3+1);assert.ok(r.handScoreEntries.some(e=>e.player==='player2'&&e.points===3&&/sin esperar la respuesta/.test(e.detail)));
+});
+test('2v2: with a partner holding an unsung flower there is no envido for that side',()=>{
+ let l=started(),s=l.matches.m1.session;s.room.envidoClosed=false;
+ s.hands.player3=[card('♣',4),card('♣',5),card('♣',7)];s.originals.player3=structuredClone(s.hands.player3);
+ assert.throws(()=>act(l,'a',{kind:'call',value:'envido'},1000),/compañero tiene flor/);
+ assert.throws(()=>act(l,'a',{kind:'call',value:'real'},1000),/compañero tiene flor/);
 });

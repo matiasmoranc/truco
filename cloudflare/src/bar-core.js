@@ -128,6 +128,13 @@ export function liveTableEntry(m,presence={}){
   tricks:list(room.tricks).slice(0,3).map(t=>typeof t?.winner==='string'?t.winner:null),flor:Object.keys(room.flors||{}).filter(q=>room.flors[q]!=null&&players[q]),over:!!room.pendingNextHand,turn:typeof room.turn==='string'&&players[room.turn]?room.turn:null};
 }
 
+// The main Lobby's "Están jugando": a table in play in short (who, the score, to how many points); none once it is over.
+export function playingEntry(t){
+ if(!t||t.finished)return null;
+ const players={};for(const [seat,p] of Object.entries(t.players||{}))if(p?.uid)players[seat]={uid:p.uid,name:p.name||''};
+ return {mode:t.mode==='2v2'?'2v2':'1v1',players,scores:{player1:Number(t.scores?.player1)||0,player2:Number(t.scores?.player2)||0},targetPoints:Number(t.targetPoints)||null};
+}
+
 // A tournament table before its game starts, for the tournament room of the BAR: the two players it is for,
 // who already sat down (the waiting match, if one opened it) and until when they can sit (deadline).
 // waiting:true keeps it apart from the tables in play (no cards, no scorer, never on the TV).
@@ -202,11 +209,13 @@ export function barHouseCount(house,now,random=Math.random){
 // (and takes the kind it has now: a waiting table can change from 1 vs 1 to 2 vs 2). A new table takes
 // the free table of its kind (the one its creator sat at in the BAR), and a new free one is brought.
 // There is always one free table of each kind; a table that is gone is taken away.
-// A free table asked from the waiter at the back has its points and who asked: {k,c:null,p,by,at}. It stays
-// free for anyone until someone opens a table of that kind and points (it takes that cell), or for 10 minutes.
-export const REQUEST_MS=10*60000,REQUEST_MAX=4;
+// A free table asked from a waiter (the one at the back, w:'fondo', or the one at the bar, w:'barra') has its
+// points, who asked and who brought it: {k,c:null,p,by,at,w}. It stays free for anyone until someone opens a
+// table of that kind and points (it takes that cell), or for 5 minutes, when the waiter takes it away.
+export const REQUEST_MS=5*60000,REQUEST_MAX=4;
 const isRequest=v=>!v?.c&&Number.isFinite(v?.p);
-export function barLayout(prev,tables,{points=new Map(),now=Date.now()}={}){
+// claims: code → the cell its creator sat at in the BAR before opening it (it takes that one when it is free there).
+export function barLayout(prev,tables,{points=new Map(),claims=new Map(),now=Date.now()}={}){
  const before=prev?.cells||{},cells={},used=new Set(),free={},asked=[];
  for(const [cell,v] of Object.entries(before)){const i=Number(cell);if(v?.c&&tables.has(v.c)&&!['dia','tor'].includes(tables.get(v.c))&&i>=0&&i<BAR_CELLS){cells[i]={k:tables.get(v.c),c:v.c};used.add(i);}}
  for(const [cell,v] of Object.entries(before)){const i=Number(cell);if(used.has(i)||!(i>=0&&i<BAR_CELLS)||!(v?.k==='1v1'||v?.k==='2v2'))continue;
@@ -216,16 +225,20 @@ export function barLayout(prev,tables,{points=new Map(),now=Date.now()}={}){
  const placed=new Set(Object.values(cells).map(v=>v.c));
  for(const [code,k] of [...tables].filter(([code,k])=>!placed.has(code)&&k!=='dia'&&k!=='tor').sort(([a],[b])=>a.localeCompare(b))){
   // A table opened at the points of one asked for takes that one (the oldest first).
-  const p=Number(points.get(code)),j=asked.findIndex(([,v])=>v.k===k&&v.p===p);
-  let i;if(j>=0){i=asked[j][0];asked.splice(j,1);}else{i=free[k];if(i!=null)delete free[k];else i=next();}
+  const p=Number(points.get(code)),want=claims.get(code),wa=asked.findIndex(([c,v])=>c===want&&v.k===k);
+  let i;
+  // The table its creator sat at: the free one of its kind, or one asked from a waiter.
+  if(want!=null&&free[k]===want){i=want;delete free[k];}
+  else if(wa>=0){i=want;asked.splice(wa,1);}
+  else{const j=asked.findIndex(([,v])=>v.k===k&&v.p===p);if(j>=0){i=asked[j][0];asked.splice(j,1);}else{i=free[k];if(i!=null)delete free[k];else i=next();}}
   if(i==null)continue;cells[i]={k,c:code};used.add(i);
  }
- for(const [i,v] of asked)cells[i]={k:v.k,c:null,p:v.p,by:v.by,at:v.at};
+ for(const [i,v] of asked)cells[i]={k:v.k,c:null,p:v.p,by:v.by,at:v.at,...(v.w==='barra'?{w:'barra'}:{})};
  for(const k of ['1v1','2v2']){if(free[k]==null){const i=next();if(i==null)continue;free[k]=i;}cells[free[k]]={k,c:null};}
  // The Diamante room: its tables keep their cell; a new one takes a free cell there; every cell left is a free table.
  for(const [cell,v] of Object.entries(before)){const i=Number(cell);if(isDiamondCell(i)&&v?.c&&tables.get(v.c)==='dia')cells[i]={k:'dia',c:v.c};}
  for(const [code,k] of [...tables].filter(([code,k])=>k==='dia'&&!Object.values(cells).some(v=>v.c===code)).sort(([a],[b])=>a.localeCompare(b))){
-  const i=DIAMOND_CELLS.find(c=>!cells[c]);if(i!=null)cells[i]={k:'dia',c:code};
+  const want=claims.get(code),i=want!=null&&DIAMOND_CELLS.includes(want)&&!cells[want]?want:DIAMOND_CELLS.find(c=>!cells[c]);if(i!=null)cells[i]={k:'dia',c:code};
  }
  for(const i of DIAMOND_CELLS)cells[i]??={k:'dia',c:null};
  // The tournament room: a match keeps its table; a new one takes a free cell (more than six: the rest wait).
@@ -235,17 +248,22 @@ export function barLayout(prev,tables,{points=new Map(),now=Date.now()}={}){
  }
  return {cells};
 }
-// Asking the waiter at the back for a free table: one per person (a new one replaces theirs), at most 4.
-export function barRequest(prev,{uid,k,p,now=Date.now()}){
- if(!uid||!(k==='1v1'||k==='2v2')||![10,20,30,40].includes(p))return null;
+// Asking a waiter for a free table: one per person at a time (until someone uses it or it is taken away;
+// then they may ask again: {mine:true} meanwhile), at most 4 per waiter. The one at the back sets it as far
+// back as there is room (near him), the one at the bar as close to the counter as there is room.
+export function barRequest(prev,{uid,k,p,w='fondo',now=Date.now()}){
+ if(!uid||!(k==='1v1'||k==='2v2')||![10,20,30,40].includes(p)||!(w==='fondo'||w==='barra'))return null;
  const cells={...(prev?.cells||{})};
- for(const [cell,v] of Object.entries(cells))if(isRequest(v)&&(v.by===uid||now-v.at>=REQUEST_MS))delete cells[cell];
- if(Object.values(cells).filter(isRequest).length>=REQUEST_MAX)return null;
- // From the back, where he stands: a cell just left at the front may still have its old table on screen
- // (the door waiter has not taken it yet), and the new one must be brought, not swapped in.
- let i=BAR_CELLS-1;while(i>=0&&cells[i])i--;
- if(i<0)return null;
- cells[i]={k,c:null,p,by:uid,at:now};
+ for(const [cell,v] of Object.entries(cells))if(isRequest(v)&&now-v.at>=REQUEST_MS)delete cells[cell];
+ if(Object.values(cells).some(v=>isRequest(v)&&v.by===uid))return {mine:true};
+ if(Object.values(cells).filter(v=>isRequest(v)&&(v.w||'fondo')===w).length>=REQUEST_MAX)return null;
+ // A cell just left may still have its old table on screen (the waiter has not taken it yet): the new one is
+ // brought, not swapped in (bar3d.js syncSlots).
+ let i=null;
+ if(w==='barra'){for(let j=0;j<BAR_CELLS;j++)if(!cells[j]){i=j;break;}}
+ else{for(let j=BAR_CELLS-1;j>=0;j--)if(!cells[j]){i=j;break;}}
+ if(i==null)return null;
+ cells[i]={k,c:null,p,by:uid,at:now,...(w==='barra'?{w:'barra'}:{})};
  return {cells};
 }
 
@@ -254,7 +272,7 @@ export function barRequest(prev,{uid,k,p,now=Date.now()}){
 export const LOOK_OPTIONS={g:['m','f'],h:['short','long','ponytail','bun','curly','bald','bob','braids','afro','mohawk','fade','quiff','messy','fringe','wavy',
   'buzz','sidepart','spiky','undercut','manbun','mullet','shortwavy','shaggy','longcurly','dreads','pixie','bangs','halfup','pigtails','braid','lowbun'],
  o:['remera','camisa','buzo','campera','musculosa','rayas','vestido','pollera','chomba','camiseta','polera','saco','estampada','mangalarga','raglan','cuellov','buzocierre','sueter','musculosadep','cuadros','chaleco','camperon'],
- a:['','gorra','sombrero','boina','gorro','vincha','piluso','atras','plana','bombin','panama','gaucho','bandana'],
+ a:['','gorra','sombrero','boina','gorro','vincha','piluso','atras','plana','bombin','panama','gaucho','bandana','navidad','navidad-blanco','navidad-verde'],
  e:['','lentes','sol','redondos','aviador','gatito','gruesos','clubmaster','solredondos','deportivos'],n:['','bufanda','cadena','perlas','medalla'],f:['','barba','bigote','candado','tres','larga','patillas','chivita','manubrio'],
  q:['jean','chino','jogging','bermuda','cargo','vestir','roto','short'],y:['champion','alta','bota','mocasin','zapato','alpargata','botin','running'],steps:5,skin:10,hair:26,shirt:34,pants:20,shoes:16,
  m:['','mate','camionero','termo'],x:['','morral','mochila','rinonera'],j:['','reloj','dorado','smart','pulsera'],u:['','auriculares','cuello'],bags:8,termos:9};

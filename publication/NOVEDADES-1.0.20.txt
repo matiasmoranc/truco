@@ -1,0 +1,6 @@
+Novedades de la versión 1.0.20
+
+• Nueva sección "Están jugando" en el Lobby: mirá las partidas que se están jugando y cómo van.
+• Lobby Virtual: pedile una mesa al mozo de la barra o al del fondo, y estrená los gorros de Navidad para tu muñeco.
+• Tus copas de las Divisionales, en tus estadísticas.
+• Mejoras y arreglos.

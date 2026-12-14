@@ -145,9 +145,9 @@ function curtain({edge,phi0,len,thick=.12,wave=0,flare=0,cap=.08,segU=48,segV=26
  return finish(pos,uv,idx);
 }
 // A tube along a curve, thinning from r0 to r1 (a ponytail, a braid's core, glasses' arms, a mustache).
-function taper(points,r0,r1,{seg=24,rad=12,bulge=0}={}){
+function taper(points,r0,r1,{seg=24,rad=12,bulge=0,profile=null}={}){
  const curve=new THREE.CatmullRomCurve3(points.map(p=>new THREE.Vector3(...p))),frames=curve.computeFrenetFrames(seg,false),pos=[],uv=[],idx=[];
- for(let i=0;i<=seg;i++){const t=i/seg,p=curve.getPointAt(t),N=frames.normals[i],B=frames.binormals[i],r=lerp(r0,r1,t)+bulge*Math.sin(PI*t);
+ for(let i=0;i<=seg;i++){const t=i/seg,p=curve.getPointAt(t),N=frames.normals[i],B=frames.binormals[i],r=(profile?profile(t):lerp(r0,r1,t))+bulge*Math.sin(PI*t);
   for(let j=0;j<=rad;j++){const a=j/rad*PI*2,cx=Math.cos(a),cy=Math.sin(a);pos.push(p.x+r*(cx*N.x+cy*B.x),p.y+r*(cx*N.y+cy*B.y),p.z+r*(cx*N.z+cy*B.z));uv.push(j/rad,t);}}
  for(let i=0;i<seg;i++)for(let j=0;j<rad;j++){const a=i*(rad+1)+j,b=a+rad+1;idx.push(a,b,a+1,b,b+1,a+1);}
  const g=finish(pos,uv,idx);
@@ -250,7 +250,12 @@ const HAT_LINES={gorra:hairline(.42,.5,.56,{ear:0,burn:0}),gorro:hairline(.41,.5
  boina:hairline(.33,.38,.42,{ear:0,burn:0}),piluso:hairline(.4,.47,.52,{ear:0,burn:0}),plana:hairline(.39,.47,.53,{ear:0,burn:0}),
  bombin:hairline(.37,.43,.47,{ear:0,burn:0}),panama:hairline(.36,.42,.46,{ear:0,burn:0}),gaucho:hairline(.36,.42,.46,{ear:0,burn:0}),bandana:hairline(.38,.5,.6,{ear:0,burn:0})};
 HAT_LINES.atras=HAT_LINES.gorra;
+// The Christmas hats (red, white, green): the same fit, each with its own colors.
+const XMAS={navidad:['#c41e2a','#f6f4ef'],'navidad-blanco':['#f6f4ef','#c41e2a'],'navidad-verde':['#1d7a3c','#c41e2a']};
+for(const k of Object.keys(XMAS))HAT_LINES[k]=hairline(.39,.5,.58,{ear:0,burn:0});
 const hatLine=hat=>HAT_LINES[hat]||(()=>0);
+// A woolly ball (the pompom of a beanie or a Christmas hat).
+const pompom=()=>geo('pompom',()=>{const g=new THREE.IcosahedronGeometry(1,3),p=g.attributes.position;for(let i=0;i<p.count;i++){const v=new THREE.Vector3().fromBufferAttribute(p,i);v.multiplyScalar(1+.12*Math.sin(v.x*9)*Math.sin(v.y*8)*Math.sin(v.z*10));p.setXYZ(i,v.x,v.y,v.z);}g.computeVertexNormals();return g;});
 function buildHat(head,skull,look){
  const hat=look.hat,ac=look.accent||'#7a2f2f';
  if(hat==='gorra'||hat==='atras'){const back=hat==='atras';
@@ -260,10 +265,17 @@ function buildHat(head,skull,look){
    const g=new THREE.ExtrudeGeometry(s,{depth:.014,bevelEnabled:true,bevelThickness:.004,bevelSize:.004,bevelSegments:2,curveSegments:24});g.translate(0,0,-.007);return g;});
   head.add(part(visor,hatMat(shade(ac,.85),{roughness:.75}),back?{y:.07,z:-.19,ry:PI,rx:-(PI/2+.2)}:{y:.075,z:.19,rx:PI/2+.16}));
   if(back)head.add(part(geo('snap',()=>new THREE.TorusGeometry(.05,.012,8,16,PI)),M(shade(ac,.7)),{y:.12,z:.262,rz:PI}));}
+ if(XMAS[hat]){const [cloth,trim]=XMAS[hat],L=HAT_LINES[hat],felt=M(cloth,{roughness:.92}),fur=M(trim,{roughness:1});
+  // The crown on the head, a tail that falls back and to one side, a furry band and the pompom at the tip.
+  skull.add(part(geo('xmas',()=>patch({to:L,thick:.14,lip:true,extra:(p,th)=>.05*(1-smoothstep(0,.35*PI,th))})),felt));
+  // The tail starts inside the crown as wide as the head and narrows as it rises, so the two read as one piece.
+  head.add(part(geo('xmas-tail2',()=>taper([[0,.14,0],[0,.3,-.02],[.03,.42,-.08],[.1,.47,-.18],[.17,.425,-.265],[.2,.35,-.29]],.27,.032,{seg:48,rad:28,profile:t=>.032+.238*(1-t)**1.6})),felt));
+  skull.add(part(geo('xmas-cuff',()=>patch({from:p=>L(p)-.15*PI,to:L,thick:.25,lip:true,taper:.3,extra:(p,th,v)=>.035*smoothstep(0,.3,v)+.014*Math.sin(p*23)*Math.sin(v*PI)})),fur));
+  head.add(part(pompom(),fur,{x:.205,y:.335,z:-.292,sx:.068,sy:.064,sz:.068}));}
  if(hat==='gorro'){const wool=texMat('wool',ac,ribs(),{roughness:.95});
   skull.add(part(geo('gorro',()=>patch({to:HAT_LINES.gorro,thick:.16,lip:true,extra:(p,th)=>.04*(1-smoothstep(0,.3*PI,th))})),wool));
   const L=HAT_LINES.gorro;skull.add(part(geo('gorro-cuff',()=>patch({from:p=>L(p)-.12*PI,to:L,thick:.2,lip:true,taper:.3,extra:(p,th,v)=>.03*smoothstep(0,.3,v)})),wool));
-  skull.add(part(geo('pompom',()=>{const g=new THREE.IcosahedronGeometry(1,3),p=g.attributes.position;for(let i=0;i<p.count;i++){const v=new THREE.Vector3().fromBufferAttribute(p,i);v.multiplyScalar(1+.12*Math.sin(v.x*9)*Math.sin(v.y*8)*Math.sin(v.z*10));p.setXYZ(i,v.x,v.y,v.z);}g.computeVertexNormals();return g;}),M('#f4f1ea',{roughness:1}),{y:1.36,sx:.27,sy:.25,sz:.27}));}
+  skull.add(part(pompom(),M('#f4f1ea',{roughness:1}),{y:1.36,sx:.27,sy:.25,sz:.27}));}
  if(hat==='sombrero'){const felt=hatMat(ac,{roughness:.9}),band=hatMat(shade(ac,.45),{roughness:.6});
   head.add(part(lathe('crown',[[0,.36],[.1,.355],[.17,.345],[.215,.315],[.235,.26],[.25,.18],[.262,.1],[.262,.09]]),felt,{sz:.94}));
   head.add(part(G.sphere,felt,{y:.352,sx:.17,sy:.02,sz:.15}));

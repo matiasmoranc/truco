@@ -4,7 +4,7 @@
 // an invitation to advertise; tapping one opens publicidad.html (or the business's page).
 // World units as bar3d.js: x across (the bar is 0..1600), y deep; the wall stands at x = 1600, facing the bar.
 import * as THREE from 'three';
-import {U} from './people.js?v=20261128-cambiador1';
+import {U} from './people.js?v=20261214-navidad2';
 
 export const AD_WALL={x:1600,y0:700,y1:1700,frames:[{slot:'bar1',y:930},{slot:'bar2',y:1200},{slot:'bar3',y:1470}]};
 const P=v=>v*U,H=4.2,FW=3.1,FH=2.1,FY=2.25,CW=768,CH=520;

@@ -6,9 +6,9 @@ const APPLE_MARK='<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 const PLAY_MARK='<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="#00d7fe" d="M3.6 2.3c-.3.3-.5.8-.5 1.4v16.6c0 .6.2 1.1.5 1.4l9.5-9.6z"/><path fill="#ffce00" d="M16.3 15.6 13.1 12l3.2-3.6 3.9 2.2c1.1.6 1.1 1.7 0 2.3z"/><path fill="#ff3a44" d="M16.3 15.6 13.1 12l-9.5 9.7c.4.4 1 .4 1.7 0z"/><path fill="#00f076" d="M16.3 8.4 5.3 2.2c-.7-.4-1.3-.3-1.7.1l9.5 9.7z"/></svg>';
 export const STORES={
  ios:{key:'truco-ios-app',url:'https://apps.apple.com/app/id6821732363',mark:APPLE_MARK,small:'Descargalo en el',name:'App Store',
-  title:'Truco Uruguayo está en el App Store',text:'Instalá la app en tu iPhone para jugar más rápido y recibir las invitaciones de tus amigos.'},
+  title:'Descargá la app',text:'Instalá la app para jugar más rápido y recibir las invitaciones de tus amigos.'},
  android:{key:'truco-android-app',url:'https://play.google.com/store/apps/details?id=com.matiasmoranc.truco',mark:PLAY_MARK,small:'DISPONIBLE EN',name:'Google Play',
-  title:'Truco Uruguayo está en Google Play',text:'Instalá la app en tu Android para jugar más rápido y recibir las invitaciones de tus amigos.'}
+  title:'Descargá la app',text:'Instalá la app para jugar más rápido y recibir las invitaciones de tus amigos.'}
 };
 const nativeApp=()=>globalThis.trucoNative?.isNative||globalThis.Capacitor?.isNativePlatform?.();
 // Only iPhone browsers: not the app itself, not iPad (the app is iPhone only), not other phones.

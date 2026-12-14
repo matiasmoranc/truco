@@ -112,10 +112,12 @@ export function createLiveTables({url=LIVE_SERVER_URL,token}){
   }
   function ensureLobby(){
     if(lobby)return lobby;
-    lobby={rooms:null,listeners:new Set(),config:null,configWaiters:[]};
+    lobby={rooms:null,playing:{},listeners:new Set(),config:null,configWaiters:[]};
     lobby.channel=new Channel(base+'/lobby',token,message=>{
       if(message.t==='config'){lobby.config=message;for(const resolve of lobby.configWaiters.splice(0))resolve(message);return;}
       if(message.t==='lobby')lobby.rooms=Object.fromEntries(Object.entries(message.rooms||{}).map(([code,room])=>[code,{public:room}]));
+      else if(message.t==='lobby-playing-all'){lobby.playing=message.tables||{};if(!lobby.rooms)return;}
+      else if(message.t==='lobby-playing'){lobby.playing={...lobby.playing};if(message.table)lobby.playing[message.code]=message.table;else delete lobby.playing[message.code];if(!lobby.rooms)return;}
       else if(message.t==='lobby-update'){lobby.rooms={...(lobby.rooms||{})};if(message.room)lobby.rooms[message.code]={public:message.room};else delete lobby.rooms[message.code];}
       else return;
       for(const fn of lobby.listeners)fn(lobby.rooms);
@@ -160,6 +162,8 @@ export function createLiveTables({url=LIVE_SERVER_URL,token}){
       return ()=>{lobby?.listeners.delete(listener);};
     },
     lobbyRoom(code){return lobby?.rooms?.[code]?.public||null;},
+    // Tables in play now, {code:{mode,players,scores,targetPoints}} (Están jugando).
+    lobbyPlaying(){return lobby?.playing||{};},
     // Where credits live ('firebase' or 'bank'), as the server reports on connect.
     creditsBackend(){
       const current=ensureLobby();

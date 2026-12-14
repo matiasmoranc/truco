@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {tourneyWaitEntry,TOURNEY_ROOM,TOURNEY_CELLS,tourneySpawn,DIAMOND_ROOM,clampWalk,WORLD,HEAR_RADIUS,clampPosition,spawnPosition,acceptMove,acceptSay,hears,allowListed,liveTableEntry,presenceActive,weekKey,topOf,spokenWords,acceptOrder,BAR_MAX,barOpen,barFull,cleanProblem,barTables,barLayout,cleanLook,acceptGesture,acceptInvite,inviteOpen,cleanArming,barRequest,REQUEST_MS,barStaff,barHouseCount} from '../src/bar-core.js';
+import {playingEntry,tourneyWaitEntry,TOURNEY_ROOM,TOURNEY_CELLS,tourneySpawn,DIAMOND_ROOM,clampWalk,WORLD,HEAR_RADIUS,clampPosition,spawnPosition,acceptMove,acceptSay,hears,allowListed,liveTableEntry,presenceActive,weekKey,topOf,spokenWords,acceptOrder,BAR_MAX,barOpen,barFull,cleanProblem,barTables,barLayout,cleanLook,acceptGesture,acceptInvite,inviteOpen,cleanArming,barRequest,REQUEST_MS,barStaff,barHouseCount} from '../src/bar-core.js';
 
 test('BAR: steps stay on the floor and not faster than allowed',()=>{
  assert.deepEqual(clampPosition(-50,99999),{x:20,y:WORLD.h-20});
@@ -140,7 +140,12 @@ test('BAR: a free table asked from the waiter at the back',()=>{
  assert.deepEqual(layout.cells[29],{k:'2v2',c:null,p:30,by:'ana',at:t0});
  // It stays as it is; the usual free tables too.
  assert.deepEqual(barLayout(layout,barTables({},{}),{now:t0+1}),layout);
- // A new one from the same person replaces it; bad kinds or points are refused.
+ // One per person: while hers is there she cannot ask for another; bad kinds or points are refused.
+ assert.deepEqual(barRequest(layout,{uid:'ana',k:'1v1',p:10,now:t0}),{mine:true});
+ assert.deepEqual(barRequest(layout,{uid:'ana',k:'1v1',p:10,w:'barra',now:t0}),{mine:true});
+ layout=barLayout(layout,barTables({},{}),{now:t0+REQUEST_MS});
+ assert.equal(Object.values(layout.cells).filter(v=>v.p).length,0);
+ // Taken away after 5 minutes: she can ask again.
  layout=barRequest(layout,{uid:'ana',k:'1v1',p:10,now:t0});
  assert.equal(Object.values(layout.cells).filter(v=>v.p).length,1);
  assert.equal(barRequest(layout,{uid:'beto',k:'3v3',p:10,now:t0}),null);
@@ -153,9 +158,16 @@ test('BAR: a free table asked from the waiter at the back',()=>{
  assert.equal(layout.cells[0].c,'A');
  assert.deepEqual(layout.cells[cell],{k:'1v1',c:'B'});
  assert.equal(Object.values(layout.cells).filter(v=>v.p).length,0);
- // At most 4 asked at once; unused, it is taken away after 10 minutes.
+ // Used: ana can ask again.
+ assert.ok(barRequest(layout,{uid:'ana',k:'1v1',p:10,now:t0+3}).cells);
+ // At most 4 asked at once from each waiter; unused, it is taken away after 5 minutes.
  for(const u of ['a','b','c','d'])layout=barRequest(layout,{uid:u,k:'1v1',p:40,now:t0})||layout;
  assert.equal(barRequest(layout,{uid:'e',k:'1v1',p:40,now:t0}),null);
+ const atBar=barRequest(layout,{uid:'e',k:'1v1',p:40,w:'barra',now:t0});
+ // The one at the bar sets it as close to the counter as there is room.
+ const barCell=Object.entries(atBar.cells).find(([,v])=>v.w==='barra');
+ assert.ok(Number(barCell[0])<5);assert.deepEqual(barCell[1],{k:'1v1',c:null,p:40,by:'e',at:t0,w:'barra'});
+ assert.deepEqual(barLayout(atBar,barTables(rooms,{}),{points,now:t0+4}).cells[barCell[0]],barCell[1]);
  layout=barLayout(layout,barTables(rooms,{}),{points,now:t0+REQUEST_MS});
  assert.equal(Object.values(layout.cells).filter(v=>v.p).length,0);
 });
@@ -318,4 +330,28 @@ test('BAR: a tournament table waits in the tournament room for its two players, 
  // It takes a table of the tournament room like a game in play.
  const tables=barTables({},{XYZ12:sat});assert.equal(tables.get('XYZ12'),'tor');
  const layout=barLayout(null,tables);assert.equal(Object.entries(layout.cells).find(([,v])=>v.c==='XYZ12')?.[0],String(TOURNEY_CELLS[0]));
+});
+
+test('Lobby: the tables in play in short (Están jugando)',()=>{
+ const live={mode:'1v1',players:{player1:{uid:'a',name:'Ana'},player2:{uid:'house_x',name:'Bot Pepe'}},scores:{player1:12,player2:8},targetPoints:30,finished:false,hand:4,played:[]};
+ assert.deepEqual(playingEntry(live),{mode:'1v1',players:{player1:{uid:'a',name:'Ana'},player2:{uid:'house_x',name:'Bot Pepe'}},scores:{player1:12,player2:8},targetPoints:30});
+ // Only who plays and the score: a card played does not change it; a game over is not listed.
+ assert.deepEqual(playingEntry({...live,hand:5,played:[1]}),playingEntry(live));
+ assert.equal(playingEntry({...live,finished:true}),null);assert.equal(playingEntry(null),null);
+});
+
+test('BAR: a game opened from the free table one sat at takes that table',()=>{
+ const t0=1000;
+ let layout=barLayout(null,barTables({},{}),{now:t0});
+ const free1=Number(Object.entries(layout.cells).find(([,v])=>v.k==='1v1'&&!v.c)[0]);
+ // A table asked from the waiter at the back, 1 vs 1 at 20: without a claim the new table would take the free one.
+ layout=barRequest(layout,{uid:'beto',k:'1v1',p:20,now:t0});
+ const asked=Number(Object.entries(layout.cells).find(([,v])=>v.p)[0]);
+ const rooms={A:{status:'waiting',mode:'1v1',targetPoints:20,players:{player1:{uid:'ana',name:'ana'}}}},points=new Map([['A',20]]);
+ // Ana sat at the asked table: hers is that one, not the free one by the counter.
+ const next=barLayout(layout,barTables(rooms,{}),{points,claims:new Map([['A',asked]]),now:t0+1});
+ assert.equal(next.cells[asked].c,'A');assert.deepEqual(next.cells[free1],{k:'1v1',c:null});
+ // At the free one: that one.
+ const other=barLayout(layout,barTables(rooms,{}),{points,claims:new Map([['A',free1]]),now:t0+1});
+ assert.equal(other.cells[free1].c,'A');assert.equal(other.cells[asked].p,20);
 });

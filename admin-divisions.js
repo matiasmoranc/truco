@@ -1,7 +1,7 @@
 // The administrator panel's Divisionales tab: how many players are in each divisional, how their seasons
 // are going and how the last seasons ended, to see if the wins each divisional asks for are right.
 import {DIVISIONS,SEASON_GAMES,divisionState,winsOf} from './divisions.js?v=20261211-niv6';
-import {shieldHtml} from './divisions-ui.js?v=20261211-niv6';
+import {shieldHtml} from './divisions-ui.js?v=20261214-copas';
 import {levelFor} from './levels.js?v=20261211-niv6';
 
 const STYLE=`

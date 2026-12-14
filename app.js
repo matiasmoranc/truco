@@ -1,9 +1,9 @@
 import './chat-moderation.js?v=20261013-moderation1';
 import { visitPlatform,takeVisit,markTestDevice,markGuestVisit,trackUsage,journeyStep } from './visit.js?v=20261115-time1';
-import { installFriends } from './friends.js?v=20261209-invitar1';
+import { installFriends } from './friends.js?v=20261214-nivbot';
 import { installPlayerPanel } from './player-panel.js?v=20261211-div2';
-import { installDivisions } from './divisions-ui.js?v=20261211-niv6';
-import { createVersus,installMatchNotebook,installFriendCard } from './friend-notebook.js?v=20261211-div1';
+import { installDivisions } from './divisions-ui.js?v=20261214-nivel6b';
+import { createVersus,installMatchNotebook,installFriendCard } from './friend-notebook.js?v=20261214-nivbot';
 import { installTournamentScreen } from './tournament-ui.js?v=20261211-div3';
 import { installAdsBanner } from './ads-banner.js?v=20261209-ads4';
 import { installAppReview } from './app-review.js?v=20261209-review4';
@@ -12,13 +12,13 @@ import { installActivity } from './activity.js?v=20261010-adminstats32';
 import { installCredits } from './credits.js?v=20261025-claim1';
 import { installAccount } from './account.js?v=20261118-mesas4';
 import { initializeGameAuth } from './auth-init.js?v=20261016-android-google';
-import {installTeamTable,TEAM_SEATS,playerTeam,positionDealerDeck,renderTeamLobbySeats,renderWaitingSeats} from './team-table-ui.js?v=20261208-flor1';
+import {installTeamTable,TEAM_SEATS,playerTeam,positionDealerDeck,renderTeamLobbySeats,renderWaitingSeats} from './team-table-ui.js?v=20261213-mazo';
 import {installTablePeople} from './table-people.js?v=20261112-qa1';
-import {createLiveTables,LiveError,LIVE_SERVER_URL} from './live-tables.js?v=20261112-qa1';
+import {createLiveTables,LiveError,LIVE_SERVER_URL} from './live-tables.js?v=20261214-jugando';
 import {installMatchPhoto} from './share-photo.js?v=20261027-photo2';
-import {installProfiles,SOUND_MESSAGES} from './profile-level.js?v=20261211-niv6';
+import {installProfiles,SOUND_MESSAGES} from './profile-level.js?v=20261214-nivbot';
 import {showHowTo,showFeatures,featureTour} from './howto-demos.js?v=20261205-func2';
-import {installIosPromo} from './ios-promo.js?v=20261211-sinya';
+import {installIosPromo} from './ios-promo.js?v=20261211-descarga';
 import {CARD_SIGNS,signFaceSvg} from './card-signs.js?v=20261109-signs3';
 const FIREBASE_VERSION = '12.4.0';
 const $ = (id) => document.getElementById(id);
@@ -1337,17 +1337,37 @@ function renderLobby(rooms) {
     const lock='<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="'+(privateTable?'M8 10V6a4 4 0 0 1 8 0v4':'M8 10V6a4 4 0 0 1 8 0')+'"/><path d="M12 14v3"/></svg>';
     return `<article class="lobby-card compact-room has-team-seats${houseTable(room)?' bot-room':''}"><div class="compact-room-owner">${profiles.avatarHtml(ownerProfile||{},'player-avatar room-avatar')}<h3>${room.diamond?'💎 ':''}${escapeHtml(title)}</h3></div><div class="compact-room-stat"><strong>${targetPoints(room)}</strong><span>puntos</span></div><div class="compact-room-stat level-stat"><span>nivel</span><strong>${ownerLevel}</strong></div><div class="compact-room-privacy ${privateTable?'is-private':'is-public'}" role="img" aria-label="${privateTable?'Mesa privada':'Mesa pública'}" title="${privateTable?'Mesa privada':'Mesa pública'}">${lock}</div><div class="lobby-join-options">${actions.map(([key,label])=>`<button class="button lobby-player-button" data-room="${escapeHtml(code)}" data-seat="${key}" ${room.managedCredits&&Number(room.creditMatch?.stake)>0&&!roomSeatForUid(room,state.uid)&&((credits.wallet()?.balance??0)<room.creditMatch.stake||(credits.wallet()?.locked??0)>0)?'disabled':''}>${label}</button>`).join('')}</div>${teamSeats}</article>`;
   };
-  const people=open.filter(([,value])=>!houseTable(value.public)),house=open.filter(([,value])=>houseTable(value.public));
+  // House tables (the bots) are only in the Lobby Virtual; the common Lobby shows tables from people.
+  const people=open.filter(([,value])=>!houseTable(value.public));
   // Without tables from people: one short line, and a button that opens one and looks for someone.
+  renderPlaying();
   paint(people.length?people.map(card).join(''):'<div class="lobby-empty-row"><span>Las mesas<br>están llenas</span><button type="button" class="search-people-button" data-search-people><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg>Buscar gente en línea</button></div>');
-  const botList=$('bot-room-list'),botHtml=house.map(card).join('');
-  if(botList.dataset.html!==botHtml){botList.innerHTML=botHtml;botList.dataset.html=botHtml;}
-  $('bot-tables').classList.toggle('hidden',!house.length);
   syncLobbyJoinFeedback();
+}
+// Están jugando: the tables in play now (between people or against a bot), to look at only: no buttons.
+// With none, neither the title nor the list shows.
+function renderPlaying(){
+  const tables=Object.entries(liveTablesClient?.lobbyPlaying()||{}).filter(([,t])=>Object.keys(t?.players||{}).length>=2);
+  const box=$('playing-tables'),list=$('playing-room-list');if(!box||!list)return;
+  const isBot=p=>/^(bot:|house_)/.test(String(p?.uid||''))||String(p?.name||'').startsWith('Bot ');
+  // One row per side: its people (a bot partner dimmed), the score, and a bar toward the target. The one ahead in gold.
+  const side=(team,score,target,lead)=>{
+    const people=team.filter(Boolean),human=people.find(p=>!isBot(p));
+    const avatar=human?profiles.avatarHtml(profiles.profileOf(human.uid,human.name)||{},'player-avatar playing-avatar'):profiles.avatarHtml({icon:'robot'},'player-avatar playing-avatar is-bot');
+    const names=people.map((p,i)=>(i?(isBot(p)&&human?'<span class="playing-bot"> y ':' y '):(isBot(p)&&human?'<span class="playing-bot">':''))+escapeHtml(p.name||'Jugador')+(isBot(p)&&human?'</span>':'')).join('');
+    const pct=target?Math.min(100,Math.round(score/target*100)):0;
+    return `<div class="playing-row${lead?' lead':''}">${avatar}<span class="playing-names">${names}</span><span class="playing-score">${score}</span></div><div class="playing-bar"><i style="width:${pct}%"></i></div>`;
+  };
+  const html=tables.sort(([a],[b])=>a.localeCompare(b)).map(([code,t])=>{
+    const p=t.players||{},two=t.mode==='2v2',target=Number(t.targetPoints)||0,s1=Number(t.scores?.player1)||0,s2=Number(t.scores?.player2)||0;
+    return `<article class="playing-card"><div class="playing-meta"><span>${two?'2 vs 2':'1 vs 1'}</span><span>a <b>${target||'—'}</b> puntos</span></div>${side(two?[p.player1,p.player3]:[p.player1],s1,target,s1>s2)}${side(two?[p.player2,p.player4]:[p.player2],s2,target,s2>s1)}</article>`;
+  }).join('');
+  if(list.dataset.html!==html){list.innerHTML=html;list.dataset.html=html;}
+  box.classList.toggle('hidden',!tables.length);
 }
 function syncLobbyJoinFeedback(){
   const intent=state.joinIntent;
-  for(const button of document.querySelectorAll('#open-room-list [data-room],#bot-room-list [data-room]')){
+  for(const button of document.querySelectorAll('#open-room-list [data-room]')){
     if(intent){
       if(button.dataset.joinWasDisabled==null)button.dataset.joinWasDisabled=String(button.disabled);
       button.disabled=true;
@@ -1915,6 +1935,12 @@ function scoringEntries(room,scores,reason,truth=null){
   }
   const flowers=Object.keys(room.flors||{});
   if(flowers.length===1&&!room.florSettled&&remaining[flowers[0]]>=3)add(flowers[0],3,'3 puntos por flor');
+  if(room.florAudit&&!room.florAudit.settled){
+    const audit=room.florAudit,{winner,liars,truth:florTruth}=florAuditResult(room,state.localOriginalHands||{}),stake=Number(audit.stake)||3;
+    const name=audit.called==='conflor'?'con flor envido':audit.called==='falta'?'contra flor al resto':'flor';
+    const liar=liars[0];
+    if(winner&&remaining[winner]>=stake)add(winner,stake,ptsText(stake)+' por '+name+(liar?` (${room.players?.[liar]?.name||'Jugador'} dijo mal los puntos de la flor: dijo ${audit.reveals[liar]} y tenía ${florTruth[liar]})`:''));
+  }
   if(flowers.length===2&&room.florDeferred&&!room.florSettled){
     const winner=Number(room.flors.player1)===Number(room.flors.player2)?room.mano:Number(room.flors.player1)>Number(room.flors.player2)?'player1':'player2';
     if(remaining[winner]>=Number(room.florDeferred))add(winner,Number(room.florDeferred),ptsText(Number(room.florDeferred))+' por flor');
@@ -2112,10 +2138,12 @@ async function revealEnvido(good=false,declaredNumber=null) {
   if(state.room?.turnClock?.key===turnClockKey()&&turnClockRemaining(state.room.turnClock).expired){renderTurnTimer();return;}
   const room=state.room,bet=room?.pendingBet,player=state.playerId;
   if(bet?.type==='flor'&&bet.revealMode&&bet.revealTurn===player&&state.localGame){
-    // Flower points are the real ones: only the order and son buenas are the player's choice.
-    const first=room.mano,second=otherPlayer(first),own=Number(room.flors?.[player]),number=Number(declaredNumber??($('envido-picker').dataset.value||0));
+    // As with the envido, any number can be said: a wrong one is found when the hand ends and the first who lied loses the flor.
+    const first=room.mano,second=otherPlayer(first),number=Number(declaredNumber??($('envido-picker').dataset.value||0));
     if(good&&player!==second){toast('El mano declara primero los puntos de su flor.');return;}
-    if(!good&&number!==own){toast('Declará los puntos de tu flor: '+own+'.');return;}
+    if(!good&&(!Number.isInteger(number)||number<0||number>47)){toast('Elegí un valor entre 0 y 47.');return;}
+    // A flower that does not beat the number the rival said can only answer son buenas.
+    if(!good&&player===second&&Number(room.flors?.[player])<=Number(bet.reveals?.[first])){toast('Tu flor no supera la del rival: decí son buenas.');return;}
     if(!good&&player===second&&number<=Number(bet.reveals?.[first])){toast('No superás la flor del rival: decí son buenas.');return;}
     const reveals={...(bet.reveals||{})};if(!good)reveals[player]=number;
     const text=good?`${room.players[player].name}: son buenas.`:`${room.players[player].name} canta ${number} de flor.`;
@@ -2141,8 +2169,16 @@ async function revealEnvido(good=false,declaredNumber=null) {
   if(decides){changes={...changes,pendingBet:null,turn:null,turnClock:null,pendingNextHand:{id:'envido:'+crypto.randomUUID(),winner:changes.envidoAudit.winner,foldPoints:0,endsAt:gameTime()+3000,message:'Se verifican los tantos del envido.'}};}
   if(state.localGame){queueLearningAction(good?'good':'declare',bet);const notice=makeCallNotice(changes.feed?.[0]?.text);if(notice)changes.callNotice=notice;Object.assign(room,changes);renderGame();if(decides)scheduleLocalNextHand(room);}else await writeRoom(changes);
 }
-function settleSingleFlor(room,scores) {
+// The declared flowers: the first who said wrong points loses the flor to the rival; otherwise the best declared wins.
+function florAuditResult(room,originals){
+  const audit=room.florAudit;if(!audit)return {liars:[],winner:null,truth:{}};
+  const truth=Object.fromEntries(audit.order.map(p=>[p,originals?.[p]?.length===3?florValue(originals[p],room.muestra):Number(room.flors?.[p])]));
+  const liars=audit.order.filter(p=>audit.reveals?.[p]!=null&&Number(audit.reveals[p])!==Number(truth[p]));
+  return {liars,truth,winner:liars.length?otherPlayer(liars[0]):audit.winner};
+}
+function settleSingleFlor(room,scores,originals=null) {
   const flowers=Object.keys(room.flors||{});
+  if(room.florAudit&&!room.florAudit.settled){const {winner}=florAuditResult(room,originals||state.localOriginalHands||{});return winner?{...scores,[winner]:(Number(scores[winner])||0)+Number(room.florAudit.stake||3)}:scores;}
   if(room.florSettled)return scores;
   if(flowers.length===2&&room.florDeferred){
     const player=Number(room.flors.player1)===Number(room.flors.player2)?room.mano:Number(room.flors.player1)>Number(room.flors.player2)?'player1':'player2';
@@ -2255,7 +2291,11 @@ function buildEndEvidence(room,originals){
   const groups=[];
   const flowers=Object.keys(room.flors||{});
   const florWinner=room.flors?.[room.florWinner]!=null?room.florWinner:flowers.length===1?flowers[0]:flowers.length>1?(Number(room.flors.player1)===Number(room.flors.player2)?room.mano:Number(room.flors.player1)>Number(room.flors.player2)?'player1':'player2'):null;
-  if(florWinner){
+  const florLie=florAuditResult(room,originals);
+  if(florLie.liars.length){
+    const liar=florLie.liars[0],cards=originals[liar]||[];
+    if(cards.length===3)groups.push({player:liar,label:'Dijo '+room.florAudit.reveals[liar]+' y tenía '+florLie.truth[liar],cards,florLiar:true});
+  }else if(florWinner){
     const cards=originals[florWinner]||[];
     if(cards.length===3)groups.push({player:florWinner,label:room.florCompared||room.florDeferred?'Flor · '+florValue(cards,room.muestra)+' tantos':'Flor',cards});
   }
@@ -2297,7 +2337,7 @@ function renderEndEvidence(room,sharedTable){
   const penalty=award?.penalty&&!incorrect?`<div class="end-evidence-penalty">${award.penalty.split(/\n|\. (?=[^ ]+ gana)/).map(text=>`<p>${escapeHtml(text)}</p>`).join('')}</div>`:'';
   el.classList.toggle('multiple-evidence',room.endReveal.groups.length>1);
   // Only the cards with each one's tantos (no "X puntos para …" line above them).
-  el.innerHTML=penalty+room.endReveal.groups.map(group=>`<section class="end-reveal-group"><h3>${escapeHtml((room.players[group.player]?.name||'Jugador')+(award?.liars?.includes(group.player)?' dijo mal los puntos':''))}<span>${escapeHtml(award?.liars?.includes(group.player)?group.label.replace(/^Dijo mal los puntos: d/,'D'):group.label)}</span></h3><div class="end-reveal-cards">${group.cards.map(card=>`<div class="end-reveal-card sprite-card" style="${cardImageStyle(card)}" role="img" aria-label="${cardAccessibleName(card)}"></div>`).join('')}</div></section>`).join('');
+  el.innerHTML=penalty+room.endReveal.groups.map(group=>`<section class="end-reveal-group"><h3>${escapeHtml((room.players[group.player]?.name||'Jugador')+(group.florLiar?' dijo mal los puntos de la flor':award?.liars?.includes(group.player)&&!group.florLiar?' dijo mal los puntos':''))}<span>${escapeHtml(!group.florLiar&&award?.liars?.includes(group.player)?group.label.replace(/^Dijo mal los puntos: d/,'D'):group.label)}</span></h3><div class="end-reveal-cards">${group.cards.map(card=>`<div class="end-reveal-card sprite-card" style="${cardImageStyle(card)}" role="img" aria-label="${cardAccessibleName(card)}"></div>`).join('')}</div></section>`).join('');
 }
 
 function scheduleTableResolution() {
@@ -2369,9 +2409,11 @@ function canFoldHand(room,player){
 // The points go in now, with their own line in the hand history.
 function pendingSideAward(room,winner){
   const bet=room.pendingBet;if(!bet||!['envido','flor'].includes(bet.type))return null;
-  const points=bet.revealMode?Number(bet.stake)||0:bet.type==='flor'?declinedFlorPoints(bet):Number(bet.accepted)||1;
+  // Whoever calls an envido and goes to the deck before the answer pays it as if it was accepted and lost.
+  const callerLeft=bet.type==='envido'&&!bet.revealMode&&bet.caller&&bet.caller!==winner;
+  const points=bet.revealMode||callerLeft?Number(bet.stake)||0:bet.type==='flor'?declinedFlorPoints(bet):Number(bet.accepted)||1;
   if(!points)return null;
-  const detail=bet.revealMode?ptsText(points)+' por '+betCallNames(bet).map(call=>call.toLowerCase()).join(' y '):declinedBetExplanation(room,bet);
+  const detail=callerLeft?ptsText(points)+' por '+betCallNames(bet).map(call=>call.toLowerCase()).join(' y ')+' ('+(room.players?.[bet.caller]?.name||'El rival')+' se fue al mazo sin esperar la respuesta)':bet.revealMode?ptsText(points)+' por '+betCallNames(bet).map(call=>call.toLowerCase()).join(' y '):declinedBetExplanation(room,bet);
   return sideScore(room,winner,points,detail,{envidoClosed:true,...(bet.type==='flor'?{florSettled:true}:{})});
 }
 function sideScore(room,player,points,detail,extra){
@@ -2390,12 +2432,16 @@ function foldHandChanges(room,loser){
   const unopened=Number(room.playedCount||0)===0&&Number(room.trucoLevel||1)===1&&!room.pendingBet&&!room.envidoClosed&&!room.envidoAudit&&!Object.keys(room.flors||{}).length;
   const winnerCards=state.localOriginalHands?.[winner]||[];
   const earlyFlor=unopened&&room.practiceRules?.flor!==false&&hasFlor(winnerCards,room.muestra);
-  const points=unopened?(earlyFlor?4:2):Number(room.trucoLevel)||1;
+  // A truco, retruco or vale cuatro still unanswered that the one leaving called (also under an envido) is won by the rival as if accepted.
+  const openTruco=room.pendingBet?.type==='truco'?room.pendingBet:room.pendingBet?.suspendedBet?.type==='truco'?room.pendingBet.suspendedBet:null;
+  const calledTruco=openTruco&&openTruco.caller===loser?Number(openTruco.stake)||0:0;
+  const points=unopened?(earlyFlor?4:2):Math.max(calledTruco,Number(room.trucoLevel)||1);
   const message=(room.players?.[loser]?.name||'El jugador')+' se fue al mazo. '+(room.players?.[winner]?.name||'El rival')+(earlyFlor?' canta FLOR y suma 4 puntos (3 de flor y 1 de la mano).':unopened?' suma 2 puntos por irse al mazo antes de jugar o cantar.':' gana la mano y suma '+points+' '+(points===1?'tanto.':'tantos.'));
   const bet=room.pendingBet,sideChanges=earlyFlor?{flors:{[winner]:florValue(winnerCards,room.muestra)},florSettled:true,envidoClosed:true}:{};
   if(bet&&['envido','flor'].includes(bet.type))Object.assign(sideChanges,pendingSideAward(room,winner)||{envidoClosed:true});
   const notice={kind:'fold',id:crypto.randomUUID(),from:loser,to:winner,text:(room.players?.[loser]?.name||'El rival')+' se fue al mazo.',spoken:'Me voy al mazo',time:Date.now(),handNumber:room.handNumber||1};
   if(earlyFlor)Object.assign(notice,{kind:'flor',from:winner,to:loser,text:(room.players?.[winner]?.name||'El rival')+' canta FLOR.',spoken:'Flor',selfVerb:'Cantaste'});
+  if(calledTruco)sideChanges.trucoLevel=calledTruco;
   return {...extra,...sideChanges,callNotice:notice,turn:null,turnClock:null,pendingBet:null,pendingNextHand:{id:'fold:'+crypto.randomUUID(),winner,foldPoints:points,message,endsAt:gameTime()+3000},feed:topFeed(room,message)};
 }
 // Cards leaving the table fly to the deck, turning face down on the way and ending the
@@ -2933,7 +2979,7 @@ function renderGame() {
   const leftPlayer=state.playerId,rightPlayer=otherPlayer(leftPlayer);
   $('mobile-tally-1').innerHTML=tallyRenderer(room.scores?.[leftPlayer]||0,targetPoints(room));$('mobile-tally-2').innerHTML=tallyRenderer(room.scores?.[rightPlayer]||0,targetPoints(room));
   $('deck-count').textContent=room.deckCount??40;
-  $('game-room-code').textContent=state.learning?'PRÁCTICA':state.bot?'CONTRA BOT · '+botLevelLabel(state.botDifficulty).toUpperCase():'MESA ABIERTA';
+  $('game-room-code').textContent=state.learning?'PRÁCTICA':state.bot?'CONTRA BOT':'MESA ABIERTA';
   $('my-name').textContent=(mine?.name||'Vos'); $('my-avatar').textContent=((mine?.name||'V')).slice(0,1).toUpperCase();
   $('opponent-name').textContent=(opponent?.name||'Esperando rival'); $('opponent-avatar').textContent=((opponent?.name||'J').slice(0,1)).toUpperCase();
   const myTurn=room.turn===state.playerId&&room.status==='started'&&!room.resolvingTrick&&state.hand.length>0&&!room.pendingBet&&!room.pendingNextHand;
@@ -3281,7 +3327,8 @@ function renderEnvidoPicker(room){
 // `goodLabel` hides the SON BUENAS (or PASO) button. The chosen number stays in el.dataset.value.
 function mountDeclarationWheel(el,{key:baseKey,flower=false,min=0,own=NaN,goodLabel='',onDeclare,onGood}){
   const max=flower?47:37,key=`${max}:${baseKey}`;
-  if(el.dataset.key===key)return;el.stopWheelHint?.();el.dataset.key=key;const initial=Number.isFinite(own)&&own>=min?own:Math.min(max,Math.max(20,min));el.dataset.value=String(initial);
+  if(el.dataset.key===key)return;el.stopWheelHint?.();el.dataset.key=key;// The flower points are not shown: the wheel starts at 20, or at the rival's number to beat.
+  const initial=flower?Math.min(max,Math.max(20,min)):Number.isFinite(own)&&own>=min?own:Math.min(max,Math.max(20,min));el.dataset.value=String(initial);
   el.innerHTML=`<p>Arrastrá los números para seleccionar</p><div class="number-wheel" role="listbox" aria-label="Tantos del ${min} al ${max}">${Array.from({length:Math.max(0,max+1-min)},(_,index)=>{const number=min+index;return `<button role="option" aria-selected="${number===min}" ${''} data-number="${number}">${number}</button>`;}).join('')}</div><div class="declaration-buttons">${min<=max?'<button id="declare-points" class="call-button">DECLARAR <span id="selected-points">'+min+'</span></button>':''}${goodLabel?'<button id="good-points" class="pass-button">'+goodLabel+'</button>':''}</div>`;
   const good=()=>$('good-points')?.addEventListener('click',event=>onGood(event.currentTarget));
   // Nothing left to declare: the best one is the maximum, or this flower cannot beat it. Only SON BUENAS.
@@ -3325,11 +3372,9 @@ function mountDeclarationWheel(el,{key:baseKey,flower=false,min=0,own=NaN,goodLa
 function escapeHtml(value='') { return String(value).replace(/[&<>"']/g,(ch)=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch])); }
 
 
-function botLevelLabel(level){return {easy:'Fácil',normal:'Normal',hard:'Difícil'}[level]||'Normal';}
 function updateBotSetup(){
   const enabled=$('play-bot').checked;
   document.querySelectorAll('[data-table-mode]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.tableMode===(enabled?'bot':$('table-mode').value))));
-  $('bot-levels').classList.toggle('hidden',!enabled);
   $('credit-table-settings').classList.toggle('hidden',enabled);
   $('enter-room').textContent=enabled?'Jugar contra Bot':'Crear mesa';
   $('table-stake-available').textContent=String(credits.wallet()?.balance??'—');
@@ -3338,7 +3383,7 @@ function updateBotSetup(){
 function stopBot(){clearTimeout(state.learning?.transition?.timer);$('learning-hint')?.close();state.learning=null;$('learning-toolbar')?.classList.add('hidden');$('game-view').classList.remove('learning-mode');clearTimeout(state.botTimer);state.botTimer=null;state.bot=false;state.botMemory=null;}
 async function startBotGame(name){
   if(!await startLocalBotGame())return;
-  state.bot=true;state.botDifficulty=$('bot-level').value;
+  state.bot=true;state.botDifficulty='hard';
   state.roomCode='BOT1';state.room.targetPoints=Number($('target-points').value);
   state.room.players={player1:{name},player2:{name:'Bot'}};
   try{localStorage.setItem('truco-player-name',name);}catch{}
@@ -3565,6 +3610,15 @@ function localScore(player,points,description){
 // declared: the winner of the declarations, when the players already declared their flowers.
 function localResolveFlor(bet,declared=null){
   const values=state.room.flors||{};if(values.player1==null||values.player2==null)return;
+  // Declared points are checked when the hand ends, as with the envido (see florAuditResult).
+  if(declared&&bet.reveals){
+    const room=state.room,stake=bet.stake||3,order=[room.mano,otherPlayer(room.mano)].filter(p=>bet.reveals[p]!=null);
+    room.florAudit={reveals:{...bet.reveals},order,stake,called:bet.called||'flor',winner:declared};
+    Object.assign(room,{florWinner:declared,florCompared:true,pendingBet:bet.suspendedBet||null,envidoClosed:true,florSettled:true});
+    // Flor points that would end the match: the hand stops and the points are checked first.
+    if((Number(room.scores?.[declared])||0)+stake>=targetPoints(room)){Object.assign(room,{pendingBet:null,turn:null,turnClock:null,pendingNextHand:{id:'flor:'+crypto.randomUUID(),winner:declared,foldPoints:0,endsAt:gameTime()+3000,message:'Se verifican los puntos de la flor.'}});scheduleLocalNextHand(room);}
+    return;
+  }
   const winner=declared||(values.player1===values.player2?(state.room.mano||'player1'):(values.player1>values.player2?'player1':'player2'));
   localScore(winner,bet.stake||3,ptsText(bet.stake||3)+' por flor');
   state.room.florWinner=winner;state.room.florCompared=bet.called==='conflor'||bet.called==='falta';state.room.pendingBet=bet.suspendedBet||null;state.room.envidoClosed=true;state.room.florSettled=true;
@@ -3714,12 +3768,17 @@ function localPlay(card,launchOrigin=null) {
   renderGame();
 }
 function localFinishHand(winner,points,ending='rounds'){
+  // Whoever said wrong flor points also loses the hand, as with the envido.
+  const florLie=florAuditResult(state.room,state.localOriginalHands||{});
+  if(florLie.liars.length){winner=florLie.winner;points=Number(points)||Number(state.room.trucoLevel)||1;}
   const room=state.room,before={...room,scores:{...room.scores}},groups=buildEndEvidence(room,state.localOriginalHands||{}),auditResult=envidoAuditResult(room,state.localTruth||{});
   room.scores=settleAuditedHand(room,room.scores,state.localTruth||{},winner,points);room.envidoAudit=null;
   room.scores=capScores(room,settleSingleFlor(room,room.scores));
+  if(room.florAudit)room.florAudit={...room.florAudit,settled:true};
   const loserName=room.players[otherPlayer(winner)]?.name||'El rival';
-  const reason=auditResult.liars.length?`${trucoPointsText(points,room.trucoLevel)} (${room.players[auditResult.liars[0]].name} dijo mal los puntos del envido)`:ending==='fold'?`${loserName} se fue al mazo: ${ptsText(points)}${Number(room.trucoLevel)>1?' del '+trucoName(room.trucoLevel):''}`:ending==='declined'?`${ptsText(points)} por ${trucoName(Number(points)+1)} no querido`:ending==='timeout'?`${loserName} no jugó a tiempo: ${ptsText(points)}`:ending==='flor'?'3 puntos por flor':'';
+  const reason=florLie.liars.length?`${trucoPointsText(points,room.trucoLevel)} (${room.players[florLie.liars[0]].name} dijo mal los puntos de la flor)`:auditResult.liars.length?`${trucoPointsText(points,room.trucoLevel)} (${room.players[auditResult.liars[0]].name} dijo mal los puntos del envido)`:ending==='fold'?`${loserName} se fue al mazo: ${ptsText(points)}${Number(room.trucoLevel)>1?' del '+trucoName(room.trucoLevel):''}`:ending==='declined'?`${ptsText(points)} por ${trucoName(Number(points)+1)} no querido`:ending==='timeout'?`${loserName} no jugó a tiempo: ${ptsText(points)}`:ending==='flor'?'3 puntos por flor':'';
   room.lastHandScore=buildHandSummary(before,room.scores,reason,state.localTruth||{});room.handScoreEntries=[];
+  if(florLie.liars.length)localFeed(`${room.players[florLie.liars[0]].name} dijo mal los puntos de la flor: dijo ${before.florAudit.reveals[florLie.liars[0]]} y tenía ${florLie.truth[florLie.liars[0]]}.`);
   room.handScoreHistory=handScoreHistory(room,room.lastHandScore);
   queueLearningPoints(before,room.scores,room.lastHandScore.entries);
   if(state.learning?.stage===0){state.learning.completedHands=(state.learning.completedHands||0)+1;if(state.learning.completedHands>=3&&!state.learning.hasCalledTruco){state.learning.trucoReminderPending=true;state.learning.trucoReminderAfterHand=room.handNumber;}}
@@ -3742,7 +3801,7 @@ function localDealAfterHand(){
   state.localHands={player1:deck.slice(0,3),player2:deck.slice(3,6)};
   state.localOriginalHands=structuredClone(state.localHands);
   state.localTruth={player1:handEnvido(state.localHands.player1,deck[6]),player2:handEnvido(state.localHands.player2,deck[6])};
-  Object.assign(room,{status:'started',resolutionEndsAt:null,resolvingTrick:false,endReveal:null,mano,dealer:otherPlayer(mano),turn:mano,handNumber:room.handNumber+1,tricks:[],trickCards:[],trickNo:1,muestra:deck[6],deckCount:33,playedCount:0,trucoLevel:1,pendingBet:null,lastTrucoCaller:null,flors:{},florCompared:false,florSettled:false,florDeferred:null,florWinner:null,envidoClosed:false,callNotice:null});
+  Object.assign(room,{status:'started',resolutionEndsAt:null,resolvingTrick:false,endReveal:null,mano,dealer:otherPlayer(mano),turn:mano,handNumber:room.handNumber+1,tricks:[],trickCards:[],trickNo:1,muestra:deck[6],deckCount:33,playedCount:0,trucoLevel:1,pendingBet:null,lastTrucoCaller:null,flors:{},florCompared:false,florSettled:false,florDeferred:null,florWinner:null,florAudit:null,envidoClosed:false,callNotice:null});
   state.hand=[...state.localHands[state.playerId]];
   localFeed(`${room.players[room.dealer].name} reparte. Empieza ${room.players[mano].name}.`);localAction('auto-flor');renderGame();
 }
@@ -4317,7 +4376,7 @@ $('score-details').addEventListener('click',event=>{if(event.target===$('score-d
 $('play-bot').addEventListener('change',updateBotSetup);
 $('points-picker-trigger').addEventListener('click',()=>{const menu=$('points-picker-menu'),opening=menu.classList.contains('hidden');menu.classList.toggle('hidden',!opening);$('points-picker-trigger').setAttribute('aria-expanded',String(opening));});
 $('create-room').addEventListener('click',()=>{warmGameConnection();configureSetup();});
-for(const list of ['open-room-list','bot-room-list'])$(list).addEventListener('click',(event)=>{if(event.target.closest('[data-search-people]')){void searchPeople();return;}const button=event.target.closest('[data-room][data-seat]');if(button)joinOpenRoom(button.dataset.room,button.dataset.seat,button.dataset.team);});
+for(const list of ['open-room-list'])$(list).addEventListener('click',(event)=>{if(event.target.closest('[data-search-people]')){void searchPeople();return;}const button=event.target.closest('[data-room][data-seat]');if(button)joinOpenRoom(button.dataset.room,button.dataset.seat,button.dataset.team);});
 
 $('back-home').addEventListener('click',()=>{showView('welcome-view');openLobby();});
 $('fold-hand').addEventListener('click',event=>runLiveAction(event.currentTarget,foldHand));

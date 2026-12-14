@@ -50,6 +50,16 @@ export function installDivisions({$,document,services,getState,myLevel=()=>0,pla
  // The lobby card.
  function renderCard(){
   if(!card)return;
+  // Below level DIVISION_LEVEL (signed in, level known): in its place, a notice of the level they start at and how far I am.
+  const level=Number(myLevel())||0;
+  if(listening&&level>0&&!unlocked()){
+   card.hidden=false;card.classList.add('dv-lock');card.setAttribute('aria-label','Divisionales a partir del nivel '+DIVISION_LEVEL+'. Estás en el nivel '+level+'. Ver tu nivel');
+   card.innerHTML=`<span class="dv-lock-shield"><svg viewBox="0 0 46 54" aria-hidden="true"><path d="M23 2 43 9v17c0 13-9 22-20 26C12 48 3 39 3 26V9Z" fill="#3a4a42" stroke="#fff4" stroke-width="2"/><text x="23" y="34" text-anchor="middle" font-size="20" font-weight="800" fill="#8fa196">?</text></svg><em aria-hidden="true">🔒</em></span>
+    <span class="dv-lock-b"><span class="dv-lock-t"><span>Divisionales</span> a partir del nivel ${DIVISION_LEVEL}</span><span class="dv-lock-s">Ganá partidas para subir de nivel</span>
+    <span class="dv-lock-p">Nivel ${level}<span class="dv-lock-bar"><i style="width:${Math.round(level/DIVISION_LEVEL*100)}%"></i></span>Nivel ${DIVISION_LEVEL}</span></span>`;
+   return;
+  }
+  card.classList.remove('dv-lock');
   if(!mine||!unlocked()){card.hidden=true;return;}
   const s=mine;card.hidden=false;
   card.innerHTML=`<span class="dv-card-t"><b>Divisional</b><i aria-hidden="true">›</i></span><span class="dv-card-l">${shieldHtml(s.div,'lg')}</span>
@@ -67,7 +77,7 @@ export function installDivisions({$,document,services,getState,myLevel=()=>0,pla
   const ladder=[1,2,3,4,5,6,7,8,9,10].map(n=>`<div class="dv-row${n===s.div?' me':''}">${shieldHtml(n,'sm')}${stripHtml(n,n===s.div?w:0)}</div>`).join('');
   const cups=cupCount(s);
   screen.innerHTML=`<div class="dv-screen"><div class="dv-head"><h2>Divisionales</h2><button class="account-close" type="button" aria-label="Cerrar">×</button></div>
-   <div class="dv-hero">${shieldHtml(s.div,'xl')}<div><h3>Divisional ${s.div}</h3><p>Partido ${nextGame(s)} de ${SEASON_GAMES} · ${gameLine(s).replace(' · ',', ')}</p>${cups?`<p class="dv-cups-line">🏆 ${plural(cups,'vez campeón','veces campeón')}</p>`:''}</div></div>
+   <div class="dv-hero">${shieldHtml(s.div,'xl')}<div><h3>Divisional ${s.div}</h3><p>${gameLine(s).replace(' · ',', ')}</p>${cups?`<p class="dv-cups-line">🏆 ${plural(cups,'vez campeón','veces campeón')}</p>`:''}</div></div>
    <div class="dv-lbl"><span>Tus ganados</span><span>${w} de ${SEASON_GAMES}</span></div>${stripHtml(s.div,w,true)}
    <div class="dv-lbl"><span>Tus partidos</span><span>${s.games.length} de ${SEASON_GAMES}</span></div>${dotsHtml(s.games)}
    <div class="dv-lbl"><span>Ganados que pide cada divisional (de ${SEASON_GAMES})</span></div><div class="dv-ladder">${ladder}</div>
@@ -76,7 +86,7 @@ export function installDivisions({$,document,services,getState,myLevel=()=>0,pla
   screen.querySelector('.account-close').onclick=()=>screen.close();
   if(!screen.open)screen.showModal();
  }
- card?.addEventListener('click',openScreen);
+ card?.addEventListener('click',()=>{if(unlocked())openScreen();else $('level-open')?.click();});
 
  // Promotion, relegation and champion: once, right when it happens.
  const eventDialog=document.createElement('dialog');eventDialog.className='dv-event';document.body.append(eventDialog);
@@ -163,8 +173,9 @@ export function installDivisions({$,document,services,getState,myLevel=()=>0,pla
  function shelf(){
   if(!unlocked())return null;
   const s=mine||divisionState(null),list=Object.values(s.cups||{}).sort((a,b)=>a.at-b.at),box=document.createElement('div');box.className='dv-stats';
-  box.innerHTML=`<div class="dv-shelf"><div class="dv-shelf-t"><span>🏆 Copas de campeón</span><small>${list.length?plural(list.length,'campeonato','campeonatos'):'Divisional 1, 9 ganados'}</small></div>
-   <div class="dv-cups">${list.map(c=>`<div>${cupSvg('')}<span>${shortDate(c.at)}</span></div>`).join('')}<div class="empty">${cupSvg('','')}<span>${list.length?'la próxima':'la primera'}</span></div></div></div>
+  // No cups yet: one dim cup and a grey line; each cup won shows lit, with its date.
+  box.innerHTML=`<div class="dv-shelf"><div class="dv-shelf-t"><span>🏆 Copas de campeón</span>${list.length?`<small>${plural(list.length,'campeonato','campeonatos')}</small>`:''}</div>
+   <div class="dv-cups">${list.length?list.map(c=>`<div>${cupSvg('')}<span>${shortDate(c.at)}</span></div>`).join(''):`<div class="empty">${cupSvg('','')}</div>`}</div>${list.length?'':'<p class="dv-cups-none">Aún no tenés copas de divisional</p>'}</div>
    <button class="dv-now" type="button">${shieldHtml(s.div,'md')}<span>Divisional actual <b>${s.div}</b><small>Mejor divisional: ${s.best}${list.length?' · campeón '+plural(list.length,'vez','veces'):''}</small></span><i>›</i></button>`;
   box.querySelector('.dv-now').onclick=openScreen;
   return box;

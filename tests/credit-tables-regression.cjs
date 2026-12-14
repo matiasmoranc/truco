@@ -69,16 +69,38 @@ test('Flor, con flor envido and contra flor al resto use the real three-card val
  // Accepted: nothing is scored until the mano declares and the other answers.
  assert.equal(s.room.pendingBet.revealMode,true);assert.equal(s.room.pendingBet.revealTurn,'player1');assert.equal(s.room.scores.player1,0);
  assert.throws(()=>createReferee(s,{now:550}).action('player1',{kind:'declare',good:true}),/mano/);
- assert.throws(()=>createReferee(s,{now:560}).action('player1',{kind:'declare',value:40}),/44/);
  createReferee(s,{now:600}).action('player1',{kind:'declare',value:44});assert.equal(s.room.pendingBet.revealTurn,'player2');assert.equal(s.room.scores.player1,0);
  assert.throws(()=>createReferee(s,{now:650}).action('player2',{kind:'declare',value:36}),/son buenas/);
  createReferee(s,{now:700}).action('player2',{kind:'declare',good:true});
+ // Points that end the match stop the hand: they are checked and scored when it closes.
+ assert.equal(s.room.scores.player1,0);assert.equal(s.room.pendingNextHand.message,'Se verifican los puntos de la flor.');
+ createReferee(s,{now:3800}).advance();
  assert.equal(s.room.scores.player1,10);assert.equal(s.room.status,'revealing');});
 test('After con flor envido is accepted, a higher second flower declared after the mano wins',()=>{const s=fixture();s.hands={player1:[card('♥',3),card('♥',6),card('♥',7)],player2:[card('♠',2),card('♠',5),card('♥',6)]};s.originals=structuredClone(s.hands);
  createReferee(s,{now:200}).action('player1',{kind:'call',value:'flor'});createReferee(s,{now:300}).action('player2',{kind:'call',value:'raise-conflor'});createReferee(s,{now:400}).action('player1',{kind:'call',value:'yes'});
  assert.equal(s.room.pendingBet.revealTurn,'player1');createReferee(s,{now:500}).action('player1',{kind:'declare',value:36});
  createReferee(s,{now:600}).action('player2',{kind:'declare',value:44});
- assert.equal(s.room.scores.player2,5);assert.equal(s.room.scores.player1,0);assert.equal(s.room.florCompared,true);assert.equal(s.room.pendingBet,null);});
+ // The flor is checked and scored when the hand ends.
+ assert.equal(s.room.florAudit.winner,'player2');assert.equal(s.room.florAudit.stake,5);assert.equal(s.room.scores.player2,0);assert.equal(s.room.florCompared,true);assert.equal(s.room.pendingBet,null);});
+test('Flor points can be declared wrong: the first who lied loses the flor and the hand when it ends, and is shown',()=>{const s=fixture();s.hands={player1:[card('♥',3),card('♥',6),card('♥',7)],player2:[card('♠',2),card('♠',5),card('♥',6)]};s.originals=structuredClone(s.hands);
+ createReferee(s,{now:200}).action('player1',{kind:'call',value:'flor'});createReferee(s,{now:300}).action('player2',{kind:'call',value:'raise-conflor'});createReferee(s,{now:400}).action('player1',{kind:'call',value:'yes'});
+ // The mano has 36 and says 40; the other must still say more to win, and says 41 (they have 44: wrong too, but second).
+ createReferee(s,{now:500}).action('player1',{kind:'declare',value:40});
+ assert.throws(()=>createReferee(s,{now:550}).action('player2',{kind:'declare',value:39}),/son buenas/);
+ createReferee(s,{now:600}).action('player2',{kind:'declare',value:41});assert.equal(s.room.scores.player1,0);assert.equal(s.room.scores.player2,0);
+ // The one who lied wins the hand by the deck, but loses it: as with the envido.
+ createReferee(s,{now:700}).action('player2',{kind:'fold'});
+ for(let t=800;t<9000&&s.room.status==='started';t+=500)createReferee(s,{now:t}).advance();
+ assert.equal(s.room.scores.player2,5+1);assert.equal(s.room.scores.player1,0);
+ const lie=s.room.endReveal.groups.find(g=>g.florLiar);assert.equal(lie.player,'player1');assert.equal(lie.label,'Dijo 40 y tenía 36');
+ assert.ok(s.room.lastHandScore.entries.some(e=>/dijo mal los puntos de la flor: dijo 40 y tenía 36/.test(e.detail)));
+ assert.ok(s.room.lastHandScore.entries.some(e=>e.player==='player2'&&e.points===1&&/Mati dijo mal los puntos de la flor\)/.test(e.detail)));});
+test('A flower that does not beat the number the rival said can only answer son buenas',()=>{const s=fixture();s.hands={player1:[card('♥',3),card('♥',6),card('♥',7)],player2:[card('♠',2),card('♠',5),card('♥',6)]};s.originals=structuredClone(s.hands);
+ createReferee(s,{now:200}).action('player1',{kind:'call',value:'flor'});createReferee(s,{now:300}).action('player2',{kind:'call',value:'raise-conflor'});createReferee(s,{now:400}).action('player1',{kind:'call',value:'yes'});
+ // player2 has 44: after a 45 they cannot say 46.
+ createReferee(s,{now:500}).action('player1',{kind:'declare',value:45});
+ assert.throws(()=>createReferee(s,{now:600}).action('player2',{kind:'declare',value:46}),/son buenas/);
+ createReferee(s,{now:700}).action('player2',{kind:'declare',good:true});assert.equal(s.room.florAudit.winner,'player1');});
 test('Three server inactivity strikes end a match and do not leave the timer stuck',()=>{const s=fixture();s.room.timeoutCounts={player1:2};createReferee(s,{now:200}).advance();createReferee(s,{now:45200}).advance();assert.equal(s.room.status,'complete');assert.equal(s.room.matchResult.reason,'inactivity');assert.equal(s.room.scores.player2,10);assert.equal(s.room.turnClock,null);});
 
 test('Leaving right after the second player joins, before both saw their cards, closes with no winner and gives the stakes back',()=>{
@@ -408,4 +430,22 @@ test('A flor dealt that opens the flor bet does not count as cards seen: leaving
   pendingBet:{type:'flor',called:'flor',single:true,caller:'player1',responder:'player2',stake:3,accepted:0}};
  assert.equal(cardsSeen(room,300),false);
  assert.equal(cardsSeen({...room,pendingBet:{type:'truco',caller:'player1',responder:'player2'}},300),true);
+});
+test('Whoever calls and goes to the deck before the answer gives the rival those points as if accepted and won',()=>{
+ // Truco, retruco and vale cuatro.
+ let s=fixture();createReferee(s,{now:200}).action('player1',{kind:'call',value:'truco'});
+ createReferee(s,{now:300}).action('player1',{kind:'fold'});createReferee(s,{now:3400}).advance();
+ assert.equal(s.room.scores.player2,2);assert.ok(s.room.lastHandScore.entries.some(e=>e.player==='player2'&&e.points===2&&/del truco/.test(e.detail)));
+ s=fixture();createReferee(s,{now:200}).action('player1',{kind:'call',value:'truco'});createReferee(s,{now:300}).action('player2',{kind:'call',value:'raise'});
+ createReferee(s,{now:400}).action('player1',{kind:'call',value:'raise'});assert.equal(s.room.pendingBet.stake,4);
+ createReferee(s,{now:500}).action('player1',{kind:'fold'});createReferee(s,{now:3600}).advance();assert.equal(s.room.scores.player2,4);
+ // Envido, real envido and falta envido: the stake, plus the hand.
+ s=fixture();createReferee(s,{now:200}).action('player1',{kind:'call',value:'real'});
+ createReferee(s,{now:300}).action('player1',{kind:'fold'});createReferee(s,{now:3400}).advance();
+ assert.equal(s.room.scores.player2,3+1);assert.ok(s.room.lastHandScore.entries.some(e=>e.player==='player2'&&e.points===3&&/sin esperar la respuesta/.test(e.detail)));
+ s=fixture();s.room.scores={player1:0,player2:2};createReferee(s,{now:200}).action('player1',{kind:'call',value:'falta'});
+ createReferee(s,{now:300}).action('player1',{kind:'fold'});createReferee(s,{now:3400}).advance();assert.equal(s.room.scores.player2,10);
+ // Going to the deck instead of answering is still a no quiero.
+ s=fixture();createReferee(s,{now:200}).action('player1',{kind:'call',value:'real'});
+ createReferee(s,{now:300}).action('player2',{kind:'fold'});createReferee(s,{now:3400}).advance();assert.equal(s.room.scores.player1,1+1);
 });

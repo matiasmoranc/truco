@@ -108,7 +108,7 @@ export function installFriendCard({document,versus,profiles=null,divisions=null,
   const box=el(document,'div','versus-card-inner'),head=el(document,'div','versus-card-head');
   const av=el(document,'span','friend-avatar');if(profiles)av.innerHTML=profiles.avatarHtml(profiles.profileOf(friend.uid,friend.name)||{},'player-avatar');
   const who=el(document,'div','versus-card-who');who.append(el(document,'strong','',friend.name));
-  const profile=profiles?.profileOf(friend.uid,friend.name);if(profile)who.append(el(document,'small','','Nivel '+profiles.levelOf(profile.points).level));
+  const profile=profiles?.profileOf(friend.uid,friend.name);if(profile&&profile.points!=null)who.append(el(document,'small','','Nivel '+profiles.levelOf(profile.points).level));
   // The friend's divisional shield and cups, once they arrive.
   if(divisions&&!friend.house){const line=profile?who.lastElementChild:who.appendChild(el(document,'small',''));divisions.of(friend.uid).then(info=>{if(info&&line.isConnected)line.insertAdjacentHTML('beforeend',divisions.badge(info,'sm'));}).catch(()=>{});}
   const close=el(document,'button','account-close','×');close.type='button';close.setAttribute('aria-label','Cerrar');close.onclick=()=>dialog.close();

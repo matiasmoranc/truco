@@ -63,7 +63,9 @@ function createTeamReferee(s,{now=Date.now(),deckFactory=deck}={}){
  const pts=n=>Number(n)===1?'1 punto':n+' puntos',trucoName=l=>({1:'truco',2:'truco',3:'retruco',4:'vale cuatro'})[l]||'truco',envidoName=k=>({envido:'envido',real:'real envido',falta:'falta envido'})[k]||'envido';
  // The history records the points actually added (the score never passes the target), as in 1v1.
  function award(t,n,detail){const before=r.scores[t];r.scores[t]=Math.min(r.targetPoints,before+n);if(r.scores[t]>=r.targetPoints&&!r.firstToTarget)r.firstToTarget=t;r.handScoreEntries??=[];r.handScoreEntries.push({player:t,points:r.scores[t]-before,detail});feed(detail);}
- function evidence(){const groups=[];for(const p of r.florWinner?[r.florWinner]:Object.keys(r.flors||{}))groups.push({player:p,name:r.players[p].name,cards:s.originals[p],label:'FLOR'+(r.florCompared?' · '+florValue(s.originals[p],r.muestra):'')});if(r.envidoAudit){const a=r.envidoAudit;
+ function evidence(){const groups=[];for(const p of r.florWinner?[r.florWinner]:Object.keys(r.flors||{}))groups.push({player:p,name:r.players[p].name,cards:s.originals[p],label:'FLOR'+(r.florCompared?' · '+florValue(s.originals[p],r.muestra):'')});
+  // Somebody who said wrong flor points: their flower and what they said.
+  const fa=r.florAudit;if(fa?.liar&&r.players[fa.liar])groups.push({player:fa.liar,name:r.players[fa.liar].name,cards:s.originals[fa.liar],label:'DIJO MAL LOS PUNTOS DE LA FLOR: DIJO '+fa.reveals[fa.liar]+' Y TENÍA '+fa.liarTruth,liar:true});if(r.envidoAudit){const a=r.envidoAudit;
   // Somebody who lied: their cards and what they said, not the winner's (as in 1v1).
   if(a.liar&&r.players[a.liar])groups.push({player:a.liar,name:r.players[a.liar].name,cards:envidoCards(s.originals[a.liar],r.muestra),label:'DIJO MAL LOS PUNTOS: DIJO '+a.reveals[a.liar]+' Y TENÍA '+s.truth[a.liar],liar:true});
   else{const p=a.winner;groups.push({player:p,name:r.players[p].name,cards:envidoCards(s.originals[p],r.muestra),label:a.value+' TANTOS'});}}return groups;}
@@ -73,6 +75,13 @@ function createTeamReferee(s,{now=Date.now(),deckFactory=deck}={}){
    const a=r.envidoAudit,liar=a.order.find(p=>a.reveals[p]>=0&&a.reveals[p]!==s.truth[p]);
    if(liar){winner=opponent(team(liar));points=points||r.trucoLevel||1;const candidates=ordered(r.mano).filter(p=>team(p)===winner);a.winner=candidates.reduce((best,p)=>s.truth[p]>s.truth[best]?p:best,candidates[0]);a.value=s.truth[a.winner];reason=pts(points)+(r.trucoLevel>1?' por '+trucoName(r.trucoLevel):' de la mano')+' ('+r.players[liar].name+' dijo mal los puntos del envido)';}
    if(liar)a.liar=liar;award(team(a.winner),a.stake,pts(a.stake)+' por '+envidoName(a.called)+(liar?' ('+r.players[liar].name+' dijo mal los puntos: dijo '+a.reveals[liar]+' y tenía '+s.truth[liar]+')':''));a.settled=true;
+  }
+  if(r.florAudit&&!r.florAudit.settled){
+   const a=r.florAudit,truth=q=>florValue(s.originals[q],r.muestra),liar=a.order.find(q=>a.reveals[q]>=0&&a.reveals[q]!==truth(q));
+   const t=liar?opponent(team(liar)):team(a.winner);
+   // Whoever said wrong flor points also loses the hand, as with the envido.
+   if(liar){a.liar=liar;a.liarTruth=truth(liar);r.florWinner=bestFlor(t)||a.winner;r.florCompared=true;winner=t;points=points||r.trucoLevel||1;reason=pts(points)+(r.trucoLevel>1?' por '+trucoName(r.trucoLevel):' de la mano')+' ('+r.players[liar].name+' dijo mal los puntos de la flor)';}
+   award(t,a.stakes[t],a.details[t]+(liar?' ('+r.players[liar].name+' dijo mal los puntos de la flor: dijo '+a.reveals[liar]+' y tenía '+a.liarTruth+')':''));a.settled=true;
   }
   if(r.florDeferred&&!r.florSettled){
    const best=ordered(r.mano).filter(p=>r.flors[p]!=null).reduce((a,p)=>!a||florValue(s.originals[p],r.muestra)>florValue(s.originals[a],r.muestra)?p:a,null);
@@ -90,7 +99,7 @@ function createTeamReferee(s,{now=Date.now(),deckFactory=deck}={}){
  function deal(dealer=r.dealer||'player4'){
   const cards=deckFactory();r.dealer=dealer;r.mano=nextSeat(dealer);r.handNumber++;r.status='started';r.turn=r.mano;
   s.hands=Object.fromEntries(SEATS.map((p,i)=>[p,cards.slice(i*3,i*3+3)]));s.originals=structuredClone(s.hands);r.muestra=cards[12];s.truth=Object.fromEntries(SEATS.map(p=>[p,envido(s.hands[p],r.muestra)]));
-  Object.assign(r,{deckCount:27,trickNo:1,playedCount:0,tricks:[],trickCards:[],folded:{},playedBy:{},trucoLevel:1,lastTrucoTeam:null,pendingBet:null,pendingNextHand:null,resolvingTrick:false,resolutionEndsAt:null,florFollow:null,flors:{},florClosed:false,florSettled:false,florDeferred:null,florWinner:null,florCompared:false,envidoClosed:false,envidoAudit:null,endReveal:null,handScoreEntries:[],resolvedTrickWinner:null});r.callNotice=null;r.teamSignal=null;feed('Nueva mano. Empieza '+r.players[r.mano].name+'.');
+  Object.assign(r,{deckCount:27,trickNo:1,playedCount:0,tricks:[],trickCards:[],folded:{},playedBy:{},trucoLevel:1,lastTrucoTeam:null,pendingBet:null,pendingNextHand:null,resolvingTrick:false,resolutionEndsAt:null,florFollow:null,flors:{},florClosed:false,florSettled:false,florDeferred:null,florWinner:null,florCompared:false,florAudit:null,envidoClosed:false,envidoAudit:null,endReveal:null,handScoreEntries:[],resolvedTrickWinner:null});r.callNotice=null;r.teamSignal=null;feed('Nueva mano. Empieza '+r.players[r.mano].name+'.');
   // A flower is sung for its holder when their turn comes, as if they had pressed FLOR (never on another player's turn).
   autoFlor();
  }
@@ -110,10 +119,15 @@ function createTeamReferee(s,{now=Date.now(),deckFactory=deck}={}){
    // The flowers of a team that went to the deck no longer count: an accepted flor is won whole by the
    // team that stays (not as a "no quiero"); an open one pays the flowers of the team that stays.
    const wFlors=members(w).filter(holdsFlor).length;
-   const n=b.type==='flor'?(b.revealMode?florStake(b,w):b.callerTeam===w?(b.accepted||wFlors*3||3):wFlors*3):(b.revealMode?b.stake:b.accepted)||1;
-   if(n)award(w,n,b.type==='flor'?(b.revealMode?florDetail(b,w,n):pts(n)+' por flor')+' (el otro equipo se fue al mazo)':pts(n)+' por '+envidoName(b.called)+' (el otro equipo se fue al mazo)');
+   // An envido called by the team that leaves before the answer is paid as if it was accepted and lost.
+   const callerLeft=b.type==='envido'&&!b.revealMode&&b.callerTeam===t;
+   const n=b.type==='flor'?(b.revealMode?florStake(b,w):b.callerTeam===w?(b.accepted||wFlors*3||3):wFlors*3):(b.revealMode||callerLeft?b.stake:b.accepted)||1;
+   if(n)award(w,n,b.type==='flor'?(b.revealMode?florDetail(b,w,n):pts(n)+' por flor')+' (el otro equipo se fue al mazo)':pts(n)+' por '+envidoName(b.called)+(callerLeft?' (el otro equipo se fue al mazo sin esperar la respuesta)':' (el otro equipo se fue al mazo)'));
    if(b.type==='flor'){r.florSettled=true;r.florWinner=bestFlor(w)||null;}r.envidoClosed=true;
   }
+  // A truco, retruco or vale cuatro still unanswered that the team leaving called (also under an envido) is won as if accepted.
+  const openTruco=b?.type==='truco'?b:b?.suspendedBet?.type==='truco'?b.suspendedBet:null;
+  if(openTruco&&openTruco.callerTeam===t&&openTruco.stake>r.trucoLevel)r.trucoLevel=openTruco.stake;
   const points=florHolder?1:unopened?2:r.trucoLevel;
   r.pendingNextHand={id:'fold:'+crypto.randomUUID(),winner:w,foldPoints:points,endsAt:now+3000,reason:unopened&&!florHolder?'El otro equipo se fue al mazo antes de jugar o cantar: 2 puntos':'El otro equipo se fue al mazo: '+pts(points)+(r.trucoLevel>1?' del '+trucoName(r.trucoLevel):'')};r.pendingBet=null;r.turn=null;}else if(r.pendingBet?.revealTurn===p){declare(p,0,true);}else if(r.pendingBet?.responder===p){r.pendingBet.responder=responder(t,r.pendingBet.type==='flor');if(!r.pendingBet.responder)resolveSide(false);}else if(r.turn===p){r.turn=nextActive(p);completeTrick();}if(r.turn===p){r.turn=nextActive(p);completeTrick();}}
  // A bot whose partner, a person, goes to the deck goes too, right away.
@@ -183,6 +197,7 @@ function createTeamReferee(s,{now=Date.now(),deckFactory=deck}={}){
   if(canSing(p))throw new Error('Tenés flor. Cantala primero.');
   // Two points from winning: any envido call (a bot's, an older app's) is played as an envido.
   if(['real','falta'].includes(v)&&rest()===2)v='envido';
+  if(['envido','real','falta'].includes(v)&&members(team(p)).some(q=>q!==p&&canSing(q)))throw new Error('Tu compañero tiene flor: no se puede cantar envido.');
   if(['envido','real','falta'].includes(v)){if(r.envidoClosed||r.trucoLevel>1||(r.playedBy?.[p]||0)>0||r.trickNo!==1)throw new Error('El envido ya está cerrado.');r.pendingBet={id:crypto.randomUUID(),type:'envido',caller:p,callerTeam:team(p),responder:responder(opponent(team(p)),false,'envido'),stake:envidoStake(v),accepted:0,called:v,calls:[v],suspendedBet:b||null};}
   else if(['truco','retruco','vale4'].includes(v)){const wanted={truco:2,retruco:3,vale4:4}[v];if(b||wanted!==r.trucoLevel+1||wanted>4||r.lastTrucoTeam===team(p))throw new Error('Ese grito no está disponible.');r.pendingBet={id:crypto.randomUUID(),type:'truco',caller:p,callerTeam:team(p),responder:responder(opponent(team(p))),stake:wanted,called:v};}
   else throw new Error('Canto inválido.');notice(p,({truco:'Truco',retruco:'Retruco',vale4:'Vale cuatro',envido:'Envido',real:'Real envido',falta:'Falta envido'})[v]);
@@ -197,18 +212,24 @@ const beatsLead=(b,p,n)=>{const lead=leadSeat(b);return !lead||n>b.reveals[lead]
  // player whose partner already has the best points stays quiet, but speaks if the
  // rivals overtake later).
  const nextDeclarer=(b,p)=>{const lead=leadSeat(b),i=b.order.indexOf(p);return [...b.order.slice(i+1),...b.order.slice(0,i)].find(q=>active(q)&&b.reveals?.[q]===undefined&&!(lead&&team(lead)===team(q)));};
- // Flower points are the real ones; ties go to the earlier seat from the mano.
+ // As with the envido, any number can be said; ties go to the earlier seat from the mano. The points are
+ // checked when the hand ends: the team of the first who said wrong points loses the flor (see finish).
  function declareFlor(p,n,good){
   const b=r.pendingBet;b.reveals??={};
-  const best=Object.values(b.reveals).reduce((m,v)=>Math.max(m,v),-1),truth=florValue(s.originals[p],r.muestra);
+  const best=Object.values(b.reveals).reduce((m,v)=>Math.max(m,v),-1);
   if(good&&best<0&&active(p))throw new Error('El mano declara primero los puntos de su flor.');
-  if(!good&&n!==truth)throw new Error('Declará los puntos de tu flor: '+truth+'.');
+  if(!good&&(!Number.isInteger(n)||n<0||n>47))throw new Error('Elegí un valor entre 0 y 47.');
+  // A flower that does not beat the best one declared can only answer son buenas.
+  if(!good&&!beatsLead(b,p,florValue(s.originals[p],r.muestra)))throw new Error('Tu flor no supera la declarada: decí son buenas.');
   if(!good&&!beatsLead(b,p,n))throw new Error('No superás la flor declarada: decí son buenas.');
   const word=good?passWord(b,p):'';b.reveals[p]=good?-1:n;notice(p,good?word:n+' de flor');
   const next=nextDeclarer(b,p);
   if(next){b.revealTurn=next;b.responder=next;return;}
   const winner=b.order.reduce((a,q)=>!a||(b.reveals[q]??-1)>(b.reveals[a]??-1)?q:a,null);
-  const won=florStake(b,team(winner));r.florWinner=winner;award(team(winner),won,florDetail(b,team(winner),won));r.florCompared=b.called!=='flor';r.florSettled=true;r.envidoClosed=true;resume(b.suspendedBet);checkWin();
+  const stakes=Object.fromEntries(['player1','player2'].map(t=>[t,florStake(b,t)])),details=Object.fromEntries(['player1','player2'].map(t=>[t,florDetail(b,t,stakes[t])]));
+  r.florAudit={winner,reveals:{...b.reveals},order:[...b.order],stakes,details,settled:false};r.florWinner=winner;r.florCompared=b.called!=='flor';r.florSettled=true;r.envidoClosed=true;resume(b.suspendedBet);
+  // Flor points that would end the match: the hand stops and the points are checked first.
+  if(r.scores[team(winner)]+stakes[team(winner)]>=r.targetPoints){r.pendingBet=null;r.turn=null;r.turnClock=null;r.pendingNextHand={id:'flor:'+crypto.randomUUID(),winner:team(winner),foldPoints:0,endsAt:now+3000,reason:''};}
  }
  // Con flor envido accepted: 3 for each flower of the winning team plus 2 (in 1v1 that is the usual 5).
  const teamFlors=t=>Object.keys(r.flors||{}).filter(q=>team(q)===t&&active(q)).length;

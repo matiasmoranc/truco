@@ -3,8 +3,8 @@
 // Nothing of the place behind shows while it is open. Cancelar gives back the look it was opened with;
 // Guardar hands the new one to onSave. Below the title: stand still, walk or sit, to see how things move.
 import * as THREE from 'three';
-import {SEAT_H,MAX_SPEED,customLooks,looks,buildPerson,animate} from './people.js?v=20261128-cambiador1';
-import {mountLookEditor} from './look-editor.js?v=20261128-cambiador1';
+import {SEAT_H,MAX_SPEED,customLooks,looks,buildPerson,animate} from './people.js?v=20261214-navidad2';
+import {mountLookEditor} from './look-editor.js?v=20261214-navidad';
 
 const KEY='fitting-room';
 // What the camera frames for each part of the body (metres, for a doll of normal height): the height of the

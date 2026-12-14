@@ -86,9 +86,11 @@ function declinedFlorPoints(bet){
 }
 function pendingSideAward(room,winner){
   const bet=room.pendingBet;if(!bet||!['envido','flor'].includes(bet.type))return null;
-  const points=bet.revealMode?Number(bet.stake)||0:bet.type==='flor'?declinedFlorPoints(bet):Number(bet.accepted)||1;
+  // Whoever calls an envido and goes to the deck before the answer pays it as if it was accepted and lost.
+  const callerLeft=bet.type==='envido'&&!bet.revealMode&&bet.caller&&bet.caller!==winner;
+  const points=bet.revealMode||callerLeft?Number(bet.stake)||0:bet.type==='flor'?declinedFlorPoints(bet):Number(bet.accepted)||1;
   if(!points)return null;
-  const detail=bet.revealMode?ptsText(points)+' por '+betCallNames(bet).map(call=>call.toLowerCase()).join(' y '):declinedBetExplanation(room,bet);
+  const detail=callerLeft?ptsText(points)+' por '+betCallNames(bet).map(call=>call.toLowerCase()).join(' y ')+' ('+(room.players?.[bet.caller]?.name||'El rival')+' se fue al mazo sin esperar la respuesta)':bet.revealMode?ptsText(points)+' por '+betCallNames(bet).map(call=>call.toLowerCase()).join(' y '):declinedBetExplanation(room,bet);
   return sideScore(room,winner,points,detail,{envidoClosed:true,...(bet.type==='flor'?{florSettled:true}:{})});
 }
 function sideScore(room,player,points,detail,extra){
@@ -182,10 +184,12 @@ function revealEnvido(good=false,declaredNumber=null) {
   if(state.room?.turnClock?.key===turnClockKey()&&turnClockRemaining(state.room.turnClock).expired){renderTurnTimer();return;}
   const room=state.room,bet=room?.pendingBet,player=state.playerId;
   if(bet?.type==='flor'&&bet.revealMode&&bet.revealTurn===player&&state.localGame){
-    // Flower points are the real ones: only the order and son buenas are the player's choice.
-    const first=room.mano,second=otherPlayer(first),own=Number(room.flors?.[player]),number=Number(declaredNumber??($('envido-picker').dataset.value||0));
+    // As with the envido, any number can be said: a wrong one is found when the hand ends and the first who lied loses the flor.
+    const first=room.mano,second=otherPlayer(first),number=Number(declaredNumber??($('envido-picker').dataset.value||0));
     if(good&&player!==second){toast('El mano declara primero los puntos de su flor.');return;}
-    if(!good&&number!==own){toast('Declará los puntos de tu flor: '+own+'.');return;}
+    if(!good&&(!Number.isInteger(number)||number<0||number>47)){toast('Elegí un valor entre 0 y 47.');return;}
+    // A flower that does not beat the number the rival said can only answer son buenas.
+    if(!good&&player===second&&Number(room.flors?.[player])<=Number(bet.reveals?.[first])){toast('Tu flor no supera la del rival: decí son buenas.');return;}
     if(!good&&player===second&&number<=Number(bet.reveals?.[first])){toast('No superás la flor del rival: decí son buenas.');return;}
     const reveals={...(bet.reveals||{})};if(!good)reveals[player]=number;
     const text=good?`${room.players[player].name}: son buenas.`:`${room.players[player].name} canta ${number} de flor.`;
@@ -232,8 +236,16 @@ function auditEnvidoScores(room,scores,truth){
   if(winner)result[winner]=(result[winner]||0)+Number(room.envidoAudit.stake);
   return result;
 }
-function settleSingleFlor(room,scores) {
+// The declared flowers: the first who said wrong points loses the flor to the rival; otherwise the best declared wins.
+function florAuditResult(room,originals){
+  const audit=room.florAudit;if(!audit)return {liars:[],winner:null,truth:{}};
+  const truth=Object.fromEntries(audit.order.map(p=>[p,originals?.[p]?.length===3?florValue(originals[p],room.muestra):Number(room.flors?.[p])]));
+  const liars=audit.order.filter(p=>audit.reveals?.[p]!=null&&Number(audit.reveals[p])!==Number(truth[p]));
+  return {liars,truth,winner:liars.length?otherPlayer(liars[0]):audit.winner};
+}
+function settleSingleFlor(room,scores,originals=null) {
   const flowers=Object.keys(room.flors||{});
+  if(room.florAudit&&!room.florAudit.settled){const {winner}=florAuditResult(room,originals||state.localOriginalHands||{});return winner?{...scores,[winner]:(Number(scores[winner])||0)+Number(room.florAudit.stake||3)}:scores;}
   if(room.florSettled)return scores;
   if(flowers.length===2&&room.florDeferred){
     const player=Number(room.flors.player1)===Number(room.flors.player2)?room.mano:Number(room.flors.player1)>Number(room.flors.player2)?'player1':'player2';
@@ -256,7 +268,11 @@ function buildEndEvidence(room,originals){
   const groups=[];
   const flowers=Object.keys(room.flors||{});
   const florWinner=room.flors?.[room.florWinner]!=null?room.florWinner:flowers.length===1?flowers[0]:flowers.length>1?(Number(room.flors.player1)===Number(room.flors.player2)?room.mano:Number(room.flors.player1)>Number(room.flors.player2)?'player1':'player2'):null;
-  if(florWinner){
+  const florLie=florAuditResult(room,originals);
+  if(florLie.liars.length){
+    const liar=florLie.liars[0],cards=originals[liar]||[];
+    if(cards.length===3)groups.push({player:liar,label:'Dijo '+room.florAudit.reveals[liar]+' y tenía '+florLie.truth[liar],cards,florLiar:true});
+  }else if(florWinner){
     const cards=originals[florWinner]||[];
     if(cards.length===3)groups.push({player:florWinner,label:room.florCompared||room.florDeferred?'Flor · '+florValue(cards,room.muestra)+' tantos':'Flor',cards});
   }
@@ -311,6 +327,12 @@ function scoringEntries(room,scores,reason,truth=null){
   }
   const flowers=Object.keys(room.flors||{});
   if(flowers.length===1&&!room.florSettled&&remaining[flowers[0]]>=3)add(flowers[0],3,'3 puntos por flor');
+  if(room.florAudit&&!room.florAudit.settled){
+    const audit=room.florAudit,{winner,liars,truth:florTruth}=florAuditResult(room,state.localOriginalHands||{}),stake=Number(audit.stake)||3;
+    const name=audit.called==='conflor'?'con flor envido':audit.called==='falta'?'contra flor al resto':'flor';
+    const liar=liars[0];
+    if(winner&&remaining[winner]>=stake)add(winner,stake,ptsText(stake)+' por '+name+(liar?` (${room.players?.[liar]?.name||'Jugador'} dijo mal los puntos de la flor: dijo ${audit.reveals[liar]} y tenía ${florTruth[liar]})`:''));
+  }
   if(flowers.length===2&&room.florDeferred&&!room.florSettled){
     const winner=Number(room.flors.player1)===Number(room.flors.player2)?room.mano:Number(room.flors.player1)>Number(room.flors.player2)?'player1':'player2';
     if(remaining[winner]>=Number(room.florDeferred))add(winner,Number(room.florDeferred),ptsText(Number(room.florDeferred))+' por flor');
@@ -344,6 +366,15 @@ function localScore(player,points,description){
 }
 function localResolveFlor(bet,declared=null){
   const values=state.room.flors||{};if(values.player1==null||values.player2==null)return;
+  // Declared points are checked when the hand ends, as with the envido (see florAuditResult).
+  if(declared&&bet.reveals){
+    const room=state.room,stake=bet.stake||3,order=[room.mano,otherPlayer(room.mano)].filter(p=>bet.reveals[p]!=null);
+    room.florAudit={reveals:{...bet.reveals},order,stake,called:bet.called||'flor',winner:declared};
+    Object.assign(room,{florWinner:declared,florCompared:true,pendingBet:bet.suspendedBet||null,envidoClosed:true,florSettled:true});
+    // Flor points that would end the match: the hand stops and the points are checked first.
+    if((Number(room.scores?.[declared])||0)+stake>=targetPoints(room)){Object.assign(room,{pendingBet:null,turn:null,turnClock:null,pendingNextHand:{id:'flor:'+crypto.randomUUID(),winner:declared,foldPoints:0,endsAt:gameTime()+3000,message:'Se verifican los puntos de la flor.'}});scheduleLocalNextHand(room);}
+    return;
+  }
   const winner=declared||(values.player1===values.player2?(state.room.mano||'player1'):(values.player1>values.player2?'player1':'player2'));
   localScore(winner,bet.stake||3,ptsText(bet.stake||3)+' por flor');
   state.room.florWinner=winner;state.room.florCompared=bet.called==='conflor'||bet.called==='falta';state.room.pendingBet=bet.suspendedBet||null;state.room.envidoClosed=true;state.room.florSettled=true;
@@ -489,12 +520,17 @@ function localPlay(card,launchOrigin=null) {
   renderGame();
 }
 function localFinishHand(winner,points,ending='rounds'){
+  // Whoever said wrong flor points also loses the hand, as with the envido.
+  const florLie=florAuditResult(state.room,state.localOriginalHands||{});
+  if(florLie.liars.length){winner=florLie.winner;points=Number(points)||Number(state.room.trucoLevel)||1;}
   const room=state.room,before={...room,scores:{...room.scores}},groups=buildEndEvidence(room,state.localOriginalHands||{}),auditResult=envidoAuditResult(room,state.localTruth||{});
   room.scores=settleAuditedHand(room,room.scores,state.localTruth||{},winner,points);room.envidoAudit=null;
   room.scores=capScores(room,settleSingleFlor(room,room.scores));
+  if(room.florAudit)room.florAudit={...room.florAudit,settled:true};
   const loserName=room.players[otherPlayer(winner)]?.name||'El rival';
-  const reason=auditResult.liars.length?`${trucoPointsText(points,room.trucoLevel)} (${room.players[auditResult.liars[0]].name} dijo mal los puntos del envido)`:ending==='fold'?`${loserName} se fue al mazo: ${ptsText(points)}${Number(room.trucoLevel)>1?' del '+trucoName(room.trucoLevel):''}`:ending==='declined'?`${ptsText(points)} por ${trucoName(Number(points)+1)} no querido`:ending==='timeout'?`${loserName} no jugó a tiempo: ${ptsText(points)}`:ending==='flor'?'3 puntos por flor':'';
+  const reason=florLie.liars.length?`${trucoPointsText(points,room.trucoLevel)} (${room.players[florLie.liars[0]].name} dijo mal los puntos de la flor)`:auditResult.liars.length?`${trucoPointsText(points,room.trucoLevel)} (${room.players[auditResult.liars[0]].name} dijo mal los puntos del envido)`:ending==='fold'?`${loserName} se fue al mazo: ${ptsText(points)}${Number(room.trucoLevel)>1?' del '+trucoName(room.trucoLevel):''}`:ending==='declined'?`${ptsText(points)} por ${trucoName(Number(points)+1)} no querido`:ending==='timeout'?`${loserName} no jugó a tiempo: ${ptsText(points)}`:ending==='flor'?'3 puntos por flor':'';
   room.lastHandScore=buildHandSummary(before,room.scores,reason,state.localTruth||{});room.handScoreEntries=[];
+  if(florLie.liars.length)localFeed(`${room.players[florLie.liars[0]].name} dijo mal los puntos de la flor: dijo ${before.florAudit.reveals[florLie.liars[0]]} y tenía ${florLie.truth[florLie.liars[0]]}.`);
   room.handScoreHistory=handScoreHistory(room,room.lastHandScore);
   queueLearningPoints(before,room.scores,room.lastHandScore.entries);
   if(state.learning?.stage===0){state.learning.completedHands=(state.learning.completedHands||0)+1;if(state.learning.completedHands>=3&&!state.learning.hasCalledTruco){state.learning.trucoReminderPending=true;state.learning.trucoReminderAfterHand=room.handNumber;}}
@@ -517,7 +553,7 @@ function localDealAfterHand(){
   state.localHands={player1:deck.slice(0,3),player2:deck.slice(3,6)};
   state.localOriginalHands=structuredClone(state.localHands);
   state.localTruth={player1:handEnvido(state.localHands.player1,deck[6]),player2:handEnvido(state.localHands.player2,deck[6])};
-  Object.assign(room,{status:'started',resolutionEndsAt:null,resolvingTrick:false,endReveal:null,mano,dealer:otherPlayer(mano),turn:mano,handNumber:room.handNumber+1,tricks:[],trickCards:[],trickNo:1,muestra:deck[6],deckCount:33,playedCount:0,trucoLevel:1,pendingBet:null,lastTrucoCaller:null,flors:{},florCompared:false,florSettled:false,florDeferred:null,florWinner:null,envidoClosed:false,callNotice:null});
+  Object.assign(room,{status:'started',resolutionEndsAt:null,resolvingTrick:false,endReveal:null,mano,dealer:otherPlayer(mano),turn:mano,handNumber:room.handNumber+1,tricks:[],trickCards:[],trickNo:1,muestra:deck[6],deckCount:33,playedCount:0,trucoLevel:1,pendingBet:null,lastTrucoCaller:null,flors:{},florCompared:false,florSettled:false,florDeferred:null,florWinner:null,florAudit:null,envidoClosed:false,callNotice:null});
   state.hand=[...state.localHands[state.playerId]];
   localFeed(`${room.players[room.dealer].name} reparte. Empieza ${room.players[mano].name}.`);localAction('auto-flor');renderGame();
 }
@@ -537,12 +573,16 @@ function foldHandChanges(room,loser){
   const unopened=Number(room.playedCount||0)===0&&Number(room.trucoLevel||1)===1&&!room.pendingBet&&!room.envidoClosed&&!room.envidoAudit&&!Object.keys(room.flors||{}).length;
   const winnerCards=state.localOriginalHands?.[winner]||[];
   const earlyFlor=unopened&&room.practiceRules?.flor!==false&&hasFlor(winnerCards,room.muestra);
-  const points=unopened?(earlyFlor?4:2):Number(room.trucoLevel)||1;
+  // A truco, retruco or vale cuatro still unanswered that the one leaving called (also under an envido) is won by the rival as if accepted.
+  const openTruco=room.pendingBet?.type==='truco'?room.pendingBet:room.pendingBet?.suspendedBet?.type==='truco'?room.pendingBet.suspendedBet:null;
+  const calledTruco=openTruco&&openTruco.caller===loser?Number(openTruco.stake)||0:0;
+  const points=unopened?(earlyFlor?4:2):Math.max(calledTruco,Number(room.trucoLevel)||1);
   const message=(room.players?.[loser]?.name||'El jugador')+' se fue al mazo. '+(room.players?.[winner]?.name||'El rival')+(earlyFlor?' canta FLOR y suma 4 puntos (3 de flor y 1 de la mano).':unopened?' suma 2 puntos por irse al mazo antes de jugar o cantar.':' gana la mano y suma '+points+' '+(points===1?'tanto.':'tantos.'));
   const bet=room.pendingBet,sideChanges=earlyFlor?{flors:{[winner]:florValue(winnerCards,room.muestra)},florSettled:true,envidoClosed:true}:{};
   if(bet&&['envido','flor'].includes(bet.type))Object.assign(sideChanges,pendingSideAward(room,winner)||{envidoClosed:true});
   const notice={kind:'fold',id:crypto.randomUUID(),from:loser,to:winner,text:(room.players?.[loser]?.name||'El rival')+' se fue al mazo.',spoken:'Me voy al mazo',time:Date.now(),handNumber:room.handNumber||1};
   if(earlyFlor)Object.assign(notice,{kind:'flor',from:winner,to:loser,text:(room.players?.[winner]?.name||'El rival')+' canta FLOR.',spoken:'Flor',selfVerb:'Cantaste'});
+  if(calledTruco)sideChanges.trucoLevel=calledTruco;
   return {...extra,...sideChanges,callNotice:notice,turn:null,turnClock:null,pendingBet:null,pendingNextHand:{id:'fold:'+crypto.randomUUID(),winner,foldPoints:points,message,endsAt:gameTime()+3000},feed:topFeed(room,message)};
 }
 function turnClockPlayer(room=state.room){

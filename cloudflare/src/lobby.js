@@ -3,7 +3,7 @@
 import {DurableObject} from 'cloudflare:workers';
 import {verifyIdToken,createDatabase,createDevDatabase,isAdministrator} from './firebase.js';
 import {tableStub,lobbyStub} from './routing.js';
-import {barOpen,presenceActive,weekKey,topOf,barTables,barLayout,barRequest,barHouseCount,BAR_HOUSE_MAX,BAR_HOUSE_REFILL_MS} from './bar-core.js';
+import {playingEntry,barOpen,presenceActive,weekKey,topOf,barTables,barLayout,barRequest,barHouseCount,BAR_HOUSE_MAX,BAR_HOUSE_REFILL_MS} from './bar-core.js';
 import {levelFor} from '../../levels.js';
 import botSeat from '../../functions/bot-seat.cjs';
 
@@ -37,7 +37,7 @@ const BOARD_EVERY_MS=120000;
 export class Lobby extends DurableObject{
  constructor(ctx,env){
   super(ctx,env);
-  this.rooms={};this.live={};this.names=new Map();this.presence=new Map();
+  this.claims=new Map();this.rooms={};this.live={};this.names=new Map();this.presence=new Map();
   ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping','pong'));
   ctx.blockConcurrencyWhile(async()=>{
    this.rooms=(await ctx.storage.get('rooms'))||{};
@@ -63,6 +63,9 @@ export class Lobby extends DurableObject{
    }
    // Tables in play: only BAR sockets hear about them (see bar-core.js liveTableEntry).
    const {at:_,...previous}=this.live[code]||{};
+   // The main Lobby hears only when who plays or the score changes (Están jugando).
+   const wasPlaying=JSON.stringify(playingEntry(this.live[code]?previous:null)),playing=playingEntry(live);
+   if(wasPlaying!==JSON.stringify(playing))for(const ws of this.ctx.getWebSockets()){const a=ws.deserializeAttachment();if(a?.uid&&!a.bar)send(ws,{t:'lobby-playing',code,table:playing});}
    if(JSON.stringify(this.live[code]?previous:null)!==JSON.stringify(live??null)){
     if(live)this.live[code]={...live,at:Date.now()};else delete this.live[code];
     await this.ctx.storage.put('live',this.live);
@@ -102,7 +105,7 @@ export class Lobby extends DurableObject{
   // A game over quiet for 90 s is left (whoever stays on its result screen keeps it alive by nothing else).
   const quiet=Object.entries(this.live).filter(([,t])=>!(now-t.at<(t.finished?90000:30*60000))).map(([code])=>code);
   if(quiet.length){for(const code of quiet)delete this.live[code];await this.ctx.storage.put('live',this.live);
-   for(const ws of this.ctx.getWebSockets())if(ws.deserializeAttachment()?.bar)for(const code of quiet)send(ws,{t:'bar-table',code,live:null});}
+   for(const ws of this.ctx.getWebSockets()){const a=ws.deserializeAttachment();for(const code of quiet)if(a?.bar)send(ws,{t:'bar-table',code,live:null});else if(a?.uid)send(ws,{t:'lobby-playing',code,table:null});}}
   if(stale.length){for(const code of stale)delete this.rooms[code];await this.ctx.storage.put('rooms',this.rooms);
    for(const ws of this.ctx.getWebSockets())if(ws.deserializeAttachment()?.uid)for(const code of stale)send(ws,{t:'lobby-update',code,room:null});}
   if(quiet.length||stale.length)await this.updateLayout();
@@ -135,11 +138,14 @@ export class Lobby extends DurableObject{
  }
  async webSocketMessage(ws,raw){
   let message;try{message=JSON.parse(raw);}catch{return;}
-  // In the BAR: a free table asked from the waiter at the back (bar-core.js barRequest).
+  // In the BAR: a free table asked from a waiter, the one at the back or the one at the bar (bar-core.js barRequest).
+  // In the BAR: about to open a game from the free table I sat at; that table is kept for it (2 minutes).
+  if(message?.t==='bar-claim'){const who=ws.deserializeAttachment();const cell=Number(message.cell);if(who?.bar&&who.uid&&Number.isInteger(cell))this.claims.set(who.uid,{cell,at:Date.now()});return;}
   if(message?.t==='bar-request'){const who=ws.deserializeAttachment();if(!who?.bar||!who.uid){send(ws,{t:'bar-request',ok:false,error:'auth'});return;}
    if(!this.layout)await this.updateLayout();
-   const next=barRequest(this.layout,{uid:who.uid,k:message.k,p:Number(message.p)});
-   send(ws,{t:'bar-request',ok:!!next});if(!next)return;
+   const w=message.w==='barra'?'barra':'fondo',next=barRequest(this.layout,{uid:who.uid,k:message.k,p:Number(message.p),w});
+   if(next?.mine){send(ws,{t:'bar-request',ok:false,error:'mine',w});return;}
+   send(ws,{t:'bar-request',ok:!!next,w});if(!next)return;
    this.layout=next;await this.ctx.storage.put('barLayout',next);
    for(const s of this.ctx.getWebSockets())if(s.deserializeAttachment()?.bar)send(s,{t:'bar-layout',cells:next.cells});
    return;}
@@ -154,7 +160,7 @@ export class Lobby extends DurableObject{
    send(ws,{t:'lobby',rooms:this.rooms});
    // Tells the client where to read its balance and claim daily credits.
    send(ws,{t:'config',creditsBackend:this.env.CREDITS_BACKEND==='bank'?'bank':'firebase'});
-   if(!bar)this.barOnlineSoon();
+   if(!bar){this.barOnlineSoon();send(ws,{t:'lobby-playing-all',tables:Object.fromEntries(Object.entries(this.live).map(([code,t])=>[code,playingEntry(t)]).filter(([,t])=>t))});}
    // The tables and where they stand go first; who is online (slow: it reads each person) comes after.
    if(bar){send(ws,{t:'bar-live',tables:Object.fromEntries(Object.entries(this.live).map(([code,{at,...t}])=>[code,t]))});
     if(!this.layout)await this.updateLayout();send(ws,{t:'bar-layout',cells:this.layout?.cells||{}});
@@ -173,7 +179,11 @@ export class Lobby extends DurableObject{
    const shown=new Set(Object.values(this.layout?.cells||{}).map(v=>v.c).filter(Boolean));
    // A house table never takes a table someone asked for.
    const points=new Map(Object.entries(this.rooms).filter(([,r])=>!isHouseUid(r?.players?.player1?.uid)).map(([code,r])=>[code,Number(r?.targetPoints)]));
-   const next=barLayout(this.layout,barTables(this.rooms,this.live,shown,{house:barHouseCount(this.house,Date.now())}),{points});
+   const now=Date.now(),claims=new Map();
+   for(const [uid,v] of [...this.claims])if(now-v.at>120000)this.claims.delete(uid);
+   for(const [code,r] of Object.entries(this.rooms)){if(shown.has(code))continue;const v=this.claims.get(r?.players?.player1?.uid);if(v)claims.set(code,v.cell);}
+   const next=barLayout(this.layout,barTables(this.rooms,this.live,shown,{house:barHouseCount(this.house,now)}),{points,claims});
+   for(const [code,cell] of claims)if(next.cells?.[cell]?.c===code)this.claims.delete(this.rooms[code]?.players?.player1?.uid);
    if(JSON.stringify(next)===JSON.stringify(this.layout))return;
    this.layout=next;await this.ctx.storage.put('barLayout',next);
    for(const ws of this.ctx.getWebSockets())if(ws.deserializeAttachment()?.bar)send(ws,{t:'bar-layout',cells:next.cells});

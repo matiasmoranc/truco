@@ -4,7 +4,7 @@
 // It is built as if on the right of the bar and mirrored to the left (x' = 1600 - x).
 // World units as bar3d.js: x across (the bar is 0..1600), y deep.
 import * as THREE from 'three';
-import {U,buildPerson,animate} from './people.js?v=20261128-cambiador1';
+import {U,buildPerson,animate} from './people.js?v=20261214-navidad2';
 
 const ROOM={x0:1600,x1:2420,y0:1420,y1:2260},DOOR={y0:1770,y1:1910},H=3.4;
 const P=v=>v*U;

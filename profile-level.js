@@ -26,8 +26,9 @@ export function installProfiles({$,document,services,getState,toast,onChange=()=
  // Other players: level and avatar read once a minute at most, then the lobby re-renders.
  function profileOf(uid,name){
   if(!uid||typeof uid!=='string')return null;
-  // House players: their fixed level and an icon it unlocked.
-  if(uid.startsWith('house_')){const who=name||uid.slice(6);return {points:pointsToReach(houseLevel(who)),icon:houseIcon(who)};}
+  // House players: the bots ("Bot Pepe") show no level (they all play on hard): no points, no level badge.
+  // The house players with everyday names keep their fixed level, like a person.
+  if(uid.startsWith('house_')){const who=name||uid.slice(6);return String(who).startsWith('Bot ')?{house:true,points:null,badge:'none',icon:houseIcon(who)}:{points:pointsToReach(houseLevel(who)),icon:houseIcon(who)};}
   if(uid===getState().uid&&mine)return mine;
   const entry=cache.get(uid);
   if(entry&&Date.now()-entry.at<60000)return entry.value;
@@ -40,7 +41,7 @@ export function installProfiles({$,document,services,getState,toast,onChange=()=
   }
   return entry?.value||null;
  }
- const levelNumber=uid=>{const p=profileOf(uid);return p?levelOf(p.points).level:null;};
+ const levelNumber=uid=>{const p=profileOf(uid);return p&&p.points!=null?levelOf(p.points).level:null;};
  // Sound messages: always on once the level unlocks them, on every device.
  const soundActive=id=>{const sound=SOUND_MESSAGES.find(s=>s.id===id);return !!sound&&!!getState().uid&&levelOf(mine?.points).level>=sound.level;};
  // How to send one: a little table where a finger holds the messages button, slides to the

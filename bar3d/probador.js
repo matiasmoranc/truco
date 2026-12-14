@@ -1,7 +1,7 @@
 // The test page of the fitting room: the same screen the BAR opens to change my doll, to try clothes and
 // things before they reach the bar. Guardar keeps the look only in this browser.
-import {defaultLook} from './people.js?v=20261128-cambiador1';
-import {openFittingRoom} from './fitting-room.js?v=20261128-cambiador1';
+import {defaultLook} from './people.js?v=20261214-navidad2';
+import {openFittingRoom} from './fitting-room.js?v=20261214-navidad';
 
 let saved=null;try{saved=JSON.parse(localStorage.getItem('probador-look')||'null');}catch{}
 let look={...defaultLook('probador'),g:'m',h:'short',...(saved||{})},tab='cuerpo';

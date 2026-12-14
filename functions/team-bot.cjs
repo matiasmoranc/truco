@@ -19,6 +19,8 @@ const canOpenEnvido=(r,p)=>r.trickNo===1&&!r.envidoClosed&&!(Number(r.trucoLevel
 // The pie, the team's last player from the mano, is the one who sings envido.
 const isPie=(r,p)=>ordered(r.mano).filter(q=>team(q)===team(p)&&!r.folded?.[q]).at(-1)===p;
 const owesFlor=(s,p)=>!s.room.florClosed&&(s.room.playedBy?.[p]||0)===0&&s.room.flors?.[p]==null&&flower(s.originals?.[p]||[],s.room.muestra);
+// A partner holding an unsung flower: no envido for this side (the flor comes instead).
+const mateOwesFlor=(s,p)=>!s.room.folded?.[partnerOf(p)]&&owesFlor(s,partnerOf(p));
 // Someone sang flor (or an envido waits) and no card followed yet: every other flower is sung now.
 // Against the rival side's flor there is no window: the one who must respond defends or attacks.
 const florWindow=(s,p)=>(Object.keys(s.room.flors||{}).length>0||s.room.pendingBet?.type==='envido')&&!s.room.pendingBet?.revealMode&&!(s.room.pendingBet?.type==='flor'&&s.room.pendingBet.callerTeam!==team(p))&&owesFlor(s,p);
@@ -130,7 +132,7 @@ function answers(s,p,random){
  const r=s.room,b=r.pendingBet,moves=[];
  if(b.type==='truco'){
   const tantos=teamTantos(s,p);
-  if(canOpenEnvido(r,p)&&tantos>=ENVIDO.overTruco)moves.push(call(tantos>=ENVIDO.real?'real':'envido'));
+  if(canOpenEnvido(r,p)&&!mateOwesFlor(s,p)&&tantos>=ENVIDO.overTruco)moves.push(call(tantos>=ENVIDO.real?'real':'envido'));
   const chance=winChance(s,p,random),level=b.stake;
   if(level<4&&chance>=(level===2?0.75:0.82))moves.push(call('raise'));
   return [...moves,...prefer(chance>=({2:0.35,3:0.4,4:0.45})[level],call('yes'),call('no'))];
@@ -196,7 +198,7 @@ function botCommands(s,p,random=Math.random){
  if(b)return owesFlor(s,p)&&b.type!=='flor'?[call('flor'),...answers(s,p,random)]:answers(s,p,random);
  const moves=owesFlor(s,p)?[call('flor')]:[],tantos=teamTantos(s,p);
  // Now and then (about 15% of the time) the pie bluffs an envido with few points.
- if(canOpenEnvido(r,p)&&isPie(r,p)&&(tantos>=ENVIDO.open||tantos<23&&random()<BLUFF))moves.push(call(tantos>=ENVIDO.real?'real':'envido'));
+ if(canOpenEnvido(r,p)&&!mateOwesFlor(s,p)&&isPie(r,p)&&(tantos>=ENVIDO.open||tantos<23&&random()<BLUFF))moves.push(call(tantos>=ENVIDO.real?'real':'envido'));
  const signal=signalFor(r,p),next=r.trucoLevel+1,trucoOpen=next<=4&&r.lastTrucoTeam!==team(p),truco=call({2:'truco',3:'retruco',4:'vale4'}[next]);
  if(signal==='veni'||signal==='juga')return [...moves,...obeyedCards(s,p,signal).map(card=>({kind:'play',cardId:card.id}))];
  const ranked=rankedCards(s,p,random),chance=ranked[0]?.chance??0;

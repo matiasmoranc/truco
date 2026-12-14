@@ -206,13 +206,16 @@ export function installTeamTable({$,getState,command,runAction,renderPlayerHand,
   if(playing&&!r.folded?.[p]){
    // A flower can be sung until a card follows the first flor of the hand.
    const mayFlor=!r.florClosed&&!r.flors?.[p]&&(r.playedBy?.[p]||0)===0&&hasFlor(r,s.hand);
-   if(!pending&&r.turn===p){const flower=hasFlor(r,s.hand);if(mayFlor)add('flor','FLOR');if(!flower&&!r.envidoClosed&&!(r.trucoLevel>1)&&(r.playedBy?.[p]||0)===0&&r.trickNo===1){for(const [k,l] of envidoCallsFor(r))add(k,l);}if(!mayFlor&&r.trucoLevel<4&&r.lastTrucoTeam!==mineTeam)add(r.trucoLevel===1?'truco':r.trucoLevel===2?'retruco':'vale4',r.trucoLevel===1?'TRUCO':r.trucoLevel===2?'RETRUCO':'VALE 4',true);}
+   // A partner holding an unsung flower: no envido for this side (the flor comes instead).
+   const mate={player1:'player3',player2:'player4',player3:'player1',player4:'player2'}[p];
+   const mateFlor=!r.florClosed&&!r.folded?.[mate]&&r.flors?.[mate]==null&&!(r.playedBy?.[mate]>0)&&s.partnerHand?.length===3&&hasFlor(r,s.partnerHand);
+   if(!pending&&r.turn===p){const flower=hasFlor(r,s.hand);if(mayFlor)add('flor','FLOR');if(!flower&&!mateFlor&&!r.envidoClosed&&!(r.trucoLevel>1)&&(r.playedBy?.[p]||0)===0&&r.trickNo===1){for(const [k,l] of envidoCallsFor(r))add(k,l);}if(!mayFlor&&r.trucoLevel<4&&r.lastTrucoTeam!==mineTeam)add(r.trucoLevel===1?'truco':r.trucoLevel===2?'retruco':'vale4',r.trucoLevel===1?'TRUCO':r.trucoLevel===2?'RETRUCO':'VALE 4',true);}
    // Holding an unsung flor, the only answer is to sing it: no envido, no quiero / no quiero yet.
    const owesFlor=pending&&!pending.revealMode&&pending.responder===p&&pending.type!=='flor'&&mayFlor;
    if(owesFlor)add('flor','FLOR',true);
    else if(pending&&!pending.revealMode&&pending.responder===p){const florHolder=pending.type==='flor'&&pending.called==='flor'&&(r.flors?.[p]!=null||hasFlor(r,s.hand));add('yes',florHolder?(pending.defended?'LA MÍA ES FLOR':'FLOR'):'QUIERO',true);
     // Holding a flower, a plain flor is answered with yours or a raise, never declined.
-    if(!florHolder)add('no','NO QUIERO');if(pending.type==='truco'){if(pending.stake<4)add('raise',pending.stake===2?'RETRUCO':'VALE 4');if(!r.envidoClosed&&!(r.trucoLevel>1)&&(r.playedBy?.[p]||0)===0){for(const [k,l] of envidoCallsFor(r))add(k,l);}}if(pending.type==='envido'){const calls=pending.calls?.length?pending.calls:[pending.called||'envido'];if(!calls.includes('falta')){if(oneToWin(r))add('raise-falta','FALTA');else if(!twoToWin(r)){if(!calls.includes('real'))add('raise-envido','ENVIDO');add('raise-real','REAL');add('raise-falta','FALTA');}}}if(pending.type==='flor'&&pending.called==='flor'){add('raise-conflor','CON FLOR ENVIDO');add('raise-faltaflor','CONTRA FLOR AL RESTO');}
+    if(!florHolder)add('no','NO QUIERO');if(pending.type==='truco'){if(pending.stake<4)add('raise',pending.stake===2?'RETRUCO':'VALE 4');if(!mateFlor&&!r.envidoClosed&&!(r.trucoLevel>1)&&(r.playedBy?.[p]||0)===0){for(const [k,l] of envidoCallsFor(r))add(k,l);}}if(pending.type==='envido'){const calls=pending.calls?.length?pending.calls:[pending.called||'envido'];if(!calls.includes('falta')){if(oneToWin(r))add('raise-falta','FALTA');else if(!twoToWin(r)){if(!calls.includes('real'))add('raise-envido','ENVIDO');add('raise-real','REAL');add('raise-falta','FALTA');}}}if(pending.type==='flor'&&pending.called==='flor'){add('raise-conflor','CON FLOR ENVIDO');add('raise-faltaflor','CONTRA FLOR AL RESTO');}
     // Whoever defended with FLOR can no longer go up: only quiero or no quiero.
     if(pending.type==='flor'&&pending.called==='conflor'&&!pending.defended)add('raise-faltaflor','CONTRA FLOR AL RESTO');}
    // Someone sang flor, or an envido is waiting: anyone else holding one sings it now, turn or not.

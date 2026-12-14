@@ -56,7 +56,7 @@ export function installFriends({$,api,services,getState,toast,tableToInvite,seat
   const who=item.querySelector('.friend-who');
   const text=detail??(state==='lobby'?'En línea':state==='playing'?'Jugando una partida':state==='off'?ago(presence[person.uid]?.at):null);
   // The level goes on the second line, so the whole name fits on the first.
-  if(text||profile){const small=el('small',state==='lobby'?'is-online':state==='playing'?'is-playing':'',text||'');if(profile)small.prepend(el('span','friend-level','Nv '+profiles.levelOf(profile.points).level));who.append(small);}
+  if(text||profile){const small=el('small',state==='lobby'?'is-online':state==='playing'?'is-playing':'',text||'');if(profile&&profile.points!=null)small.prepend(el('span','friend-level','Nv '+profiles.levelOf(profile.points).level));who.append(small);}
   return item;
  }
  // Invite a friend: to the table I am waiting at, or to the one I am about to create.

@@ -3,7 +3,7 @@
 // tells the page where to look (onFocus: an area of the body and from which side). Undo goes back one
 // change; nothing is kept until Guardar. Used by the BAR (bar3d.js) and the fitting page (probador.html).
 // The choices are checked on the server (cloudflare/src/bar-core.js cleanLook).
-import {SKINS,HAIRS,SHIRT_COLORS,PANTS,SHOES,BAGS,TERMOS} from './people.js?v=20261128-cambiador1';
+import {SKINS,HAIRS,SHIRT_COLORS,PANTS,SHOES,BAGS,TERMOS} from './people.js?v=20261214-navidad2';
 
 const PI=Math.PI;
 // Sides the camera turns to: the thermos and the watch go on one side (LEFT on screen when facing the doll), a shoulder bag on the other, a backpack on the back.
@@ -20,7 +20,7 @@ export const CHOICES={
   ['chaleco','Chaleco inflado'],['campera','Campera'],['camperon','Camperón'],['saco','Saco'],['vestido','Vestido'],['pollera','Pollera']],
  q:[['jean','Jean'],['roto','Jean roto'],['chino','Pantalón'],['vestir','De vestir'],['cargo','Cargo'],['jogging','Jogging'],['bermuda','Bermuda'],['short','Short']],
  y:[['champion','Championes'],['running','Deportivos'],['alta','Botitas'],['alpargata','Alpargatas'],['zapato','Zapatos'],['mocasin','Mocasines'],['botin','Botines'],['bota','Botas']],
- a:[['','Nada'],['gorra','Gorra'],['atras','Gorra al revés'],['plana','Gorra inglesa'],['gorro','Gorro de lana'],['piluso','Piluso'],['bandana','Pañuelo'],['vincha','Vincha'],['boina','Boina'],['sombrero','Sombrero'],['panama','Panamá'],['bombin','Bombín'],['gaucho','Sombrero gaucho']],
+ a:[['','Nada'],['gorra','Gorra'],['atras','Gorra al revés'],['plana','Gorra inglesa'],['gorro','Gorro de lana'],['piluso','Piluso'],['bandana','Pañuelo'],['vincha','Vincha'],['boina','Boina'],['sombrero','Sombrero'],['panama','Panamá'],['bombin','Bombín'],['gaucho','Sombrero gaucho'],['navidad','Gorro de Navidad'],['navidad-blanco','Navidad blanco'],['navidad-verde','Navidad verde']],
  e:[['','Nada'],['lentes','Lentes'],['redondos','Redondos'],['gruesos','Gruesos'],['clubmaster','Clásicos'],['gatito','Ojo de gato'],['sol','De sol'],['solredondos','De sol redondos'],['aviador','Aviador'],['deportivos','Deportivos']],
  n:[['','Nada'],['bufanda','Bufanda'],['cadena','Cadena'],['perlas','Perlas'],['medalla','Medalla']],
  m:[['','Nada'],['mate','Mate 1'],['camionero','Mate 2']],
