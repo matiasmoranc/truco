@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Maqueta · Están jugando</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#f7f3e9;--muted:#8fa196;--dim:#6f8378;--gold:#e8c983;--line:rgba(232,201,131,.22);--live:#5fd38a}
+*{box-sizing:border-box}
+body{margin:0;width:390px;min-height:100vh;font-family:'DM Sans',sans-serif;color:var(--ink);
+ background:radial-gradient(120% 60% at 50% 0,#1f4a37,#123127 60%,#0e261d)}
+.wrap{padding:22px 16px 28px}
+.head{display:flex;align-items:center;justify-content:space-between;margin:0 2px 12px}
+h2{margin:0;font-size:22px;font-weight:700;letter-spacing:-.02em}
+.count{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;color:var(--live);letter-spacing:.06em;text-transform:uppercase}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--live);box-shadow:0 0 0 3px rgba(95,211,138,.18)}
+.list{display:grid;gap:10px}
+.card{border:1px solid var(--line);border-radius:16px;background:rgba(5,28,20,.38);padding:10px 14px 12px}
+.meta{display:flex;justify-content:space-between;align-items:center;font-size:11px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);padding-bottom:8px;margin-bottom:6px;border-bottom:1px solid rgba(239,235,215,.08)}
+.meta b{color:var(--gold);font-weight:800}
+.row{display:grid;grid-template-columns:30px minmax(0,1fr) auto;align-items:center;gap:10px;padding:5px 0}
+.av{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-size:15px;background:#0f2a20;border:1.5px solid #b9954e}
+.av.bot{border-color:#5d6d64}.av img{width:100%;height:100%;border-radius:50%;object-fit:cover}
+.names{min-width:0;font-size:15.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#cfd8d1}
+.names .bot{color:var(--dim);font-weight:500}
+.row.lead .names{color:var(--ink);font-weight:700}
+.score{font-size:24px;font-weight:800;font-variant-numeric:tabular-nums;color:#a9b5ad;min-width:34px;text-align:right;line-height:1}
+.row.lead .score{color:var(--gold)}
+.bar{height:4px;border-radius:4px;background:rgba(239,235,215,.08);margin:3px 0 0 40px;overflow:hidden;position:relative}
+.bar i{position:absolute;left:0;top:0;bottom:0;border-radius:4px;background:#9fb0a6}
+.row.lead + .bar i,.bar.lead i{background:var(--gold)}
+.note{margin:18px 4px 0;font-size:12px;color:var(--muted);line-height:1.5}
+</style></head>
+<body><div class="wrap">
+ <div class="head"><h2>Están jugando</h2><span class="count"><span class="dot"></span>3 en vivo</span></div>
+ <div class="list">
+  <article class="card">
+   <div class="meta"><span>1 vs 1</span><span>a <b>40</b> puntos</span></div>
+   <div class="row"><span class="av"><img src="/assets/profile/persona.webp" alt=""></span><span class="names">Fede1899</span><span class="score">0</span></div>
+   <div class="bar"><i style="width:0%"></i></div>
+   <div class="row"><span class="av"><img src="/assets/profile/persona.webp" alt=""></span><span class="names">Reta</span><span class="score">0</span></div>
+   <div class="bar"><i style="width:0%"></i></div>
+  </article>
+  <article class="card">
+   <div class="meta"><span>2 vs 2</span><span>a <b>40</b> puntos</span></div>
+   <div class="row"><span class="av"><img src="/assets/profile/persona.webp" alt=""></span><span class="names">titysho.22 <span class="bot">y Bot</span></span><span class="score">21</span></div>
+   <div class="bar"><i style="width:52%"></i></div>
+   <div class="row lead"><span class="av bot"><img src="/assets/profile/robot.webp" alt=""></span><span class="names"><span class="bot" style="color:inherit">Bot y Bot</span></span><span class="score">31</span></div>
+   <div class="bar lead"><i style="width:78%"></i></div>
+  </article>
+  <article class="card">
+   <div class="meta"><span>1 vs 1</span><span>a <b>20</b> puntos</span></div>
+   <div class="row"><span class="av bot"><img src="/assets/profile/robot.webp" alt=""></span><span class="names">Bot Pocho</span><span class="score">4</span></div>
+   <div class="bar"><i style="width:20%"></i></div>
+   <div class="row lead"><span class="av"><img src="/assets/profile/persona.webp" alt=""></span><span class="names">Gigio9266</span><span class="score">5</span></div>
+   <div class="bar lead"><i style="width:25%"></i></div>
+  </article>
+ </div>
+</div></body></html>

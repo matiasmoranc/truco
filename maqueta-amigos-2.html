@@ -1,0 +1,150 @@
+<!doctype html>
+<!-- Maqueta local (versión 2) de la ventana de Amigos: botones plegables y en línea arriba. No se publica. -->
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=1660">
+<title>Amigos v2</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@500;600;700;800;900&family=Playfair+Display:wght@700&display=swap" rel="stylesheet">
+<style>
+:root{--gold:#e8c983;--ink:#f7f3e9;--muted:#a9b8ad;--card:#0f3529;--line:#e8c98333;--green:#4dd99b;--amber:#f2b552;--red:#ef5350}
+*{box-sizing:border-box;margin:0}
+body{width:1660px;height:930px;font-family:'DM Sans',sans-serif;color:var(--ink);background:#071a13;display:flex;flex-direction:column;align-items:center;padding:28px 0}
+h1.page{font-family:'Playfair Display',serif;color:var(--gold);font-size:32px}
+p.page{color:var(--muted);margin:6px 0 20px;font-size:15px}
+.row{display:flex;gap:26px;align-items:flex-start}
+.col h2{font-size:15px;color:var(--gold);margin:0 0 10px;text-align:center}
+.col h2 small{display:block;font-size:12px;color:var(--muted);font-weight:600}
+.phone{width:375px;height:740px;border-radius:40px;border:9px solid #000;overflow:hidden;position:relative;background:radial-gradient(120% 70% at 50% 0%,#1b4a38 0%,#0f3024 55%,#0a241b 100%);box-shadow:0 30px 70px #000a}
+.screen{position:absolute;inset:0;padding:16px 16px 0;display:flex;flex-direction:column;gap:11px}
+.top{display:flex;align-items:center;gap:10px}
+.back{width:40px;height:40px;border-radius:12px;border:1px solid var(--line);display:flex;align-items:center;justify-content:center;color:var(--gold);font-size:20px}
+.brand{margin:0 auto;width:62px}.brand img{width:62px}
+.spacer{width:40px}
+.title{display:flex;align-items:center;justify-content:space-between}
+.title b{font-size:28px;font-weight:900}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border-radius:99px;background:#4dd99b1f;border:1px solid #4dd99b77;color:#9ff0c8;font-weight:800;font-size:13px}
+.pill.on{background:var(--green);color:#06301d;box-shadow:0 0 0 4px #4dd99b33}
+.pill .chev{font-size:11px;opacity:.8}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--green);box-shadow:0 0 0 3px #4dd99b33}
+.pill.on .dot{background:#06301d;box-shadow:none}
+.search{display:flex;align-items:center;gap:8px;padding:11px 14px;border-radius:14px;background:#0b2a20;border:1px solid var(--line);color:var(--muted);font-size:14px}
+.search.small{padding:9px 12px;font-size:13px}
+.fold{display:flex;align-items:center;gap:12px;padding:13px 14px;border-radius:16px;background:var(--card);border:1px solid var(--line);font-weight:800;font-size:16px}
+.fold.open{border-color:#e8c98388;border-bottom-left-radius:6px;border-bottom-right-radius:6px}
+.fold svg{width:22px;height:22px;fill:none;stroke:var(--gold);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.fold .label{flex:1}
+.num{min-width:24px;height:24px;padding:0 7px;border-radius:99px;display:inline-flex;align-items:center;justify-content:center;font-size:13px;font-weight:900}
+.num.red{background:var(--red);color:#fff;box-shadow:0 0 0 3px #ef535033}
+.num.gold{background:#e8c98330;color:var(--gold)}
+.chev{color:var(--gold);font-size:15px}
+.inside{margin-top:-6px;padding:8px;border-radius:0 0 16px 16px;background:#0b2a20;border:1px solid #e8c98355;border-top:0;display:flex;flex-direction:column;gap:8px}
+.sec{font-size:12px;font-weight:900;letter-spacing:1px;color:var(--muted);margin-top:4px}
+.friend{display:flex;align-items:center;gap:11px;padding:9px 10px;border-radius:14px;background:var(--card);border:1px solid var(--line)}
+.friend.off{opacity:.62}
+.av{position:relative;width:44px;height:44px;flex:none}
+.av img.icon{position:absolute;width:120.7%;height:120.7%;left:-10.35%;top:-10.35%}
+.av .badge{position:absolute;right:-7px;bottom:-6px;width:21px;height:21px}
+.av .live{position:absolute;left:-2px;bottom:-1px;width:13px;height:13px;border-radius:50%;background:var(--green);border:2.5px solid var(--card)}
+.av .live.busy{background:var(--amber)}
+.who{flex:1;min-width:0}
+.who b{display:block;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.who small{display:block;font-size:12px;font-weight:700;color:var(--muted)}
+.who small.on{color:#9ff0c8}.who small.busy{color:#f6d08e}
+.lvl{font-size:11px;font-weight:900;color:var(--gold);padding:2px 7px;border-radius:99px;background:#e8c98322;margin-left:4px}
+.btn{padding:8px 11px;border-radius:11px;font-weight:900;font-size:13px;background:linear-gradient(180deg,#f0d596,#dcb565);color:#14301f;white-space:nowrap}
+.btn.ghost{background:none;border:1px solid #e8c98377;color:var(--gold)}
+.btn.wait{background:#ffffff14;color:var(--muted);border:1px solid #ffffff22}
+.btn.x{padding:8px 10px}
+/* Sheet that opens from the green counter. */
+.dim{position:absolute;inset:0;background:#000a}
+.sheet{position:absolute;left:0;right:0;bottom:0;padding:10px 14px 18px;border-radius:24px 24px 0 0;background:#123d2e;border-top:1px solid #4dd99b88;display:flex;flex-direction:column;gap:9px;box-shadow:0 -14px 40px #000b}
+.grab{width:44px;height:5px;border-radius:9px;background:#ffffff33;margin:0 auto 4px}
+.sheet h3{display:flex;align-items:center;gap:8px;font-size:19px}
+.sheet h3 .close{margin-left:auto;font-size:18px;color:var(--muted)}
+.hint{font-size:12px;color:var(--muted);text-align:center;margin-top:2px}
+.recent{display:flex;gap:14px;padding-bottom:4px}
+.rp{display:flex;flex-direction:column;align-items:center;gap:5px;width:70px;flex:none}
+.rp b{font-size:11px;max-width:70px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rp i{font-style:normal;font-size:11px;font-weight:900;color:#14301f;background:var(--gold);border-radius:99px;padding:3px 9px}
+.tap{position:absolute;width:46px;height:46px;border-radius:50%;border:3px solid #fff;background:#ffffff40;box-shadow:0 0 0 6px #ffffff22}
+</style></head><body>
+<h1 class="page">Amigos · versión 2</h1>
+<p class="page">En línea arriba a la derecha · buscador · Solicitudes y Amigos plegados · Jugaste con.</p>
+<div class="row">
+
+<!-- 1. Main screen, everything folded. -->
+<div class="col"><h2>1. Al entrar<small>todo plegado</small></h2>
+<div class="phone"><div class="screen">
+ <div class="top"><div class="back">←</div><div class="brand"><img src="assets/truco-v3.png" alt=""></div><div class="spacer"></div></div>
+ <div class="title"><b>Amigos</b><span class="pill"><i class="dot"></i>3 en línea <span class="chev">▾</span></span></div>
+ <div class="search">🔍 Buscar jugadores por nombre</div>
+ <div class="fold"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-7 7-7s4 1 5.5 2.5M18 13v8M14 17h8"/></svg><span class="label">Solicitudes</span><span class="num red">2</span><span class="chev">›</span></div>
+ <div class="fold"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-7 7-7s7 3 7 7M16 4a4 4 0 0 1 0 8M22 21c0-3-2-6-5-7"/></svg><span class="label">Amigos</span><span class="num gold">12</span><span class="chev">›</span></div>
+ <div class="sec">JUGASTE CON</div>
+ <div class="recent">
+  <div class="rp"><div class="av"><img class="icon" src="assets/profile/espada.webp"><i class="live"></i></div><b>Andres_V</b><i>+ Sumar</i></div>
+  <div class="rp"><div class="av"><img class="icon" src="assets/profile/bandera.webp"></div><b>Lu_Gonzalez</b><i>+ Sumar</i></div>
+  <div class="rp"><div class="av"><img class="icon" src="assets/profile/mate.webp"><img class="badge" src="assets/profile/insignia-bronce.webp"></div><b>Santi_F</b><i>+ Sumar</i></div>
+  <div class="rp"><div class="av"><img class="icon" src="assets/profile/persona.webp"></div><b>Bruno.C</b><i>+ Sumar</i></div>
+ </div>
+</div></div></div>
+
+<!-- 2. The green counter opens who is online. -->
+<div class="col"><h2>2. Tocás "3 en línea"<small>ves quiénes están conectados</small></h2>
+<div class="phone"><div class="screen">
+ <div class="top"><div class="back">←</div><div class="brand"><img src="assets/truco-v3.png" alt=""></div><div class="spacer"></div></div>
+ <div class="title"><b>Amigos</b><span class="pill on"><i class="dot"></i>3 en línea <span class="chev" style="color:#06301d">▴</span></span></div>
+ <div class="search">🔍 Buscar jugadores por nombre</div>
+ <div class="fold"><span class="label">Solicitudes</span><span class="num red">2</span></div>
+</div>
+<div class="dim"></div>
+<div class="sheet">
+ <div class="grab"></div>
+ <h3><i class="dot"></i>En línea ahora <span class="close">✕</span></h3>
+ <div class="friend"><div class="av"><img class="icon" src="assets/profile/bandera.webp"><img class="badge" src="assets/profile/insignia-plata.webp"><i class="live"></i></div><div class="who"><b>Caro.Suarez<span class="lvl">Nv 11</span></b><small class="on">En el lobby</small></div><span class="btn">Invitar</span></div>
+ <div class="friend"><div class="av"><img class="icon" src="assets/profile/escudo.webp"><img class="badge" src="assets/profile/insignia-bronce.webp"><i class="live"></i></div><div class="who"><b>Nacho_P<span class="lvl">Nv 7</span></b><small class="on">En el lobby</small></div><span class="btn">Invitar</span></div>
+ <div class="friend"><div class="av"><img class="icon" src="assets/profile/mate.webp"><i class="live busy"></i></div><div class="who"><b>Fede.Rocha<span class="lvl">Nv 3</span></b><small class="busy">Jugando · 1 vs 1 a 20</small></div><span class="btn wait">Jugando</span></div>
+ <div class="hint">Verde: en el lobby · Naranja: jugando una partida</div>
+</div></div></div>
+
+<!-- 3. Requests unfolded. -->
+<div class="col"><h2>3. Tocás "Solicitudes"<small>se despliegan acá mismo</small></h2>
+<div class="phone"><div class="screen">
+ <div class="top"><div class="back">←</div><div class="brand"><img src="assets/truco-v3.png" alt=""></div><div class="spacer"></div></div>
+ <div class="title"><b>Amigos</b><span class="pill"><i class="dot"></i>3 en línea <span class="chev">▾</span></span></div>
+ <div class="search">🔍 Buscar jugadores por nombre</div>
+ <div class="fold open"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-7 7-7s4 1 5.5 2.5M18 13v8M14 17h8"/></svg><span class="label">Solicitudes</span><span class="num red">2</span><span class="chev">⌄</span></div>
+ <div class="inside">
+  <div class="friend"><div class="av"><img class="icon" src="assets/profile/persona.webp"></div><div class="who"><b>Pato_Silva</b><small>Quiere ser tu amigo</small></div><span class="btn">Aceptar</span><span class="btn ghost x">✕</span></div>
+  <div class="friend"><div class="av"><img class="icon" src="assets/profile/termo.webp"><img class="badge" src="assets/profile/insignia-plata.webp"></div><div class="who"><b>Gaby_Ramos</b><small>Quiere ser tu amigo</small></div><span class="btn">Aceptar</span><span class="btn ghost x">✕</span></div>
+  <div class="sec" style="margin:2px 4px 0">ENVIADAS</div>
+  <div class="friend off"><div class="av"><img class="icon" src="assets/profile/mate.webp"></div><div class="who"><b>Juancho_22</b><small>Esperando respuesta</small></div><span class="btn ghost">Cancelar</span></div>
+ </div>
+ <div class="fold"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-7 7-7s7 3 7 7M16 4a4 4 0 0 1 0 8M22 21c0-3-2-6-5-7"/></svg><span class="label">Amigos</span><span class="num gold">12</span><span class="chev">›</span></div>
+ <div class="sec">JUGASTE CON</div>
+ <div class="recent">
+  <div class="rp"><div class="av"><img class="icon" src="assets/profile/espada.webp"><i class="live"></i></div><b>Andres_V</b><i>+ Sumar</i></div>
+  <div class="rp"><div class="av"><img class="icon" src="assets/profile/bandera.webp"></div><b>Lu_Gonzalez</b><i>+ Sumar</i></div>
+  <div class="rp"><div class="av"><img class="icon" src="assets/profile/mate.webp"><img class="badge" src="assets/profile/insignia-bronce.webp"></div><b>Santi_F</b><i>+ Sumar</i></div>
+  <div class="rp"><div class="av"><img class="icon" src="assets/profile/persona.webp"></div><b>Bruno.C</b><i>+ Sumar</i></div>
+ </div>
+</div></div></div>
+
+<!-- 4. Friends unfolded, with their own search. -->
+<div class="col"><h2>4. Tocás "Amigos"<small>todos, con su propio buscador</small></h2>
+<div class="phone"><div class="screen">
+ <div class="top"><div class="back">←</div><div class="brand"><img src="assets/truco-v3.png" alt=""></div><div class="spacer"></div></div>
+ <div class="title"><b>Amigos</b><span class="pill"><i class="dot"></i>3 en línea <span class="chev">▾</span></span></div>
+ <div class="search">🔍 Buscar jugadores por nombre</div>
+ <div class="fold"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-7 7-7s4 1 5.5 2.5M18 13v8M14 17h8"/></svg><span class="label">Solicitudes</span><span class="num red">2</span><span class="chev">›</span></div>
+ <div class="fold open"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-7 7-7s7 3 7 7M16 4a4 4 0 0 1 0 8M22 21c0-3-2-6-5-7"/></svg><span class="label">Amigos</span><span class="num gold">12</span><span class="chev">⌄</span></div>
+ <div class="inside">
+  <div class="search small">🔍 Buscar entre tus amigos</div>
+  <div class="friend"><div class="av"><img class="icon" src="assets/profile/bandera.webp"><img class="badge" src="assets/profile/insignia-plata.webp"><i class="live"></i></div><div class="who"><b>Caro.Suarez<span class="lvl">Nv 11</span></b><small class="on">En línea</small></div><span class="btn">Invitar</span></div>
+  <div class="friend"><div class="av"><img class="icon" src="assets/profile/escudo.webp"><img class="badge" src="assets/profile/insignia-bronce.webp"><i class="live"></i></div><div class="who"><b>Nacho_P<span class="lvl">Nv 7</span></b><small class="on">En línea</small></div><span class="btn">Invitar</span></div>
+  <div class="friend"><div class="av"><img class="icon" src="assets/profile/mate.webp"><i class="live busy"></i></div><div class="who"><b>Fede.Rocha<span class="lvl">Nv 3</span></b><small class="busy">Jugando</small></div><span class="btn wait">Jugando</span></div>
+  <div class="friend off"><div class="av"><img class="icon" src="assets/profile/termo.webp"><img class="badge" src="assets/profile/insignia-oro.webp"></div><div class="who"><b>Abuela_Tere<span class="lvl">Nv 21</span></b><small>Hace 2 horas</small></div><span class="btn ghost">Invitar</span></div>
+  <div class="hint">+ 8 amigos más</div>
+ </div>
+</div></div></div>
+</div>
+<script>window.prepare=async()=>{await document.fonts.ready;await Promise.all([...document.images].map(i=>i.decode().catch(()=>{})));return 'ok';};</script>
+</body></html>

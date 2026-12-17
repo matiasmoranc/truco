@@ -1,0 +1,125 @@
+<!doctype html>
+<!-- Maqueta local: tocar un amigo en Amigos y ver las estadísticas contra él. No se publica. -->
+<html lang="es"><head><meta charset="utf-8">
+<title>Amigo y estadísticas</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@500;600;700;800;900&family=Playfair+Display:wght@700&family=Caveat:wght@600;700&display=swap" rel="stylesheet">
+<style>
+:root{--gold:#e8c983;--ink:#f7f3e9;--muted:#a9b8ad;--card:#0f3529;--line:#e8c98333;--green:#4dd99b;--amber:#f2b552;--red:#ef5350}
+*{box-sizing:border-box;margin:0}
+body{width:940px;height:960px;font-family:'DM Sans',sans-serif;color:var(--ink);background:#071a13;display:flex;flex-direction:column;align-items:center;padding:28px 0}
+h1.page{font-family:'Playfair Display',serif;color:var(--gold);font-size:32px}
+p.page{color:var(--muted);margin:6px 0 20px;font-size:15px}
+.row{display:flex;gap:30px;align-items:flex-start}
+.col h2{font-size:15px;color:var(--gold);margin:0 0 10px;text-align:center}
+.col h2 small{display:block;font-size:12px;color:var(--muted);font-weight:600}
+.phone{width:375px;height:740px;border-radius:40px;border:9px solid #000;overflow:hidden;position:relative;background:radial-gradient(120% 70% at 50% 0%,#1b4a38 0%,#0f3024 55%,#0a241b 100%);box-shadow:0 30px 70px #000a}
+.screen{position:absolute;inset:0;padding:16px 16px 0;display:flex;flex-direction:column;gap:11px}
+.top{display:flex;align-items:center;gap:10px}
+.back{width:40px;height:40px;border-radius:12px;border:1px solid var(--line);display:flex;align-items:center;justify-content:center;color:var(--gold);font-size:20px}
+.brand{margin:0 auto;font-family:'Playfair Display',serif;color:var(--gold);font-size:18px}
+.spacer{width:40px}
+.title{display:flex;align-items:center;justify-content:space-between}
+.title b{font-size:28px;font-weight:900}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border-radius:99px;background:#4dd99b1f;border:1px solid #4dd99b77;color:#9ff0c8;font-weight:800;font-size:13px}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--green);box-shadow:0 0 0 3px #4dd99b33}
+.fold{display:flex;align-items:center;gap:12px;padding:13px 14px;border-radius:16px;background:var(--card);border:1px solid var(--line);font-weight:800;font-size:16px}
+.fold.open{border-color:#e8c98388;border-bottom-left-radius:6px;border-bottom-right-radius:6px}
+.fold .label{flex:1}
+.num{min-width:24px;height:24px;padding:0 7px;border-radius:99px;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:900;background:#e8c98326;color:var(--gold)}
+.list{display:flex;flex-direction:column;gap:8px;margin-top:-4px;padding:8px;border:1px solid #e8c98344;border-top:0;border-radius:0 0 16px 16px}
+.friend{display:flex;align-items:center;gap:11px;padding:10px 11px;border-radius:14px;background:#0b2a20;border:1px solid var(--line);position:relative}
+.friend.tap{border-color:var(--gold);background:#153f2f;box-shadow:0 0 0 4px #e8c98322}
+.av{width:44px;height:44px;border-radius:50%;border:2px solid var(--gold);background:#0f3529 center/cover;flex:none;position:relative}
+.av.online::after{content:'';position:absolute;left:-1px;bottom:-1px;width:11px;height:11px;border-radius:50%;background:var(--green);border:2px solid #0b2a20}
+.who{flex:1;min-width:0}
+.who b{font-size:15px;display:flex;align-items:center;gap:6px}
+.lv{font-size:10px;font-weight:800;color:var(--gold);background:#e8c98322;padding:2px 6px;border-radius:6px}
+.who small{display:block;font-size:12px;color:var(--muted);font-weight:700;margin-top:2px}
+.who small.on{color:#9ff0c8}
+.rec{font-size:12px;font-weight:900;padding:5px 8px;border-radius:9px;white-space:nowrap}
+.rec.up{background:#4dd99b22;color:#9ff0c8}.rec.down{background:#ef535022;color:#ffb3b1}.rec.even{background:#ffffff14;color:#e7dfcb}
+.rec small{display:block;font-size:9px;font-weight:700;opacity:.8;text-align:center}
+.finger{position:absolute;right:58px;top:30px;width:46px;height:46px;border-radius:50%;background:#ffffff40;border:2px solid #fff9;box-shadow:0 0 0 10px #ffffff18}
+/* detail */
+.sheet{position:absolute;left:0;right:0;bottom:0;top:72px;background:#0c2c21;border-radius:26px 26px 0 0;border-top:1px solid #e8c98355;padding:10px 16px 16px;display:flex;flex-direction:column;gap:12px;box-shadow:0 -20px 40px #0008}
+.dim{position:absolute;inset:0;background:#000a}
+.grab{width:44px;height:5px;border-radius:9px;background:#ffffff40;margin:0 auto}
+.head{display:flex;align-items:center;gap:12px}
+.head .av{width:56px;height:56px}
+.head .who b{font-size:20px}
+.x{width:34px;height:34px;border-radius:50%;border:1px solid var(--line);display:grid;place-items:center;color:var(--muted);font-size:18px}
+.vs{border-radius:18px;padding:14px 16px 12px;background:#fbf6e7;color:#1f3b73;font-family:'Caveat',cursive;position:relative;transform:rotate(-1deg);
+ background-image:linear-gradient(90deg,transparent 30px,#e57373 30px 32px,transparent 32px),repeating-linear-gradient(#fbf6e7 0 27px,#a9c7e8 27px 28px);box-shadow:0 8px 20px #0007}
+.vs h3{font-size:22px;padding-left:24px;font-weight:700;color:#5a6f99}
+.big{display:flex;align-items:center;justify-content:center;gap:16px;padding-left:20px}
+.big div{text-align:center}
+.big strong{font-size:58px;line-height:52px;display:block}
+.big span{font-size:22px;font-weight:700}
+.big .me strong{color:#c62828}
+.big i{font-size:30px;color:#5a6f99}
+.vs p{font-size:21px;padding-left:24px;line-height:24px;margin-top:2px}
+.vs p b{color:#c62828}
+.bar{height:10px;border-radius:9px;background:var(--red);overflow:hidden;display:flex}
+.bar span{background:var(--green);width:60%}
+.legend{display:flex;justify-content:space-between;font-size:12px;font-weight:800;color:var(--muted);margin-top:-6px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.box{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px}
+.box small{display:block;font-size:11px;color:var(--muted);font-weight:800;text-transform:uppercase;letter-spacing:.06em}
+.box b{font-size:18px;font-weight:900}
+.box em{font-style:normal;font-size:12px;color:var(--muted);font-weight:700}
+.sec{font-size:11px;color:var(--muted);font-weight:900;letter-spacing:.1em}
+.last{display:flex;flex-direction:column;gap:6px}
+.m{display:flex;align-items:center;gap:10px;font-size:13px;font-weight:700}
+.m i{width:24px;height:24px;border-radius:7px;display:grid;place-items:center;font-style:normal;font-weight:900;font-size:12px}
+.m i.w{background:#4dd99b33;color:#9ff0c8}.m i.l{background:#ef535033;color:#ffb3b1}
+.m span{flex:1}.m em{font-style:normal;color:var(--muted);font-size:12px}
+.btns{display:flex;gap:8px;margin-top:auto}
+.btn{flex:1;text-align:center;padding:13px;border-radius:14px;font-weight:900;font-size:15px;background:var(--gold);color:#2b2208}
+.btn.sec2{flex:none;padding:13px 14px;background:transparent;border:1px solid var(--line);color:var(--muted);font-size:13px}
+</style></head><body>
+<h1 class="page">Estadísticas contra un amigo</h1>
+<p class="page">En Amigos cada uno muestra cómo vienen · tocás uno y ves todo el historial entre ustedes</p>
+<div class="row">
+ <div class="col"><h2>1. En Amigos<small>cada amigo con su marcador · tocás a Caro</small></h2>
+  <div class="phone"><div class="screen">
+   <div class="top"><span class="back">←</span><span class="brand">TRUCO</span><span class="spacer"></span></div>
+   <div class="title"><b>Amigos</b><span class="pill"><span class="dot"></span>3 en línea</span></div>
+   <div class="fold"><span class="label">Solicitudes</span><span class="num" style="background:#ef5350;color:#fff">2</span></div>
+   <div class="fold open"><span class="label">Amigos</span><span class="num">12</span></div>
+   <div class="list">
+    <div class="friend tap"><span class="av online" style="background-image:url(assets/profile/bandera.webp)"></span><div class="who"><b>Caro.Suarez <span class="lv">Nv 11</span></b><small class="on">En línea</small></div><span class="rec up">12 – 8<small>vas ganando</small></span><span class="finger"></span></div>
+    <div class="friend"><span class="av online" style="background-image:url(assets/profile/escudo.webp)"></span><div class="who"><b>Nacho_P <span class="lv">Nv 7</span></b><small class="on">En línea</small></div><span class="rec down">3 – 6<small>vas perdiendo</small></span></div>
+    <div class="friend"><span class="av" style="background-image:url(assets/profile/mate.webp)"></span><div class="who"><b>Fede.Rocha <span class="lv">Nv 3</span></b><small style="color:var(--amber)">Jugando</small></div><span class="rec even">5 – 5<small>parejos</small></span></div>
+    <div class="friend"><span class="av" style="background-image:url(assets/profile/espada.webp)"></span><div class="who"><b>Abuela_Tere <span class="lv">Nv 21</span></b><small>Hace 2 horas</small></div><span class="rec even" style="opacity:.7">Sin partidas<small>todavía</small></span></div>
+    <div style="text-align:center;font-size:12px;color:var(--muted);font-weight:700;padding:4px">+ 8 amigos más</div>
+   </div>
+  </div></div></div>
+
+ <div class="col"><h2>2. Se abre la ficha de Caro<small>el cuaderno de ustedes dos y las últimas partidas</small></h2>
+  <div class="phone"><div class="screen">
+   <div class="top"><span class="back">←</span><span class="brand">TRUCO</span><span class="spacer"></span></div>
+   <div class="title"><b>Amigos</b></div>
+  </div>
+  <div class="dim"></div>
+  <div class="sheet">
+   <div class="grab"></div>
+   <div class="head"><span class="av online" style="background-image:url(assets/profile/bandera.webp)"></span><div class="who"><b>Caro.Suarez <span class="lv">Nv 11</span></b><small class="on">En línea · amigos desde octubre</small></div><span class="x">×</span></div>
+   <div class="vs"><h3>Vos vs Caro · 20 partidas</h3>
+    <div class="big"><div class="me"><strong>12</strong><span>Vos</span></div><i>a</i><div><strong>8</strong><span>Caro</span></div><i style="font-size:20px">·</i><div><strong style="font-size:34px;line-height:52px">0</strong><span>Empates</span></div></div>
+    <p>Vas <b>ganando por 4</b>. ¡No aflojes!</p></div>
+   <div class="grid">
+    <div class="box"><small>Racha</small><b>3 seguidas</b><br><em>ganadas por vos</em></div>
+    <div class="box"><small>1 vs 1</small><b>9 – 5</b><br><em>ganadas – perdidas</em></div>
+    <div class="box"><small>2 vs 2 en contra</small><b>3 – 3</b><br><em>ganadas – perdidas</em></div>
+    <div class="box"><small>2 vs 2 juntos</small><b>4 – 1</b><br><em>como compañeros</em></div>
+   </div>
+   <div class="sec">ÚLTIMAS PARTIDAS</div>
+   <div class="last">
+    <div class="m"><i class="w">G</i><span>Ganaste 30 a 22</span><em>1 vs 1 · ayer</em></div>
+    <div class="m"><i class="w">G</i><span>Ganaste 30 a 27</span><em>1 vs 1 · ayer</em></div>
+    <div class="m"><i class="w">G</i><span>Ganaste 15 a 9</span><em>2 vs 2 · 14/11</em></div>
+   </div>
+   <div class="btns"><div class="btn">Invitar a jugar</div><div class="btn sec2">Ver más</div></div>
+  </div></div></div>
+</div>
+</body></html>

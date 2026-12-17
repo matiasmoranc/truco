@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Maqueta admin torneos</title>
+<link rel="stylesheet" href="admin.css"><link rel="stylesheet" href="tournament-view.css"></head>
+<body><main style="padding:16px"><section id="tournaments"></section></main>
+<script type="module">
+// Local mock of the admin Torneos tab with fake tournaments (maqueta-torneo-data.json).
+import {installTournaments} from './admin-tournaments.js';
+const all=await (await fetch('./maqueta-torneo-data.json')).json();
+const pick=new URLSearchParams(location.search).get('s');
+const list=Object.entries(all).filter(([k])=>!pick||k===pick).map(([k,t])=>({id:k,...t,name:t.name+' ('+k+')',access:Object.fromEntries(Object.entries(t.players||{}).map(([u,p])=>[u,{name:p.name}])),entries:Object.fromEntries(Object.entries(t.players||{}).map(([u,p],i)=>[u,{name:p.name,phone:'099 '+(100000+i),status:i%7?'paid':'pending'}]))}));
+const tab=installTournaments({root:document.getElementById('tournaments'),call:async p=>({data:p.action==='list'?{tournaments:list}:{}})});
+tab.load();
+</script></body></html>

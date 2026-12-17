@@ -1,0 +1,17 @@
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -14 +14 @@
+-    <link rel="stylesheet" href="./style.css?v=20261011-playerstats61" />
++    <link rel="stylesheet" href="./style.css?v=20261013-legallinks1" />
+diff --git a/style.css b/style.css
+--- a/style.css
++++ b/style.css
+@@ -1596,0 +1597,7 @@
++/* Clear, compact lobby links for privacy and support. */
++#welcome-view .legal-links{display:flex;justify-content:center;align-items:center;gap:8px;width:max-content;max-width:100%;margin:8px auto 0;padding:4px;border:1px solid rgba(232,201,131,.22);border-radius:999px;background:rgba(5,28,20,.28);font-size:12px}
++#welcome-view .legal-links a{display:inline-flex;align-items:center;justify-content:center;min-height:32px;padding:0 13px;border:1px solid transparent;border-radius:999px;color:#d9e2da;text-decoration:none;text-underline-offset:3px;white-space:nowrap;transition:background .18s ease,border-color .18s ease,color .18s ease}
++#welcome-view .legal-links a:hover,#welcome-view .legal-links a:focus-visible{border-color:rgba(232,201,131,.45);background:rgba(232,201,131,.1);color:#f1d99f;outline:none}
++#welcome-view #lobby-report{display:block;width:max-content;max-width:100%;margin:12px auto 0;padding:7px 13px;border:1px solid rgba(232,201,131,.3);border-radius:999px;color:#c9d5cb;font-size:11px;text-decoration:none;transition:background .18s ease,border-color .18s ease,color .18s ease}
++#welcome-view #lobby-report:hover,#welcome-view #lobby-report:focus-visible{border-color:#e8c983;background:rgba(232,201,131,.09);color:#f1d99f;outline:none}
++@media(max-width:380px){#welcome-view .legal-links{gap:3px}#welcome-view .legal-links a{padding:0 10px;font-size:11px}}

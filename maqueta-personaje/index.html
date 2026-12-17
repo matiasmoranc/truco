@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Prueba del personaje</title>
+<style>
+ html,body{margin:0;height:100%;background:#20232a;color:#eee;font:14px system-ui,sans-serif;overflow:hidden}
+ #panel{position:absolute;top:10px;left:10px;width:290px;background:#000a;border-radius:10px;padding:10px;max-height:calc(100% - 40px);overflow:auto}
+ #panel h3{margin:4px 0 8px;font-size:15px}
+ #panel h4{margin:10px 0 4px;font-size:12px;color:#aab;text-transform:uppercase;letter-spacing:.05em}
+ button.clip{display:block;width:100%;margin:2px 0;padding:6px 8px;border:0;border-radius:6px;background:#3a3f4b;color:#eee;text-align:left;cursor:pointer}
+ button.clip.on{background:#d9a441;color:#111}
+ .two{display:grid;grid-template-columns:1fr 1fr;gap:0 4px}
+ .two button.clip{padding:5px 7px;font-size:13px}
+ button.sw{width:24px;height:24px;margin:2px;border-radius:50%;border:2px solid #fff4;cursor:pointer}
+ label{display:block;margin:3px 0;cursor:pointer}
+ #info{position:absolute;bottom:10px;left:10px;font-size:12px;color:#aab}
+ .tag{position:absolute;color:#fff;font-size:13px;background:#0008;padding:2px 6px;border-radius:4px;pointer-events:none}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+</head>
+<body>
+<div id="panel">
+ <h3>Personaje de prueba</h3>
+ <div id="generos" class="two"><button class="clip" data-n="hombre">Hombre</button><button class="clip" data-n="mujer">Mujer</button></div>
+ <h4>Animación</h4><div id="clips" class="two"></div>
+ <h4>Peinado</h4><div id="pelos" class="two"></div>
+ <h4>Color de pelo</h4><div id="colores"></div>
+ <h4>Ropa</h4>
+ <label><input type="checkbox" id="malla" checked> Malla</label>
+ <label><input type="checkbox" id="zapas" checked> Zapatillas</label>
+ <h4>Vista</h4>
+ <label><input type="checkbox" id="escena" checked> Silla, mesa y barra</label>
+ <label><input type="checkbox" id="huesos"> Esqueleto</label>
+ <label>Velocidad <input type="range" id="vel" min="0" max="2" step="0.05" value="1"></label>
+ <label><input type="checkbox" id="grilla"> Todas las animaciones</label>
+ <label><input type="checkbox" id="todosPelos"> Todos los peinados</label>
+</div>
+<div id="info">Arrastrá para girar la cámara · rueda para acercar</div>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {DRACOLoader} from 'three/addons/loaders/DRACOLoader.js';
+import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
+
+const params=new URLSearchParams(location.search);
+const v='?v='+Date.now();
+const renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(innerWidth,innerHeight);
+renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.shadowMap.enabled=true;renderer.setScissorTest(false);
+document.body.appendChild(renderer.domElement);
+const scene=new THREE.Scene();scene.background=new THREE.Color('#2a2e37');
+const camera=new THREE.PerspectiveCamera(35,innerWidth/innerHeight,0.05,50);camera.position.set(1.6,1.4,3.0);
+const controls=new OrbitControls(camera,renderer.domElement);controls.target.set(0,0.85,0);controls.update();
+scene.add(new THREE.HemisphereLight('#fff6ea','#3a3530',1.6));
+const sun=new THREE.DirectionalLight('#ffffff',2.2);sun.position.set(2,4,3);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);
+Object.assign(sun.shadow.camera,{left:-2,right:2,top:2,bottom:-2});scene.add(sun);
+const floor=new THREE.Mesh(new THREE.CircleGeometry(4,64),new THREE.MeshStandardMaterial({color:'#5b4a3a',roughness:.9}));
+floor.rotation.x=-Math.PI/2;floor.receiveShadow=true;scene.add(floor);
+
+// Muebles de referencia (el personaje mira hacia +Z en three.js; la silla queda atrás).
+const wood=new THREE.MeshStandardMaterial({color:'#7a4b2a',roughness:.7}),felt=new THREE.MeshStandardMaterial({color:'#2f6a4a',roughness:.9});
+const box=(w,h,d,m,x,y,z)=>{const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);o.castShadow=o.receiveShadow=true;return o;};
+const silla=new THREE.Group();silla.add(box(.42,.04,.42,wood,0,.50,-.40),box(.42,.45,.04,wood,0,.75,-.60));
+for(const [x,z] of [[-.19,-.21],[.19,-.21],[-.19,-.59],[.19,-.59]])silla.add(box(.035,.48,.035,wood,x,.24,z));
+const mesa=new THREE.Group();mesa.add(box(.9,.04,.7,felt,0,.74,.42),box(.08,.72,.08,wood,0,.36,.42));
+const barra=new THREE.Group();barra.add(box(1.6,.06,.5,wood,0,1.05,.52),box(1.6,1.02,.4,new THREE.MeshStandardMaterial({color:'#4a3020'}),0,.51,.57));
+scene.add(silla,mesa,barra);
+const ESCENA={Sentarse:[silla],Sentado:[silla],SentadoCartas:[silla,mesa],TirarCarta:[silla,mesa],ApoyarseBarra:[barra]};
+
+// Qué props se ven en cada animación, y a qué animación se vuelve al terminar una de una sola vez.
+const PROPS={LlevarVaso:['Vaso'],CaminarVaso:['Vaso'],LlevarMate:['Mate','Termo'],CaminarMate:['Mate','Termo'],SentadoCartas:['Cartas'],TirarCarta:['Cartas','Carta']};
+const ONCE={Sentarse:'Sentado',Saludar:'Parado',TirarCarta:'SentadoCartas'};
+const ORDER=['Parado','Caminar','Sentarse','Sentado','ApoyarseBarra','SentadoCartas','TirarCarta','Saludar','Festejar','LlevarVaso','CaminarVaso','LlevarMate','CaminarMate'];
+
+// peinados.glb viene comprimido con Draco (1,5 MB en vez de 11)
+const loader=new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/libs/draco/gltf/'));
+const load=u=>new Promise((ok,err)=>loader.load(u+v,ok,undefined,err));
+const GENEROS=['hombre','mujer'];
+const files=await Promise.all([...GENEROS.flatMap(g=>[g+'.glb',g+'_ropa_malla.glb',g+'_ropa_zapatillas.glb']),'peinados.glb'].map(load));
+const pelosGltf=files[6];
+// Cada peinado trae dos materiales: Pelo (mechones) y Pelo_Corto (casco del cuero cabelludo, con
+// transparencia por vértice para el rapado y los degradés). Los dos llevan color de vértice para las sombras
+// entre mechones; el color del pelo es el del material, uno por peinado (arranca con el de la lámina).
+const COLOR_LAMINA={'Rapado':'#3a2a1f','Rulitos con degradé':'#1d1916','Clásico al costado':'#6e4326','Jopo':'#5a3820',
+ 'Rulos con degradé':'#1d1916','Ondulado':'#7a4a2c','Puntas':'#e6c27a','Para atrás':'#4a2c1a','Largo ondulado':'#7a4a2c','Rastas con rodete':'#1d1916'};
+const PEINADOS=pelosGltf.scene.children.filter(o=>o.name.startsWith('Pelo_')).map(o=>{
+ const name=o.name.slice(5).replace(/_/g,' '),mats=new Set();
+ o.traverse(m=>{if(!m.isMesh)return;
+  // los peinados sacados de las láminas traen la luz y el color pintados por vértice: van sin iluminar
+  if(/^Pelo_Lamina/.test(m.material.name)||!m.material.name){const corto=m.material.name==='Pelo_Lamina_Corto';
+   m.material=new THREE.MeshBasicMaterial({vertexColors:true,name:m.material.name||'Pelo_Lamina',transparent:corto,depthWrite:!corto});}
+  else m.material=m.material.clone();mats.add(m.material);
+  if(m.material.name==='Pelo_Corto'){m.material.transparent=true;m.material.depthWrite=false;}});
+ // los peinados sacados de las láminas traen el color pintado por vértice: el material va blanco
+ for(const m of mats)m.color.set(/^Pelo_Lamina/.test(m.name)?'#ffffff':(COLOR_LAMINA[name]||'#3b2a1e'));
+ o.userData.peinado=name;return {name,mesh:o,mats:[...mats]};});
+const colorPelo=(name,c)=>{const p=PEINADOS.find(p=>p.name===name);if(p)p.mats.forEach(m=>m.color.set(c));};
+const COLORES=['#1d1916','#3a2a1f','#5a3820','#7a4a2c','#a8742f','#e6c27a','#e8dcc0','#7a7a7a','#9b3b22','#c4542a','#3d5a8c','#c76b98'];
+
+// Una prenda viene con su propia copia del esqueleto: se la engancha a los huesos del personaje por nombre.
+function vestir(root,prenda){
+ const bones={};root.traverse(o=>{if(o.isBone)bones[o.name]=o;});
+ const meshes=[];prenda.scene.traverse(o=>{if(o.isSkinnedMesh)meshes.push(o);});
+ const skinned=[];root.traverse(o=>{if(o.isSkinnedMesh&&!skinned.length)skinned.push(o);});
+ for(const m of meshes){
+  const sk=new THREE.Skeleton(m.skeleton.bones.map(b=>bones[b.name]),m.skeleton.boneInverses);
+  skinned[0].parent.add(m);m.bind(sk,m.bindMatrix);m.castShadow=true;
+ }
+ return meshes;
+}
+// Un peinado viene con la coronilla en el origen: se lo pone ahí y se lo cuelga del hueso Enganche_Cabeza.
+function peinar(root){
+ let hook=null;root.traverse(o=>{if(o.isBone&&o.name==='Enganche_Cabeza')hook=o;});
+ root.updateMatrixWorld(true);const at=hook.getWorldPosition(new THREE.Vector3()),out={};
+ for(const {name,mesh} of PEINADOS){const c=mesh.clone();c.position.copy(at);c.castShadow=true;c.frustumCulled=false;
+  root.add(c);root.updateMatrixWorld(true);hook.attach(c);c.visible=false;out[name]=c;}
+ return out;
+}
+const chars={};
+GENEROS.forEach((g,i)=>{const base=files[i*3],root=base.scene;
+ const ropa={malla:vestir(root,files[i*3+1]),zapas:vestir(root,files[i*3+2])};
+ root.traverse(o=>{if(o.isMesh){o.castShadow=true;o.frustumCulled=false;}});
+ const pelos=peinar(root);
+ chars[g]={g,root,ropa,pelos,clips:Object.fromEntries(base.animations.map(c=>[c.name,c]))};});
+const names=ORDER.filter(n=>chars.hombre.clips[n]);
+
+function setup(root,clips){
+ const mixer=new THREE.AnimationMixer(root),props={},pelos={};
+ root.traverse(o=>{if(['Vaso','Mate','Termo','Cartas','Carta'].includes(o.name))props[o.name]=o;
+  if(o.userData.peinado)pelos[o.userData.peinado]=o;});
+ return {root,mixer,props,pelos,clips,action:null,name:null};
+}
+function play(p,name,fade=.25){
+ const clip=p.clips[name];if(!clip)return;
+ const a=p.mixer.clipAction(clip);
+ a.reset();a.setLoop(ONCE[name]?THREE.LoopOnce:THREE.LoopRepeat);a.clampWhenFinished=true;
+ if(p.action&&p.action!==a){a.crossFadeFrom(p.action,fade,false);}
+ a.play();p.action=a;p.name=name;
+ for(const [k,o] of Object.entries(p.props))o.visible=(PROPS[name]||[]).includes(k);
+}
+function ponerPelo(p,name){for(const [k,o] of Object.entries(p.pelos))o.visible=k===name;}
+
+const state={genero:params.get('genero')==='mujer'?'mujer':'hombre',pelo:{hombre:'Clásico al costado',mujer:'Largo ondulado'}};
+if(params.get('pelo'))state.pelo[state.genero]=params.get('pelo');
+for(const g of GENEROS){const c=chars[g];Object.assign(c,setup(c.root,c.clips));
+ c.mixer.addEventListener('finished',()=>{const next=ONCE[c.name];if(next&&main===c){play(c,next,.3);mark();}});}
+let main=null,helper=null;
+const box2=document.getElementById('clips'),boxPelo=document.getElementById('pelos'),boxColor=document.getElementById('colores');
+function mark(){for(const b of box2.children)b.classList.toggle('on',b.dataset.n===main.name);
+ for(const b of boxPelo.children)b.classList.toggle('on',b.dataset.n===(state.pelo[state.genero]||''));
+ for(const b of document.querySelectorAll('#generos button'))b.classList.toggle('on',b.dataset.n===state.genero);
+ const show=document.getElementById('escena').checked,need=ESCENA[main.name]||[];
+ for(const g of [silla,mesa,barra])g.visible=show&&need.includes(g);}
+function usar(g,clip){
+ const prev=main;if(prev)scene.remove(prev.root);if(helper)scene.remove(helper);
+ state.genero=g;main=chars[g];scene.add(main.root);
+ helper=new THREE.SkeletonHelper(main.root);helper.visible=document.getElementById('huesos').checked;scene.add(helper);
+ main.ropa.malla.forEach(m=>m.visible=document.getElementById('malla').checked);
+ main.ropa.zapas.forEach(m=>m.visible=document.getElementById('zapas').checked);
+ ponerPelo(main,state.pelo[g]);play(main,clip||prev?.name||'Parado',0);mark();
+}
+for(const n of names){const b=document.createElement('button');b.className='clip';b.textContent=n;b.dataset.n=n;b.onclick=()=>{play(main,n);mark();};box2.appendChild(b);}
+for(const n of ['',...PEINADOS.map(p=>p.name)]){const b=document.createElement('button');b.className='clip';b.textContent=n||'Pelado';b.dataset.n=n;
+ b.onclick=()=>{state.pelo[state.genero]=n;ponerPelo(main,n);mark();};boxPelo.appendChild(b);}
+for(const c of COLORES){const b=document.createElement('button');b.className='sw';b.style.background=c;b.onclick=()=>colorPelo(state.pelo[state.genero],c);boxColor.appendChild(b);}
+for(const b of document.querySelectorAll('#generos button'))b.onclick=()=>usar(b.dataset.n);
+if(params.get('color'))colorPelo(state.pelo[state.genero],'#'+params.get('color'));
+usar(state.genero,params.get('clip')||'Parado');
+document.getElementById('malla').onchange=e=>main.ropa.malla.forEach(m=>m.visible=e.target.checked);
+document.getElementById('zapas').onchange=e=>main.ropa.zapas.forEach(m=>m.visible=e.target.checked);
+document.getElementById('escena').onchange=mark;
+document.getElementById('huesos').onchange=e=>helper.visible=e.target.checked;
+const vel=document.getElementById('vel');
+
+// Modo grilla: una copia por recuadro. "Todas las animaciones" o "todos los peinados".
+let grid=null,gridKind=null;const tags=[];
+// ?peinados&lado=atras los muestra de espaldas (como la segunda lámina), &lado=ambos de frente y de espaldas;
+// &solo=Jopo,Puntas muestra solo esos.
+const lado=params.get('lado')||'frente',solo=params.get('solo')?params.get('solo').split(','):null;
+// ?comparar=3 (o 3,4): cada peinado al lado de las láminas de referencia, arriba la lámina y abajo el modelo,
+// de frente, de espalda y de costado, con un encuadre parecido al de las láminas.
+const comparar=params.get('comparar')?params.get('comparar').split(',').map(Number):null;
+const VISTAS=params.get('vistas')?params.get('vistas').split(','):['frente','espalda','costado'];
+const camVista=v=>{const c=new THREE.PerspectiveCamera(25,1,.05,20);
+ if(v==='frente')c.position.set(-0.76,1.6,1.32);if(v==='espalda')c.position.set(0,1.6,-1.52);if(v==='costado')c.position.set(-1.52,1.6,0);
+ c.lookAt(0,1.545,0);return c;};
+const refs=[];
+// con una sola vista (&vistas=costado) la lámina y el modelo van uno al lado del otro, más grandes
+function celdas(){const n=comparar.length,m=VISTAS.length,uno=m===1&&n===1;
+ const W=uno?Math.min(innerWidth/2,innerHeight*0.69):Math.min(innerWidth/m,innerHeight/(2*n)*0.69),H=W/0.69;
+ if(uno)return {W,H,x:(innerWidth-2*W)/2,uno};
+ return {W,H,x:(innerWidth-m*W)/2};}
+function ponerRefs(){if(!comparar)return;const {W,H,x,uno}=celdas(),s=W/307.2;
+ refs.forEach(d=>{const i=d.dataset.i-1,v=d.dataset.v,k=+d.dataset.k,col=i%5,row=Math.floor(i/5);
+  Object.assign(d.style,{left:(x+VISTAS.indexOf(v)*W)+'px',top:(uno?0:2*k*H)+'px',width:W+'px',height:H+'px',
+   backgroundSize:(1536*s)+'px '+(1024*s)+'px',backgroundPosition:(-col*307.2*s)+'px '+(-(row*(512-({frente:7,espalda:6,costado:10})[v]))*s)+'px'});});}
+if(comparar){comparar.forEach((i,k)=>VISTAS.forEach(v=>{const d=document.createElement('div');d.className='ref';
+ d.dataset.i=i;d.dataset.v=v;d.dataset.k=k;d.style.backgroundImage=`url(referencias/peinados-${v}.webp)`;document.body.appendChild(d);refs.push(d);}));
+ const st=document.createElement('style');st.textContent='.ref{position:fixed;background-repeat:no-repeat}';document.head.appendChild(st);
+ addEventListener('resize',ponerRefs);}
+const cabezaCam=atras=>{const c=new THREE.PerspectiveCamera(26,1,.05,20);c.position.set(atras?0:0.28,1.74,atras?-1.25:1.25);c.lookAt(0,1.66,0);return c;};
+function clearGrid(){grid=null;tags.forEach(t=>t.remove());tags.length=0;}
+function buildGrid(kind){
+ clearGrid();gridKind=kind;
+ if(comparar&&kind==='peinados'){
+  const items=comparar.flatMap(i=>VISTAS.map(v=>({label:i+'. '+PEINADOS[i-1].name+' ('+v+')',clip:'Parado',pelo:PEINADOS[i-1].name,cam:camVista(v)})));
+  grid=items.map(it=>{const root=SkeletonUtils.clone(main.root);const p=setup(root,main.clips);ponerPelo(p,it.pelo);
+   const s=new THREE.Scene();s.background=new THREE.Color('#d6d8da');s.add(new THREE.HemisphereLight('#ffffff','#8a8580',2.0));
+   const l=new THREE.DirectionalLight('#fff',1.6);l.position.set(it.cam.position.x*2+0.5,4,it.cam.position.z*2+0.5);s.add(l);
+   s.add(root);play(p,it.clip,0);return {n:it.clip,p,s,cam:it.cam};});
+  for(const it of items){const t=document.createElement('div');t.className='tag';t.textContent=it.label;document.body.appendChild(t);tags.push(t);}
+  ponerRefs();return;}
+ const pelos=PEINADOS.filter(p=>!solo||solo.includes(p.name)),lados=lado==='ambos'?[false,true]:[lado==='atras'];
+ const items=kind==='peinados'?pelos.flatMap(p=>lados.map(a=>({label:p.name+(lado==='ambos'?(a?' (espalda)':' (frente)'):''),clip:'Parado',pelo:p.name,cam:cabezaCam(a)})))
+  :names.map(n=>({label:n,clip:n,pelo:state.pelo[state.genero]}));
+ grid=items.map(it=>{const root=SkeletonUtils.clone(main.root);const p=setup(root,main.clips);ponerPelo(p,it.pelo);
+  const s=new THREE.Scene();s.background=new THREE.Color('#2a2e37');s.add(new THREE.HemisphereLight('#fff6ea','#3a3530',1.6));
+  const l=new THREE.DirectionalLight('#fff',2.2);l.position.set(2,4,3);s.add(l);
+  const l2=new THREE.DirectionalLight('#fff',1.2);l2.position.set(-2,3,-3);s.add(l2);
+  s.add(root);if(kind!=='peinados')for(const g of ESCENA[it.clip]||[]){const c=g.clone();c.visible=true;s.add(c);}
+  play(p,it.clip,0);return {n:it.clip,p,s,cam:it.cam};});
+ for(const it of items){const t=document.createElement('div');t.className='tag';t.textContent=it.label;document.body.appendChild(t);tags.push(t);}
+}
+const gridBox=document.getElementById('grilla'),pelosBox=document.getElementById('todosPelos');
+gridBox.onchange=()=>{pelosBox.checked=false;if(gridBox.checked)buildGrid('anims');else clearGrid();};
+pelosBox.onchange=()=>{gridBox.checked=false;if(pelosBox.checked)buildGrid('peinados');else clearGrid();};
+if(params.has('grilla')){gridBox.checked=true;buildGrid('anims');document.getElementById('panel').style.display='none';}
+if(params.has('peinados')){pelosBox.checked=true;buildGrid('peinados');document.getElementById('panel').style.display='none';}
+const fixedT=params.has('t')?Number(params.get('t')):null;
+const view=params.get('vista');
+if(view==='frente'){camera.position.set(0,1.0,3.2);controls.target.set(0,.9,0);controls.update();}
+if(view==='costado'){camera.position.set(3.2,1.0,0);controls.target.set(0,.9,0);controls.update();}
+if(view==='cartas'){camera.position.set(0.35,1.45,0.95);controls.target.set(0.05,1.0,0.15);controls.update();}
+if(view==='cara'){camera.position.set(0.25,1.6,0.75);controls.target.set(0,1.57,0);controls.update();}
+
+const clock=new THREE.Clock();
+addEventListener('resize',()=>{renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();});
+function frame(){
+ const dt=clock.getDelta()*Number(vel.value);
+ if((gridBox.checked||pelosBox.checked)&&grid){
+  if(comparar&&gridKind==='peinados'){const {W,H,x}=celdas();renderer.setScissorTest(true);
+   const uno=celdas().uno;grid.forEach((g,i)=>{const m=VISTAS.length,k=Math.floor(i/m),c=i%m,X=uno?x+W:x+c*W,Y=uno?0:(2*k+1)*H;g.p.mixer.setTime(0);
+    const cam=g.cam.clone();cam.aspect=W/H;cam.updateProjectionMatrix();
+    renderer.setViewport(X,innerHeight-Y-H,W,H);renderer.setScissor(X,innerHeight-Y-H,W,H);renderer.render(g.s,cam);
+    tags[i].style.left=(X+4)+'px';tags[i].style.top=(Y+4)+'px';});
+   renderer.setScissorTest(false);requestAnimationFrame(frame);return;}
+  const cols=Math.ceil(Math.sqrt(grid.length*innerWidth/innerHeight)),rows=Math.ceil(grid.length/cols);
+  const w=innerWidth/cols,h=innerHeight/rows;renderer.setScissorTest(true);
+  grid.forEach((g,i)=>{const c=i%cols,r=Math.floor(i/cols);
+   if(fixedT!==null){g.p.mixer.setTime(fixedT*g.p.clips[g.n].duration);}else g.p.mixer.update(dt);
+   const cam=(g.cam||camera).clone();cam.aspect=w/h;cam.updateProjectionMatrix();
+   renderer.setViewport(c*w,innerHeight-(r+1)*h,w,h);renderer.setScissor(c*w,innerHeight-(r+1)*h,w,h);renderer.render(g.s,cam);
+   tags[i].style.left=(c*w+6)+'px';tags[i].style.top=(r*h+6)+'px';});
+  renderer.setScissorTest(false);
+ }else{
+  if(fixedT!==null)main.mixer.setTime(fixedT*main.clips[main.name].duration);else main.mixer.update(dt);
+  renderer.setViewport(0,0,innerWidth,innerHeight);renderer.render(scene,camera);
+ }
+ requestAnimationFrame(frame);
+}
+frame();
+window.__listo=true;window.__dbg={PEINADOS,chars,THREE,grid:()=>grid};
+</script>
+</body>
+</html>

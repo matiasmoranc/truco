@@ -1,0 +1,137 @@
+git apply .\truco-privacidad-soporte.patch
+Select-String -Path .\index.html -Pattern "legal-links"diff --git a/index.html b/index.html
+Select-String -Path .\index.html -Pattern "legal-links"cdiff --git a/index.html b/index.html
+index 3dbb383..621e1d9 100644
+--- a/index.html
++++ b/index.html
+@@ -40,6 +40,7 @@
+             <div class="open-room-list" id="open-room-list"><p class="muted">Conectando con las mesas…</p></div>
+           </section>
+           <button id="lobby-report" class="report-link" type="button">Reportar un problema</button>
++          <nav class="legal-links" aria-label="Información legal y ayuda"><a href="./privacidad.html">Privacidad</a><a href="./soporte.html">Soporte</a></nav>
+         </div>
+       </section>
+ 
+@@ -213,7 +214,7 @@
+       <section class="toast-global" id="global-toast" role="status"></section>
+     </main>
+     <dialog id="score-details" class="score-details" aria-labelledby="score-details-title"><div class="score-details-panel"><header class="score-details-header"><h2 id="score-details-title">Historial de manos</h2><button id="close-score-details" type="button" aria-label="Cerrar detalle"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></header><p id="score-session-score" class="session-score"></p><div id="score-details-content"></div><button id="dismiss-score-details" class="score-details-dismiss" type="button">Cerrar</button></div></dialog>
+-    <dialog id="account-panel" class="account-overlay" aria-labelledby="account-title"><div class="account-card"><button id="account-close" class="account-close" type="button" aria-label="Cerrar cuenta">×</button><h2 id="account-title">Mi cuenta</h2><div id="account-menu"><div class="player-account-summary"><strong id="player-account-name"></strong><span><b id="player-account-balance">—</b> créditos disponibles</span></div><button id="player-history" class="button primary" type="button">Mis estadísticas</button><button id="account-change-name" class="button secondary" type="button">Cambiar nombre de usuario</button><button id="account-logout" class="button secondary" type="button">Cerrar sesión</button><button id="account-delete" class="button secondary" type="button">Eliminar mi cuenta</button><button id="account-report" class="report-link" type="button">Reportar un problema</button></div><form id="account-edit" hidden><label for="account-name">Nombre de usuario</label><input id="account-name" maxlength="18" pattern="[A-Za-zÁÉÍÓÚÜÑáéíóúüñ0-9._\-]{1,18}" title="Letras, números, guion, guion bajo o punto. Sin espacios." autocomplete="nickname" required><button id="account-save" class="button primary" type="submit">Guardar nombre de usuario</button><button id="account-edit-back" class="button secondary" type="button">Volver</button></form><div id="account-delete-confirm" hidden><h3>¿Eliminar tu cuenta?</h3><p>Se eliminarán tu cuenta, nombre, créditos, estadísticas y reportes. Las partidas compartidas quedarán sin tu identidad. Esta acción es permanente.</p><p>Volvé al lobby y cerrá tus mesas antes de continuar. Te pediremos verificar tu identidad con Google o Apple.</p><button id="account-delete-submit" class="button primary" type="button">Eliminar definitivamente</button><button id="account-delete-back" class="button secondary" type="button">Cancelar</button></div><p id="account-status" role="status" aria-live="polite"></p></div></dialog>
++    <dialog id="account-panel" class="account-overlay" aria-labelledby="account-title"><div class="account-card"><button id="account-close" class="account-close" type="button" aria-label="Cerrar cuenta">×</button><h2 id="account-title">Mi cuenta</h2><div id="account-menu"><div class="player-account-summary"><strong id="player-account-name"></strong><span><b id="player-account-balance">—</b> créditos disponibles</span></div><button id="player-history" class="button primary" type="button">Mis estadísticas</button><button id="account-change-name" class="button secondary" type="button">Cambiar nombre de usuario</button><button id="account-logout" class="button secondary" type="button">Cerrar sesión</button><button id="account-delete" class="button secondary" type="button">Eliminar mi cuenta</button><button id="account-report" class="report-link" type="button">Reportar un problema</button><nav class="legal-links" aria-label="Información legal y ayuda"><a href="./privacidad.html">Privacidad</a><a href="./soporte.html">Soporte</a></nav></div><form id="account-edit" hidden><label for="account-name">Nombre de usuario</label><input id="account-name" maxlength="18" pattern="[A-Za-zÁÉÍÓÚÜÑáéíóúüñ0-9._\-]{1,18}" title="Letras, números, guion, guion bajo o punto. Sin espacios." autocomplete="nickname" required><button id="account-save" class="button primary" type="submit">Guardar nombre de usuario</button><button id="account-edit-back" class="button secondary" type="button">Volver</button></form><div id="account-delete-confirm" hidden><h3>¿Eliminar tu cuenta?</h3><p>Se eliminarán tu cuenta, nombre, créditos, estadísticas y reportes. Las partidas compartidas quedarán sin tu identidad. Esta acción es permanente.</p><p>Volvé al lobby y cerrá tus mesas antes de continuar. Te pediremos verificar tu identidad con Google o Apple.</p><button id="account-delete-submit" class="button primary" type="button">Eliminar definitivamente</button><button id="account-delete-back" class="button secondary" type="button">Cancelar</button></div><p id="account-status" role="status" aria-live="polite"></p></div></dialog>
+     <script type="module" src="./app.js?v=20261011-reportclose63"></script>
+   <dialog id="join-credit-dialog" class="credit-join-dialog"><form id="join-credit-form"><button id="join-credit-close" type="button" class="icon-button" aria-label="Cerrar">×</button><h2>Entrar a la mesa</h2><label id="join-credit-password-row" for="join-credit-password" hidden>Clave de la mesa<span class="password-field"><input id="join-credit-password" type="password" maxlength="64" autocomplete="off" /><button type="button" class="password-eye" data-password-toggle="join-credit-password" aria-label="Mostrar clave" aria-pressed="false" aria-controls="join-credit-password"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="eye-slash" d="m3 3 18 18"/></svg></button></span></label><p id="join-credit-error" role="alert"></p><button id="join-credit-submit" type="submit" class="button primary">Entrar</button></form></dialog>
+ <dialog id="abandon-dialog" class="credit-join-dialog" aria-labelledby="abandon-title"><h2 id="abandon-title">¿Querés abandonar la partida?</h2><p id="abandon-error" role="alert"></p><div class="abandon-actions"><button id="abandon-cancel" type="button" class="button secondary">Cancelar</button><button id="abandon-accept" type="button" class="button primary">Aceptar</button></div></dialog>
+diff --git a/legal.css b/legal.css
+new file mode 100644
+index 0000000..9a6184f
+--- /dev/null
++++ b/legal.css
+@@ -0,0 +1 @@
++:root{color-scheme:dark;--bg:#0d2119;--panel:#142d22;--ink:#f7f3e9;--muted:#b1b9ae;--gold:#e4c77f;--line:#ffffff20}*{box-sizing:border-box}body{margin:0;min-width:320px;min-height:100vh;background:radial-gradient(ellipse at 50% 0,#1b402e,var(--bg) 65%);color:var(--ink);font:16px/1.7 'DM Sans',system-ui,sans-serif}.page{width:min(760px,100% - 32px);margin:0 auto;padding:28px 0 56px}.top{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:6px 0 24px;border-bottom:1px solid var(--line)}.brand{color:var(--gold);font-size:14px;font-weight:700;letter-spacing:.12em;text-decoration:none;text-transform:uppercase}.top nav{display:flex;gap:16px;font-size:14px}.top nav a,.back,.contact{color:var(--gold);text-underline-offset:4px}.eyebrow{margin:32px 0 8px;color:var(--gold);font-size:12px;font-weight:700;letter-spacing:.14em;text-transform:uppercase}h1,h2{line-height:1.2}h1{margin:0 0 12px;font-size:clamp(34px,8vw,48px);letter-spacing:-.035em}h2{margin:32px 0 8px;font-size:21px}p,li{color:var(--muted)}p{margin:10px 0}ul{padding-left:22px}.updated{margin-top:0;font-size:14px}.card{margin:24px 0;padding:20px 22px;border:1px solid var(--line);border-radius:16px;background:#ffffff08}.card h2{margin:0 0 8px}.footer{margin-top:36px;padding-top:20px;border-top:1px solid var(--line);font-size:13px;color:var(--muted)}a{color:var(--gold)}@media(max-width:480px){.top{align-items:flex-start;flex-direction:column}.top nav{gap:12px}.card{padding:16px}}
+diff --git a/privacidad.html b/privacidad.html
+new file mode 100644
+index 0000000..d17172b
+--- /dev/null
++++ b/privacidad.html
+@@ -0,0 +1,47 @@
++<!doctype html>
++<html lang="es">
++<head>
++  <meta charset="utf-8">
++  <meta name="viewport" content="width=device-width, initial-scale=1">
++  <meta name="theme-color" content="#10291f">
++  <meta name="description" content="Política de privacidad de Truco Uruguayo: datos utilizados, Firebase, conservación y eliminación de cuentas.">
++  <title>Política de privacidad — Truco Uruguayo</title>
++  <link rel="icon" href="./favicon.svg" type="image/svg+xml">
++  <link rel="stylesheet" href="./legal.css">
++  <link rel="preconnect" href="https://fonts.googleapis.com">
++  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
++  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
++</head>
++<body><main class="page">
++  <header class="top"><a class="brand" href="./">Truco Uruguayo</a><nav aria-label="Páginas"><a href="./privacidad.html" aria-current="page">Privacidad</a><a href="./soporte.html">Soporte</a></nav></header>
++  <p class="eyebrow">Tus datos, explicados claramente</p>
++  <h1>Política de privacidad</h1>
++  <p class="updated">Última actualización: 13 de octubre de 2026</p>
++  <p>Esta política describe cómo se usan los datos cuando jugás Truco Uruguayo, una aplicación para jugar al truco en línea. La aplicación es operada por el desarrollador de Truco Uruguayo (“nosotros”).</p>
++
++  <h2>Datos que usamos</h2>
++  <ul>
++    <li><strong>Cuenta e inicio de sesión:</strong> identificador de cuenta de Firebase y datos que comparte el proveedor con el que iniciás sesión, Google o Apple, como identificadores del proveedor y, cuando están disponibles, correo electrónico y nombre. El nombre de jugador que elegís también se guarda en el perfil.</li>
++    <li><strong>Juego:</strong> mesas y partidas, cartas y acciones necesarias para jugar, resultados, marcador, revancha y movimientos de créditos virtuales. Las partidas compartidas pueden conservar resultados sin asociarlos a tu identidad después de que eliminás la cuenta.</li>
++    <li><strong>Chat y preferencias:</strong> mensajes que enviás en el chat de una partida y la preferencia de silenciar el chat del rival. El chat está disponible durante la partida.</li>
++    <li><strong>Soporte:</strong> el mensaje que enviás al reportar un problema, tu identificador y nombre de jugador, la fecha y, si corresponde, los identificadores de la partida para investigarlo.</li>
++    <li><strong>Actividad técnica:</strong> identificador de cuenta, sesión, hora y fecha de actividad para mantener la presencia en línea y generar métricas de uso. La app también puede guardar localmente preferencias técnicas necesarias para recordar tu nombre de jugador.</li>
++  </ul>
++
++  <h2>Para qué usamos los datos</h2>
++  <p>Usamos estos datos para autenticarte, mostrar tu perfil, operar partidas multijugador, mantener el marcador y los créditos virtuales, habilitar el chat, prevenir abusos, responder reportes, mantener la seguridad y el funcionamiento del servicio, y entender el uso general de la app.</p>
++
++  <h2>Firebase y proveedores de acceso</h2>
++  <p>La app usa Firebase Authentication para iniciar sesión, Realtime Database para perfiles y datos de juego, y Cloud Functions para procesar acciones, reportes y tareas de servicio. Firebase es provisto por Google. Google y Apple procesan los datos necesarios para autenticarte conforme a sus propias políticas. Firebase puede procesar datos técnicos como dirección IP e información del navegador o dispositivo para prestar y proteger el servicio. Los datos pueden procesarse en los lugares donde operan estos proveedores.</p>
++  <p>No usamos Firebase Analytics, publicidad personalizada ni Firebase Storage en la versión actual de la app.</p>
++
++  <h2>Conservación y eliminación</h2>
++  <p>Conservamos la información mientras sea necesaria para operar tu cuenta y las funciones del juego. Los registros de actividad diaria se mantienen por una ventana móvil de 30 días; las sesiones de presencia inactiva se limpian automáticamente. Los reportes se conservan hasta que se eliminan junto con la cuenta asociada o dejan de ser necesarios para atender el problema.</p>
++  <p>Podés iniciar la eliminación desde <strong>Mi cuenta → Eliminar mi cuenta</strong>. Se te pedirá volver a autenticarte con Google o Apple. Al completar la solicitud, se elimina el acceso de la cuenta, el perfil, el nombre de usuario, los reportes personales y las mesas activas; los registros compartidos de partidas y créditos se desvinculan de tu identidad y pueden conservarse de forma anonimizada para mantener la integridad del juego y la contabilidad. Si tenés una mesa activa, primero tendrás que cerrarla.</p>
++
++  <h2>Seguridad y cambios</h2>
++  <p>Usamos Firebase y sus controles de seguridad para proteger los datos, incluido el cifrado HTTPS durante el transporte. Ningún servicio en línea puede garantizar seguridad absoluta. Si actualizamos esta política, publicaremos la nueva versión en esta página con su fecha.</p>
++
++  <section class="card"><h2>Consultas de privacidad</h2><p>Para hacer una consulta, desde la app abrí <strong>Mi cuenta → Reportar un problema</strong> y seleccioná el motivo correspondiente. También podés ver las opciones en la página de <a href="./soporte.html">Soporte</a>.</p></section>
++  <footer class="footer">Truco Uruguayo · <a href="./soporte.html">Soporte</a></footer>
++</main></body></html>
+diff --git a/scripts/build-mobile.cjs b/scripts/build-mobile.cjs
+index 8ec7210..1524c87 100644
+--- a/scripts/build-mobile.cjs
++++ b/scripts/build-mobile.cjs
+@@ -27,6 +27,7 @@ const root = path.resolve(__dirname, '..');
+   const nativeHtml = path.join(root,'www/index.html');
+   await fs.writeFile(nativeHtml,(await fs.readFile(nativeHtml,'utf8')).replace('viewport-fit=cover','viewport-fit=auto'));
+   await fs.copyFile(path.join(root,'favicon.svg'), path.join(root,'www/favicon.svg'));
++  await Promise.all(['privacidad.html','soporte.html','legal.css'].map(file=>fs.copyFile(path.join(root,file),path.join(root,'www',file))));
+   // CSS dynamically selects card images; retain their original bytes and paths.
+   await fs.cp(path.join(root,'assets'), path.join(root,'www/assets'), { recursive: true });
+ })().catch(error => { console.error(error); process.exitCode = 1; });
+diff --git a/soporte.html b/soporte.html
+new file mode 100644
+index 0000000..8e9cdf3
+--- /dev/null
++++ b/soporte.html
+@@ -0,0 +1,24 @@
++<!doctype html>
++<html lang="es">
++<head>
++  <meta charset="utf-8">
++  <meta name="viewport" content="width=device-width, initial-scale=1">
++  <meta name="theme-color" content="#10291f">
++  <meta name="description" content="Ayuda y soporte para Truco Uruguayo.">
++  <title>Soporte — Truco Uruguayo</title>
++  <link rel="icon" href="./favicon.svg" type="image/svg+xml">
++  <link rel="stylesheet" href="./legal.css">
++  <link rel="preconnect" href="https://fonts.googleapis.com">
++  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
++  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
++</head>
++<body><main class="page">
++  <header class="top"><a class="brand" href="./">Truco Uruguayo</a><nav aria-label="Páginas"><a href="./privacidad.html">Privacidad</a><a href="./soporte.html" aria-current="page">Soporte</a></nav></header>
++  <p class="eyebrow">Estamos para ayudarte</p>
++  <h1>Soporte</h1>
++  <p>Si encontraste un problema en una partida o necesitás ayuda con tu cuenta, podés enviarnos un reporte desde la app.</p>
++  <section class="card"><h2>Cómo contactarnos desde la app</h2><ol><li>Iniciá sesión y abrí <strong>Mi cuenta</strong>, o usá <strong>Reportar un problema</strong> en el lobby.</li><li>Contanos qué ocurrió y, si aplica, indicá la mesa o partida.</li><li>El reporte llegará al equipo de soporte para su revisión.</li></ol><p>El reporte incluye tu identificador y nombre de jugador y puede incluir datos de la partida para poder investigar el caso. No incluyas contraseñas ni datos de pago.</p></section>
++  <section class="card"><h2>¿No podés entrar a la app?</h2><p>Escribinos a <a class="contact" href="mailto:contacto.trucouruguayo@gmail.com">contacto.trucouruguayo@gmail.com</a>. También podés consultar nuestra <a href="./privacidad.html">Política de privacidad</a>.</p></section>
++  <section class="card"><h2>Eliminar tu cuenta</h2><p>Desde la app, abrí <strong>Mi cuenta → Eliminar mi cuenta</strong> y seguí los pasos de verificación. Consultá la <a href="./privacidad.html">Política de privacidad</a> para saber qué datos se eliminan y qué registros pueden quedar anonimizados.</p></section>
++  <footer class="footer">Truco Uruguayo · <a href="./privacidad.html">Política de privacidad</a></footer>
++</main></body></html>
+diff --git a/style.css b/style.css
+index eed1848..f170593 100644
+--- a/style.css
++++ b/style.css
+@@ -1532,6 +1532,7 @@ html,body,#app{touch-action:pan-x pan-y}
+ 
+ /* Account history and problem reporting */
+ .report-link{appearance:none;background:transparent;border:0;color:var(--gold);font:inherit;font-size:13px;text-decoration:underline;padding:10px;cursor:pointer;touch-action:manipulation}
++.legal-links{display:flex;justify-content:center;gap:18px;margin:4px auto 0;font-size:12px}.legal-links a{color:var(--muted);text-underline-offset:3px}.legal-links a:hover{color:var(--gold)}
+ #lobby-report{display:block;margin-top:auto;align-self:center}
+ #match-report{display:block;margin:10px auto 0}
+ .player-account-summary{display:flex;flex-direction:column;gap:6px;padding:16px;background:rgba(255,255,255,.04);border:1px solid var(--line);border-radius:14px;margin-bottom:8px}

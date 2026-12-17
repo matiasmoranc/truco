@@ -1,0 +1,77 @@
+<!doctype html>
+<!-- Maqueta local: Mis estadísticas con la pestaña Contra amigos. No se publica. -->
+<html lang="es"><head><meta charset="utf-8">
+<title>Estadísticas contra amigos</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@500;600;700;800;900&family=Playfair+Display:wght@700&display=swap" rel="stylesheet">
+<style>
+:root{--gold:#e8c983;--ink:#f7f3e9;--muted:#a9b8ad;--card:#0f3529;--line:#e8c98333;--green:#4dd99b;--red:#ef5350}
+*{box-sizing:border-box;margin:0}
+body{width:940px;height:960px;font-family:'DM Sans',sans-serif;color:var(--ink);background:#071a13;display:flex;flex-direction:column;align-items:center;padding:28px 0}
+h1.page{font-family:'Playfair Display',serif;color:var(--gold);font-size:32px}
+p.page{color:var(--muted);margin:6px 0 20px;font-size:15px}
+.row{display:flex;gap:30px;align-items:flex-start}
+.col h2{font-size:15px;color:var(--gold);margin:0 0 10px;text-align:center}
+.col h2 small{display:block;font-size:12px;color:var(--muted);font-weight:600}
+.phone{width:375px;height:740px;border-radius:40px;border:9px solid #000;overflow:hidden;position:relative;background:#04120d;box-shadow:0 30px 70px #000a}
+.card{position:absolute;inset:40px 14px 40px;background:radial-gradient(120% 70% at 50% 0%,#1b4a38 0%,#0f3024 60%,#0a241b 100%);border:1px solid #e8c98355;border-radius:24px;padding:20px 16px;display:flex;flex-direction:column;gap:14px}
+.card h3{font-size:24px;font-weight:900;text-align:center}
+.close{position:absolute;right:14px;top:14px;width:34px;height:34px;border-radius:50%;border:1px solid var(--line);display:grid;place-items:center;color:var(--muted);font-size:18px}
+.tabs{display:flex;background:#0b2a20;border:1px solid var(--line);border-radius:14px;padding:4px}
+.tabs span{flex:1;text-align:center;padding:9px;border-radius:10px;font-weight:800;font-size:14px;color:var(--muted)}
+.tabs span.on{background:var(--gold);color:#2b2208}
+.tabs span.tap{position:relative}
+.finger{position:absolute;right:30px;top:-4px;width:42px;height:42px;border-radius:50%;background:#ffffff40;border:2px solid #fff9;box-shadow:0 0 0 10px #ffffff18}
+.stats{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 6px;text-align:center}
+.stat strong{display:block;font-size:26px;font-weight:900}
+.stat small{font-size:11px;color:var(--muted);font-weight:700}
+.note{font-size:13px;color:var(--muted);text-align:center;line-height:1.4}
+.sum{display:flex;gap:8px}
+.sum div{flex:1;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px;text-align:center}
+.sum b{display:block;font-size:20px;font-weight:900}.sum small{font-size:11px;color:var(--muted);font-weight:700}
+.sort{display:flex;justify-content:space-between;font-size:11px;color:var(--muted);font-weight:900;letter-spacing:.08em}
+.sort em{font-style:normal;color:var(--gold);letter-spacing:0;font-size:12px}
+.list{display:flex;flex-direction:column;gap:8px}
+.f{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:14px;background:#0b2a20;border:1px solid var(--line)}
+.av{width:40px;height:40px;border-radius:50%;border:2px solid var(--gold);background:#0f3529 center/cover;flex:none}
+.who{flex:1;min-width:0}
+.who b{font-size:14px;display:block}
+.who small{font-size:11px;color:var(--muted);font-weight:700}
+.mini{height:6px;border-radius:6px;background:#ef5350aa;overflow:hidden;margin-top:5px}
+.mini span{display:block;height:100%;background:var(--green)}
+.score{text-align:right;font-weight:900;font-size:16px;min-width:58px}
+.score small{display:block;font-size:10px;font-weight:800}
+.up{color:#9ff0c8}.down{color:#ffb3b1}.even{color:#e7dfcb}
+.chev{color:var(--gold);font-size:16px}
+</style></head><body>
+<h1 class="page">Mis estadísticas · contra amigos</h1>
+<p class="page">Una pestaña nueva en Mis estadísticas · tocás un amigo y se abre la misma ficha que en Amigos</p>
+<div class="row">
+ <div class="col"><h2>1. Mis estadísticas<small>como hoy, con dos pestañas arriba</small></h2>
+  <div class="phone"><div class="card"><span class="close">×</span>
+   <h3>Mis estadísticas</h3>
+   <div class="tabs"><span class="on">General</span><span class="tap">Contra amigos<i class="finger"></i></span></div>
+   <div class="stats">
+    <div class="stat"><strong>48</strong><small>Partidas ganadas</small></div>
+    <div class="stat"><strong>31</strong><small>Partidas perdidas</small></div>
+    <div class="stat"><strong>61%</strong><small>Porcentaje de victorias</small></div>
+   </div>
+   <p class="note">Tocá <b style="color:var(--gold)">Contra amigos</b> para ver cómo te va con cada uno.</p>
+  </div></div></div>
+
+ <div class="col"><h2>2. Contra amigos<small>todos tus amigos con los que jugaste</small></h2>
+  <div class="phone"><div class="card"><span class="close">×</span>
+   <h3>Mis estadísticas</h3>
+   <div class="tabs"><span>General</span><span class="on">Contra amigos</span></div>
+   <div class="sum"><div><b>38</b><small>partidas con amigos</small></div><div><b class="up">22 – 16</b><small>ganadas – perdidas</small></div></div>
+   <div class="sort">CON QUIÉN JUGÁS MÁS <em>Ordenar ▾</em></div>
+   <div class="list">
+    <div class="f"><span class="av" style="background-image:url(assets/profile/bandera.webp)"></span><div class="who"><b>Caro.Suarez</b><small>20 partidas · última ayer</small><div class="mini"><span style="width:60%"></span></div></div><div class="score up">12 – 8<small>vas ganando</small></div><span class="chev">›</span></div>
+    <div class="f"><span class="av" style="background-image:url(assets/profile/mate.webp)"></span><div class="who"><b>Fede.Rocha</b><small>10 partidas · hace 3 días</small><div class="mini"><span style="width:50%"></span></div></div><div class="score even">5 – 5<small>parejos</small></div><span class="chev">›</span></div>
+    <div class="f"><span class="av" style="background-image:url(assets/profile/escudo.webp)"></span><div class="who"><b>Nacho_P</b><small>9 partidas · hace 1 semana</small><div class="mini"><span style="width:33%"></span></div></div><div class="score down">3 – 6<small>vas perdiendo</small></div><span class="chev">›</span></div>
+    <div class="f"><span class="av" style="background-image:url(assets/profile/espada.webp)"></span><div class="who"><b>Lu_Gonzalez</b><small>2 partidas · hace 2 semanas</small><div class="mini"><span style="width:100%"></span></div></div><div class="score up">2 – 0<small>vas ganando</small></div><span class="chev">›</span></div>
+   </div>
+   <p class="note" style="margin-top:auto">Las partidas 2 vs 2 cuentan contra un amigo cuando jugó en el equipo rival.</p>
+  </div></div></div>
+</div>
+</body></html>

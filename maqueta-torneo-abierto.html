@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Maqueta torneo abierto</title>
+<!-- Maqueta local: la pantalla real del torneo abierto con datos inventados, sin Firebase. No se publica. -->
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="./style.css"><link rel="stylesheet" href="./tournament-view.css?v=x2">
+</head><body>
+<button id="tournament-entry" class="vlobby tourney-entry" hidden><b class="vlobby-title">Torneo</b><span class="vlobby-new">PRIVADO</span></button>
+<section class="view tournament-view active" id="tournament-view">
+ <header class="topbar"><button class="icon-button back-navigation" id="tournament-back">←</button><h1 class="tourney-title">Torneo</h1><span></span></header>
+ <div id="tournament-body" class="tourney-body"></div>
+</section>
+<script type="module">
+import {installTournamentScreen} from './tournament-ui.js?v=x2';
+const q=new URLSearchParams(location.search),uid=q.get('uid')||'u0',now=Date.now();
+const t={kind:'open',name:'Torneo Abierto de la Noche',status:'playing',startsAt:now-20*60000,closesAt:now+40*60000,duration:60,targetPoints:20,winsNeeded:4,daily:true,prize:'Vale de $U 500',showRules:true,rules:'Partidas a 20 puntos. Ganá 4 seguidas y salís campeón.',
+ streaks:{u0:{name:'Mati93',wins:2},u1:{name:'Fede',wins:3},u2:{name:'Lu',wins:0},u3:{name:'Caro',wins:1}},champions:{u9:{name:'Pinar',at:now-5*60000},u8:{name:'Gonza',at:now-2*60000}}};
+if(q.get('s')==='antes'){t.status='open';t.startsAt=now+2*3600000;t.closesAt=t.startsAt+3600000;}
+if(q.get('s')==='campeon')t.champions.u0={name:'Mati93',at:now};
+const tables={AAAA1:{host:{uid:'u1',name:'Fede'},status:'waiting',online:true,at:now-60000},AAAA2:{host:{uid:'u3',name:'Caro'},status:'waiting',online:true,at:now-30000},AAAA3:{host:{uid:'u2',name:'Lu'},guest:{uid:'u7',name:'Juan'},status:'playing',online:true,at:now}};
+if(q.get('s')==='mia')tables.AAAA4={host:{uid:'u0',name:'Mati93'},status:'waiting',online:true,at:now};
+const db={['myTournaments/'+uid]:null,'tournamentSection/everyone':true,['tournamentViewers/'+uid]:null,publicTournaments:{t1:'playing'},'tournaments/t1':t,'tournamentTables/t1':tables,tournamentChampions:{}};
+const $=id=>document.getElementById(id);
+const screen=installTournamentScreen({document,$,showView(){},services:async()=>({db:{},ref:(d,p)=>p,onValue:(p,cb)=>{cb({val:()=>db[p]??null,exists:()=>db[p]!=null});return()=>{};}}),
+ getState:()=>({uid}),api:async()=>({}),toast:m=>console.log(m),enterMatch:async c=>console.log('Entrar a '+c),hostOpen:async tid=>console.log('Abrir mesa '+tid),
+ liveTables:()=>({watchTable(){return()=>{};},closeTable(){}})});
+await screen.follow();screen.open('t1');
+</script>
+</body></html>

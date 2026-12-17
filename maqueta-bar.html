@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>Maqueta BAR</title>
+<style>
+html,body{margin:0;background:#0b1712;font-family:"Segoe UI",system-ui,sans-serif}
+svg{display:block}
+</style></head><body>
+<svg id="s" width="1600" height="1000" viewBox="0 0 1600 1000" xmlns="http://www.w3.org/2000/svg"></svg>
+<script>
+const S=document.getElementById('s');let out='';
+const add=s=>out+=s;
+// ---------- defs ----------
+add(`<defs>
+<pattern id="planks" width="120" height="34" patternUnits="userSpaceOnUse">
+ <rect width="120" height="34" fill="#6b4528"/>
+ <rect y="0" width="120" height="16" fill="#734b2c"/>
+ <path d="M0 16.5H120M0 33.5H120" stroke="#4a2e19" stroke-width="1.5"/>
+ <path d="M70 0V16M20 17V34M100 17V34" stroke="#4a2e19" stroke-width="1.5"/>
+ <path d="M8 6c20 2 40-2 55 1M80 25c12 1 22-1 35 1" stroke="#7e5634" stroke-width="1" fill="none"/>
+</pattern>
+<radialGradient id="lamp" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#ffd98a" stop-opacity=".38"/><stop offset=".55" stop-color="#ffcf70" stop-opacity=".12"/><stop offset="1" stop-color="#ffcf70" stop-opacity="0"/></radialGradient>
+<radialGradient id="vig" cx="50%" cy="55%" r="70%"><stop offset=".55" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".55"/></radialGradient>
+<linearGradient id="wood" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9a6a3e"/><stop offset="1" stop-color="#7a4f2b"/></linearGradient>
+<linearGradient id="felt" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1f6b47"/><stop offset="1" stop-color="#14523a"/></linearGradient>
+<linearGradient id="counter" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8d5a32"/><stop offset="1" stop-color="#5c3a1f"/></linearGradient>
+<filter id="sh" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="6" stdDeviation="6" flood-color="#000" flood-opacity=".45"/></filter>
+<filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+<clipPath id="scene"><rect x="0" y="0" width="1080" height="1000"/></clipPath>
+</defs>`);
+
+// ---------- helpers ----------
+function chair(x,y,a,free){
+ return `<g transform="translate(${x},${y}) rotate(${a})">
+  ${free?`<rect x="-30" y="-24" width="60" height="58" rx="14" fill="none" stroke="#f3cf73" stroke-width="3" filter="url(#glow)" opacity=".95"/>`:''}
+  <rect x="-23" y="-17" width="46" height="40" rx="9" fill="#4e3018" filter="url(#sh)"/>
+  <rect x="-20" y="-14" width="40" height="32" rx="7" fill="#6a4122"/>
+  <rect x="-24" y="18" width="48" height="10" rx="5" fill="#3e2512"/>
+  ${free?`<text x="0" y="8" text-anchor="middle" font-size="20" font-weight="800" fill="#f3cf73" transform="rotate(${-a})">+</text>`:''}
+ </g>`;
+}
+function person(x,y,a,shirt,hair,skin,opts={}){
+ const cards=opts.cards!==false;
+ return `<g transform="translate(${x},${y}) rotate(${a})">
+  <ellipse cx="0" cy="4" rx="25" ry="16" fill="${shirt}" filter="url(#sh)"/>
+  <path d="M-21 -2 Q-24 -18 -13 -28" stroke="${shirt}" stroke-width="11" stroke-linecap="round" fill="none"/>
+  <path d="M21 -2 Q24 -18 13 -28" stroke="${shirt}" stroke-width="11" stroke-linecap="round" fill="none"/>
+  <circle cx="-12" cy="-30" r="6" fill="${skin}"/><circle cx="12" cy="-30" r="6" fill="${skin}"/>
+  ${cards?`<g transform="translate(0,-36)"><rect x="-15" y="-14" width="13" height="19" rx="2" fill="#f7f1e3" stroke="#8a2b2b" stroke-width="1.5" transform="rotate(-14)"/><rect x="-6" y="-16" width="13" height="19" rx="2" fill="#f7f1e3" stroke="#8a2b2b" stroke-width="1.5"/><rect x="3" y="-14" width="13" height="19" rx="2" fill="#f7f1e3" stroke="#8a2b2b" stroke-width="1.5" transform="rotate(14)"/></g>`:''}
+  ${opts.mate?`<g transform="translate(26,-14)"><ellipse cx="0" cy="0" rx="8" ry="8" fill="#6b3b1d"/><ellipse cx="0" cy="0" rx="5" ry="5" fill="#4d7a2a"/><rect x="-1.5" y="-14" width="3" height="14" fill="#c9c9c9"/></g>`:''}
+  <circle cx="0" cy="0" r="14" fill="${skin}"/>
+  <path d="M-14 1 A14 14 0 0 1 14 1 Q12 13 0 14 Q-12 13 -14 1Z" fill="${hair}" transform="rotate(180)"/>
+  ${opts.robot?`<rect x="-13" y="-12" width="26" height="24" rx="6" fill="#b9c4cc"/><rect x="-9" y="-7" width="18" height="8" rx="3" fill="#2e3b44"/><circle cx="-4" cy="-3" r="2" fill="#7ff0ff"/><circle cx="4" cy="-3" r="2" fill="#7ff0ff"/><line x1="0" y1="-12" x2="0" y2="-19" stroke="#b9c4cc" stroke-width="2"/><circle cx="0" cy="-20" r="3" fill="#ff6b6b"/>`:''}
+ </g>`;
+}
+function tag(x,y,txt,col='#0f2a1f',fg='#f1e6c8'){
+ const w=txt.length*7.3+18;
+ return `<g><rect x="${x-w/2}" y="${y-11}" width="${w}" height="22" rx="11" fill="${col}" stroke="rgba(243,207,115,.45)"/><text x="${x}" y="${y+4.5}" text-anchor="middle" font-size="12.5" font-weight="600" fill="${fg}">${txt}</text></g>`;
+}
+function playedCard(x,y,r,label,suitCol){
+ return `<g transform="translate(${x},${y}) rotate(${r})"><rect x="-10" y="-14" width="20" height="28" rx="3" fill="#f7f1e3" stroke="#333" stroke-width=".8"/><text x="0" y="5" text-anchor="middle" font-size="11" font-weight="800" fill="${suitCol}">${label}</text></g>`;
+}
+function badge(x,y,txt,bg,fg){
+ const w=txt.length*7.6+22;
+ return `<g filter="url(#sh)"><rect x="${x-w/2}" y="${y-14}" width="${w}" height="28" rx="14" fill="${bg}"/><text x="${x}" y="${y+5}" text-anchor="middle" font-size="13.5" font-weight="800" fill="${fg}">${txt}</text></g>`;
+}
+function lamp(x,y,r){return `<circle cx="${x}" cy="${y}" r="${r}" fill="url(#lamp)"/>`}
+
+// table 1v1: players top & bottom
+function t1(x,y,o){
+ let g=lamp(x,y,170);
+ g+=chair(x,y-82,180,o.free||o.freeTop)+chair(x,y+82,0,o.free);
+ g+=`<g filter="url(#sh)"><rect x="${x-70}" y="${y-52}" width="140" height="104" rx="16" fill="url(#wood)"/><rect x="${x-60}" y="${y-42}" width="120" height="84" rx="10" fill="url(#felt)"/></g>`;
+ if(o.top) g+=person(x,y-74,180,...o.top);
+ if(o.bot) g+=person(x,y+74,0,...o.bot);
+ if(o.cards){g+=playedCard(x-16,y-6,-12,'1⚔','#2b4a8a')+playedCard(x+14,y+4,10,'7🪙','#a07a10');
+  g+=`<g transform="translate(${x+42},${y-24})"><rect x="-9" y="-13" width="18" height="26" rx="3" fill="#8a2b2b" stroke="#f1e6c8" stroke-width="1"/></g>`;}
+ if(o.mazo) g+=`<g transform="translate(${x},${y})"><rect x="-11" y="-15" width="22" height="30" rx="3" fill="#8a2b2b" stroke="#f1e6c8" stroke-width="1.2"/><rect x="-9" y="-13" width="22" height="30" rx="3" fill="#8a2b2b" stroke="#f1e6c8" stroke-width="1.2"/></g>`;
+ return g;
+}
+// table 2v2: four seats
+function t2(x,y,o){
+ let g=lamp(x,y,210);
+ const F=o.free;
+ g+=chair(x,y-100,180,F)+chair(x,y+100,0,F)+chair(x-100,y,90,F)+chair(x+100,y,-90,F);
+ g+=`<g filter="url(#sh)"><rect x="${x-74}" y="${y-74}" width="148" height="148" rx="20" fill="url(#wood)"/><rect x="${x-63}" y="${y-63}" width="126" height="126" rx="13" fill="url(#felt)"/></g>`;
+ if(o.p){g+=person(x,y-92,180,...o.p[0])+person(x+92,y,-90,...o.p[1])+person(x,y+92,0,...o.p[2])+person(x-92,y,90,...o.p[3]);}
+ if(o.cards){g+=playedCard(x-14,y-18,-8,'3🍷','#8a2b2b')+playedCard(x+18,y-4,14,'12⚔','#2b4a8a')+playedCard(x-4,y+18,4,'2🪵','#4f7a2b');}
+ if(o.mazo) g+=`<g transform="translate(${x},${y})"><rect x="-11" y="-15" width="22" height="30" rx="3" fill="#8a2b2b" stroke="#f1e6c8" stroke-width="1.2"/></g>`;
+ return g;
+}
+function callout(x1,y1,x2,y2,title,sub,col){
+ const w=Math.max(title.length*8.2,sub.length*6.6)+26;
+ return `<g><path d="M${x1} ${y1} L${x2} ${y2}" stroke="${col}" stroke-width="2" stroke-dasharray="4 4"/><circle cx="${x1}" cy="${y1}" r="4" fill="${col}"/>
+ <g filter="url(#sh)"><rect x="${x2-w/2}" y="${y2-22}" width="${w}" height="46" rx="10" fill="#0d1f17" stroke="${col}" stroke-width="1.5"/>
+ <text x="${x2}" y="${y2-3}" text-anchor="middle" font-size="14" font-weight="800" fill="${col}">${title}</text>
+ <text x="${x2}" y="${y2+15}" text-anchor="middle" font-size="11.5" fill="#cfd8d1">${sub}</text></g></g>`;
+}
+
+// ---------- scene ----------
+add(`<g clip-path="url(#scene)">`);
+add(`<rect width="1080" height="1000" fill="url(#planks)"/>`);
+// back wall + shelves
+add(`<rect x="0" y="0" width="1080" height="96" fill="#1d3b2c"/>
+<rect x="0" y="88" width="1080" height="8" fill="#12261c"/>`);
+for(let i=0;i<34;i++){const bx=40+i*30,hh=26+(i*7%14),cols=['#2f7a4a','#7a2f2f','#b58a2e','#3a5c8a','#6b4a2a','#9fbf6a'];add(`<rect x="${bx}" y="${78-hh}" width="14" height="${hh}" rx="4" fill="${cols[i%6]}" opacity=".9"/><rect x="${bx+4}" y="${70-hh}" width="6" height="10" fill="${cols[i%6]}"/>`)}
+add(`<rect x="0" y="76" width="1080" height="6" fill="#5c3a1f"/>`);
+// neon sign
+add(`<g filter="url(#glow)"><rect x="420" y="10" width="240" height="46" rx="12" fill="#0b1712" stroke="#f3cf73" stroke-width="2.5"/><text x="540" y="43" text-anchor="middle" font-size="28" font-weight="900" letter-spacing="6" fill="#ffd77a">BAR</text></g>`);
+// counter
+add(`<g filter="url(#sh)"><rect x="30" y="112" width="1020" height="62" rx="14" fill="url(#counter)"/><rect x="30" y="112" width="1020" height="12" rx="6" fill="#a8703f"/></g>`);
+// items on counter
+add(`<g transform="translate(150,140)"><ellipse rx="12" ry="12" fill="#6b3b1d"/><ellipse rx="8" ry="8" fill="#4d7a2a"/><rect x="-2" y="-20" width="4" height="20" fill="#cfcfcf"/></g>
+<g transform="translate(190,138)"><rect x="-8" y="-20" width="16" height="34" rx="6" fill="#c7c7c7"/><rect x="-6" y="-26" width="12" height="8" rx="3" fill="#333"/></g>
+<g transform="translate(640,142)"><circle r="11" fill="#e8d9a8" opacity=".85"/><circle r="8" fill="#c78a2a"/></g>
+<g transform="translate(870,140)"><rect x="-26" y="-12" width="52" height="24" rx="5" fill="#2a1a0e"/><text x="0" y="5" text-anchor="middle" font-size="11" fill="#7ff0a0" font-family="monospace">18 · 12</text></g>`);
+// stools with two people at counter
+add(chair(300,206,0,false)+person(300,198,180,'#3a5c8a','#2a1a10','#e0b48a',{cards:false,mate:true}));
+add(chair(380,206,0,false)+person(380,198,180,'#8a3a3a','#c58a3a','#f0c9a0',{cards:false}));
+add(tag(340,250,'charlando en la barra'));
+
+// ===== tables =====
+// 1. 1v1 playing
+add(t1(220,420,{top:['#7a2f2f','#2a1a10','#e0b48a'],bot:['#2f6a8a','#5a3a1a','#f0c9a0'],cards:true}));
+add(tag(220,318,'Martín')+tag(220,526,'Lucía'));
+add(badge(110,420,'18 – 12','#f3cf73','#2a1a0e'));
+// speech bubble
+add(`<g filter="url(#sh)"><path d="M300 330 h92 a10 10 0 0 1 10 10 v26 a10 10 0 0 1 -10 10 h-70 l-14 14 l2 -14 h-10 a10 10 0 0 1 -10 -10 v-26 a10 10 0 0 1 10 -10z" fill="#fff6dc"/><text x="346" y="360" text-anchor="middle" font-size="17" font-weight="900" fill="#8a2b2b">¡TRUCO!</text></g>`);
+// 2. 2v2 playing
+add(t2(560,440,{p:[['#2f7a4a','#1a1a1a','#d9a77a'],['#8a6a2f','#7a5a3a','#f0c9a0'],['#2f7a4a','#a06a2a','#f0c9a0'],['#8a6a2f','#2a1a10','#c58f63']],cards:true}));
+add(badge(560,316,'2 vs 2 · 9 – 21','#f3cf73','#2a1a0e'));
+add(`<g transform="translate(655,330)"><rect x="-34" y="-12" width="68" height="24" rx="12" fill="#0d1f17" stroke="#7ad0a0"/><text x="0" y="5" text-anchor="middle" font-size="12" font-weight="700" fill="#7ad0a0">👁 3 mirando</text></g>`);
+// 3. bot table
+add(t1(900,420,{bot:['#6a2f7a','#1a1a1a','#e0b48a'],cards:true}));
+add(person(900,346,180,'#4a5560','#4a5560','#b9c4cc',{robot:true}));
+add(tag(900,318,'🤖 Bot Pepe')+tag(900,526,'Ana'));
+add(badge(1010,420,'6 – 4','#f3cf73','#2a1a0e'));
+// 4. waiting for rival
+add(t1(220,760,{freeTop:true,bot:['#b5572f','#2a1a10','#f0c9a0'],mazo:true}));
+add(tag(220,866,'Sofi · esperando rival…','#3b2a10','#ffe1a0'));
+add(`<g transform="translate(220,640)"><rect x="-56" y="-14" width="112" height="28" rx="14" fill="#f3cf73"/><text x="0" y="5" text-anchor="middle" font-size="13" font-weight="800" fill="#2a1a0e">Sentate · 30 pts</text></g>`);
+// 5. free 1v1
+add(t1(520,780,{free:true,mazo:true}));
+add(`<g transform="translate(520,780)"><rect x="-58" y="-48" width="116" height="22" rx="11" fill="#0d1f17" opacity=".85"/><text x="0" y="-32" text-anchor="middle" font-size="12" font-weight="800" fill="#f3cf73">LIBRE · 1 vs 1</text></g>`);
+// 6. free 2v2
+add(t2(810,790,{free:true,mazo:true}));
+add(`<g transform="translate(810,790)"><rect x="-58" y="-56" width="116" height="22" rx="11" fill="#0d1f17" opacity=".85"/><text x="0" y="-40" text-anchor="middle" font-size="12" font-weight="800" fill="#f3cf73">LIBRE · 2 vs 2</text></g>`);
+// mozo bringing a table
+add(`<rect x="1040" y="560" width="40" height="150" fill="#2a1a0e"/><rect x="1046" y="566" width="34" height="138" fill="#3e2512"/>`);
+add(`<path d="M1040 650 C1015 650 1010 650 990 650" stroke="#f3cf73" stroke-width="2" stroke-dasharray="6 6" fill="none" opacity=".8"/>`);
+add(`<g transform="translate(985,650) scale(1.15)">
+ 
+ ${person(0,0,-90,'#f4f1ea','#1a1a1a','#e0b48a',{cards:false})}
+ <rect x="-82" y="-46" width="30" height="92" rx="7" fill="url(#wood)" filter="url(#sh)"/><rect x="-78" y="-40" width="22" height="80" rx="5" fill="url(#felt)"/>
+ <rect x="-14" y="10" width="28" height="7" rx="3" fill="#111"/>
+</g>`);
+add(tag(985,700,'Mozo','#f4f1ea','#1a1a1a'));
+add(lamp(540,560,520).replace('url(#lamp)','url(#lamp)" opacity=".25'));
+add(`<rect width="1080" height="1000" fill="url(#vig)"/>`);
+add(`</g>`);
+
+// ---------- UI overlay on scene ----------
+add(`<g><rect x="16" y="16" width="112" height="40" rx="20" fill="#0d1f17" stroke="rgba(243,207,115,.5)"/><text x="72" y="41" text-anchor="middle" font-size="15" font-weight="700" fill="#f1e6c8">← Lobby</text></g>`);
+add(`<g><rect x="744" y="16" width="320" height="40" rx="20" fill="#0d1f17" stroke="rgba(243,207,115,.5)"/><text x="904" y="41" text-anchor="middle" font-size="14" font-weight="700" fill="#f1e6c8">🟢 9 jugando · 1 esperando · 2 libres</text></g>`);
+add(`<g transform="translate(1040,250)"><rect x="-26" y="-60" width="52" height="112" rx="26" fill="#0d1f17" stroke="rgba(243,207,115,.5)"/><text x="0" y="-22" text-anchor="middle" font-size="28" font-weight="700" fill="#f1e6c8">+</text><line x1="-14" y1="-4" x2="14" y2="-4" stroke="#355a47"/><text x="0" y="32" text-anchor="middle" font-size="28" font-weight="700" fill="#f1e6c8">−</text></g>`);
+
+// ---------- callouts ----------
+add(callout(150,470,110,580,'1 vs 1 en juego','tocá la mesa para mirar','#f3cf73'));
+add(callout(900,480,900,590,'Mesa con bot de la casa','podés mirar o jugarle','#9fd3ff').replace('M900 480 L900 590','M860 480 L880 568'));
+add(callout(300,770,370,920,'Esperando rival','tocá la silla libre y jugás','#ffb86b'));
+add(callout(560,820,560,950,'Mesa libre','te sentás y esperás','#f3cf73'));
+add(callout(975,712,880,948,'El mozo trae una mesa','cuando se llenan todas','#ffffff'));
+
+// ---------- right panel: zoom ----------
+add(`<rect x="1080" y="0" width="520" height="1000" fill="#0f2219"/><rect x="1080" y="0" width="3" height="1000" fill="#f3cf73" opacity=".5"/>`);
+add(`<text x="1340" y="52" text-anchor="middle" font-size="22" font-weight="900" fill="#f3cf73">Al acercarte a una mesa</text>
+<text x="1340" y="78" text-anchor="middle" font-size="13.5" fill="#bccbc1">zoom con los dedos o tocando la mesa</text>`);
+// zoomed view frame
+add(`<g><rect x="1110" y="100" width="460" height="560" rx="22" fill="url(#planks)" stroke="#f3cf73" stroke-opacity=".5" stroke-width="2"/>
+<circle cx="1340" cy="380" r="300" fill="url(#lamp)"/></g>`);
+add(`<g transform="translate(1340,380) scale(2.05) translate(-1340,-380)">
+ ${chair(1340,300,180,false)}${chair(1340,460,0,false)}
+ <g filter="url(#sh)"><rect x="1270" y="328" width="140" height="104" rx="16" fill="url(#wood)"/><rect x="1280" y="338" width="120" height="84" rx="10" fill="url(#felt)"/></g>
+ ${person(1340,308,180,'#7a2f2f','#2a1a10','#e0b48a')}
+ ${person(1340,452,0,'#2f6a8a','#5a3a1a','#f0c9a0')}
+ ${playedCard(1322,372,-12,'1⚔','#2b4a8a')}${playedCard(1354,384,10,'7🪙','#a07a10')}
+ <g transform="translate(1388,354)"><rect x="-9" y="-13" width="18" height="26" rx="3" fill="#8a2b2b" stroke="#f1e6c8"/></g>
+ <g transform="translate(1388,392) rotate(90)"><rect x="-9" y="-13" width="18" height="26" rx="3" fill="#f7f1e3" stroke="#333" stroke-width=".8"/><text x="0" y="5" text-anchor="middle" font-size="9" font-weight="800" fill="#4f7a2b" transform="rotate(-90)">5🪵</text></g>
+</g>`);
+add(tag(1340,128,'Martín · 18 pts')+tag(1340,640,'Lucía · 12 pts'));
+add(`<g filter="url(#sh)"><path d="M1420 166 h120 a12 12 0 0 1 12 12 v34 a12 12 0 0 1 -12 12 h-92 l-18 18 l3 -18 h-13 a12 12 0 0 1 -12 -12 v-34 a12 12 0 0 1 12 -12z" fill="#fff6dc"/><text x="1480" y="203" text-anchor="middle" font-size="21" font-weight="900" fill="#8a2b2b">¡TRUCO!</text></g>`);
+add(`<g transform="translate(1180,170)"><rect x="-56" y="-16" width="112" height="32" rx="16" fill="#0d1f17" stroke="#7ad0a0"/><text x="0" y="5" text-anchor="middle" font-size="13" font-weight="700" fill="#7ad0a0">👁 3 mirando</text></g>`);
+add(`<g transform="translate(1460,610)"><rect x="-58" y="-16" width="116" height="32" rx="16" fill="#0d1f17" stroke="rgba(243,207,115,.5)"/><text x="0" y="5" text-anchor="middle" font-size="12.5" font-weight="700" fill="#f1e6c8">muestra: 5 de basto</text></g>`);
+add(`<text x="1340" y="688" text-anchor="middle" font-size="13" fill="#bccbc1">Se ven las cartas jugadas, los cantos y el tanteador.</text>
+<text x="1340" y="707" text-anchor="middle" font-size="13" fill="#bccbc1">Las cartas en la mano quedan tapadas (sin trampa).</text>`);
+
+// legend
+add(`<text x="1110" y="756" font-size="18" font-weight="900" fill="#f3cf73">Tipos de mesa</text>`);
+const L=[
+ ['#f3cf73','Jugando','1 vs 1 o 2 vs 2 con tanteador · se puede mirar'],
+ ['#9fd3ff','Con bot de la casa','🤖 un Bot … sentado · mirar o jugarle'],
+ ['#ffb86b','Esperando rival','una silla brilla: te sentás y arranca'],
+ ['#f3cf73','Libre 1 vs 1 / 2 vs 2','siempre hay una de cada; elegís los puntos'],
+ ['#ffffff','El mozo','trae mesa si se llenan; se lleva si sobran 2+'],
+];
+L.forEach((l,i)=>{const y=790+i*40;add(`<circle cx="1124" cy="${y}" r="8" fill="${l[0]}"/><text x="1142" y="${y-2}" font-size="14.5" font-weight="800" fill="#f1e6c8">${l[1]}</text><text x="1142" y="${y+15}" font-size="12" fill="#a9bbb0">${l[2]}</text>`)});
+S.innerHTML=out;
+</script></body></html>

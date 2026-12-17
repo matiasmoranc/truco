@@ -1,0 +1,198 @@
+<!doctype html>
+<!-- Maqueta local del cartel de bienvenida del bar (no se publica). -->
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#0b1712">
+<title>BAR 3D · Truco Uruguayo</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--gold:#f3cf73;--ink:#f1e6c8;--panel:#0d1f17;--line:rgba(243,207,115,.45);--muted:#a9bbb0}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:#0b1712;color:var(--ink);font-family:"DM Sans",system-ui,sans-serif;-webkit-tap-highlight-color:transparent;touch-action:none;user-select:none}
+#scene{position:fixed;inset:0;width:100%;height:100%;display:block;cursor:pointer}
+.top{position:fixed;top:max(10px,env(safe-area-inset-top));left:10px;right:10px;display:flex;gap:8px;align-items:center;pointer-events:none;z-index:3}
+.pill{pointer-events:auto;background:var(--panel);border:1px solid var(--line);color:var(--ink);border-radius:999px;padding:8px 14px;font:700 14px "DM Sans",sans-serif;text-decoration:none;white-space:nowrap}
+.pill.count{margin-left:auto;font-weight:600;font-size:13px;overflow:hidden;text-overflow:ellipsis}
+.zoom{position:fixed;right:10px;bottom:calc(90px + env(safe-area-inset-bottom));display:flex;flex-direction:column;z-index:3;background:var(--panel);border:1px solid var(--line);border-radius:999px;overflow:hidden}
+.zoom button{width:46px;height:46px;border:0;background:transparent;color:var(--ink);font:700 26px "DM Sans",sans-serif;cursor:pointer}
+.zoom button+button{border-top:1px solid #29473a}
+.status{position:fixed;inset:0;display:grid;place-items:center;z-index:9;background:rgba(6,14,10,.92);padding:20px}
+.status[hidden]{display:none}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:20px;max-width:360px;width:100%;text-align:center;box-shadow:0 18px 50px rgba(0,0,0,.5)}
+.card h2{margin:0 0 8px;color:var(--gold);font-size:22px}
+.card p{margin:0 0 14px;color:#cfd8d1;line-height:1.4}
+.btn{display:inline-block;border:0;border-radius:999px;padding:11px 18px;font:800 15px "DM Sans",sans-serif;background:var(--gold);color:#2a1a0e;cursor:pointer;text-decoration:none}
+.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.btn:disabled{opacity:.5}
+.sheet{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(14px + env(safe-area-inset-bottom));width:min(420px,calc(100% - 20px));z-index:5;background:rgba(13,31,23,.96);border:1px solid var(--line);border-radius:18px;padding:14px;box-shadow:0 14px 40px rgba(0,0,0,.55)}
+.sheet[hidden]{display:none}
+.sheet h3{margin:0 0 4px;color:var(--gold);font-size:17px}
+.sheet .sub{margin:0 0 12px;color:#cfd8d1;font-size:14px}
+.board-cols{max-height:52vh;overflow:auto;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:6px 0 10px}
+.board-cols h4{margin:0 0 6px;color:var(--gold);font-size:13px}
+.board-list{margin:0;padding:0 0 0 18px;font-size:13px;color:#eef3ee}
+.board-list li{padding:2px 0}
+.board-list li span{display:inline-block;max-width:calc(100% - 44px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom}
+.board-list b{float:right;color:#ffe3a0}
+@media (max-width:520px){.board-cols{grid-template-columns:1fr}}
+.sheet .row{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.points{display:flex;gap:6px;margin:0 0 12px}
+.points button{flex:1;border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:10px;padding:8px 0;font:700 14px "DM Sans",sans-serif;cursor:pointer}
+.points button[aria-pressed=true]{background:var(--gold);color:#2a1a0e}
+.chat{position:fixed;left:10px;bottom:calc(10px + env(safe-area-inset-bottom));width:min(380px,calc(100% - 76px));z-index:4;background:rgba(13,31,23,.94);border:1px solid var(--line);border-radius:16px;overflow:hidden;box-shadow:0 10px 30px rgba(0,0,0,.5);user-select:text}
+.chat[hidden]{display:none}
+.chat header{padding:8px 12px;font-size:12.5px;color:var(--gold);font-weight:700;border-bottom:1px solid #29473a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chat ol{list-style:none;margin:0;padding:8px 12px;max-height:150px;overflow-y:auto;display:flex;flex-direction:column;gap:4px;font-size:14px;touch-action:pan-y}
+.chat li b{color:var(--gold);font-weight:700}
+.chat li.me b{color:#9fd3ff}
+.chat li.note{color:var(--muted);font-size:12.5px}
+.chat form{display:flex;border-top:1px solid #29473a}
+.chat input{flex:1;min-width:0;background:transparent;border:0;color:var(--ink);padding:11px 12px;font:15px "DM Sans",sans-serif;outline:none;user-select:text}
+.chat button{border:0;background:var(--gold);color:#2a1a0e;font:800 14px "DM Sans",sans-serif;padding:0 14px;cursor:pointer}
+.toast{position:fixed;top:calc(64px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:8;background:#3b2a10;color:#ffe1a0;border:1px solid var(--line);border-radius:12px;padding:9px 14px;font-size:14px;max-width:calc(100% - 30px);text-align:center}
+.toast[hidden]{display:none}
+.hint{position:fixed;left:50%;transform:translateX(-50%);top:calc(60px + env(safe-area-inset-top));z-index:2;color:#cfd8d1;font-size:13px;background:rgba(13,31,23,.8);border-radius:999px;padding:6px 12px;pointer-events:none;white-space:nowrap}
+.labels{position:fixed!important;inset:0;pointer-events:none;z-index:1}
+.tag{display:flex;align-items:center;gap:5px;background:rgba(15,42,31,.9);border:1px solid var(--line);color:var(--ink);border-radius:999px;padding:2px 9px 2px 3px;font:700 12px "DM Sans",sans-serif;white-space:nowrap}
+.tag img{width:20px;height:20px;border-radius:50%;object-fit:cover;background:#f1e6c8}
+.tag.me{background:#173a52;border-color:#9fd3ff}
+.tag.mozo{padding:2px 9px;background:#f4f1ea;color:#1a1a1a}
+.sign{border-radius:999px;padding:4px 12px;font:800 13px "DM Sans",sans-serif;white-space:nowrap;box-shadow:0 4px 14px rgba(0,0,0,.4)}
+.sign.free{background:rgba(13,31,23,.92);color:var(--gold);border:1px solid var(--line)}
+.sign.score,.sign.wait{background:var(--gold);color:#2a1a0e}
+.call{background:#fff6dc;color:#8a2b2b;font:900 16px "DM Sans",sans-serif;padding:6px 12px;border-radius:12px;box-shadow:0 6px 18px rgba(0,0,0,.45)}
+.bubble{background:#fff6dc;color:#2a1a0e;font:700 14px "DM Sans",sans-serif;padding:7px 11px;border-radius:12px;max-width:220px;white-space:normal;text-align:center;box-shadow:0 6px 18px rgba(0,0,0,.45)}
+.call[hidden],.bubble[hidden]{display:none}
+.zoom,.top,.chat,.sheet,.toast,.status,.hint,.stick{z-index:6}
+.stick{position:fixed;left:18px;bottom:calc(18px + env(safe-area-inset-bottom));width:132px;height:132px;border-radius:50%;background:rgba(13,31,23,.55);border:2px solid rgba(243,207,115,.45);touch-action:none;box-shadow:inset 0 0 24px rgba(0,0,0,.45)}
+.stick-knob{position:absolute;left:50%;top:50%;width:56px;height:56px;margin:-28px 0 0 -28px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#ffe7a8,#d7a948);box-shadow:0 6px 16px rgba(0,0,0,.5);pointer-events:none;transition:transform .08s}
+.chat{left:auto!important;right:10px;width:min(360px,calc(100% - 175px))!important}
+.zoom{bottom:auto!important;top:calc(70px + env(safe-area-inset-top))}
+.top{flex-wrap:nowrap}.top button.pill{cursor:pointer}
+.emotes{position:fixed;right:10px;top:calc(176px + env(safe-area-inset-top));display:flex;flex-direction:column;gap:6px;z-index:6}
+.emotes button{width:46px;height:46px;border-radius:50%;border:1px solid var(--line);background:var(--panel);font-size:22px;line-height:1;cursor:pointer;padding:0}
+.emotes button:active{transform:scale(.92)}
+.emote-list{display:flex;flex-direction:column;gap:6px}.emote-list[hidden]{display:none}
+#emote-toggle[aria-expanded=true]{background:var(--gold);color:#2a1a0e;font-size:18px;font-weight:800}
+.counter-actions{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(30px + env(safe-area-inset-bottom));z-index:6;display:flex;gap:8px}
+.counter-actions[hidden],.counter-actions [hidden]{display:none}
+.counter-actions .pill{cursor:pointer;font-size:15px;padding:11px 18px}
+.counter-actions .order{background:var(--gold);color:#2a1a0e;border-color:var(--gold)}
+.menu{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:0 0 12px}
+.menu button{border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:12px;padding:8px 2px;font:700 12px "DM Sans",sans-serif;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:3px}
+.menu button span{font-size:24px}
+body.editing .emotes,body.editing .chat,body.editing .chat-open,body.editing .stick,body.editing .zoom,body.editing .counter-actions,body.editing .hint,body.editing .net{display:none!important}
+body.editing .count{visibility:hidden}
+.bubble.talk{font-size:15px}.bubble.shout{background:#fff1c9;color:#8a2b2b;font-weight:900;font-size:17px;letter-spacing:.02em}
+.bubble.emote{font-size:30px;background:transparent;box-shadow:none;padding:0}
+.arm-pick{pointer-events:auto;background:rgba(13,31,23,.96);border:1px solid var(--gold);border-radius:14px;padding:10px;text-align:center;color:var(--ink);font:13px "DM Sans",sans-serif;box-shadow:0 10px 28px rgba(0,0,0,.5);width:236px}
+.arm-pick b{color:var(--gold);display:block;margin-bottom:6px}
+.arm-pick .pts,.arm-pick .go{display:flex;gap:5px}.arm-pick .pts{margin-bottom:8px}
+.arm-pick button{flex:1;border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:9px;padding:7px 0;font:700 13px "DM Sans",sans-serif;cursor:pointer}
+.arm-pick button[aria-pressed=true],.arm-pick .main{background:var(--gold);color:#2a1a0e}
+.net{position:fixed;left:50%;transform:translateX(-50%);top:calc(110px + env(safe-area-inset-top));z-index:7;background:#3b2a10;color:#ffe1a0;border:1px solid var(--line);border-radius:999px;padding:8px 14px;font-size:14px;display:flex;gap:10px;align-items:center;white-space:nowrap}
+.net[hidden]{display:none}
+.net button{border:0;background:transparent;color:var(--gold);font:800 13px "DM Sans",sans-serif;cursor:pointer}
+.chat header{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.chat header span{overflow:hidden;text-overflow:ellipsis}
+.chat header button{border:0;background:transparent;color:var(--ink);font:700 14px "DM Sans",sans-serif;cursor:pointer;padding:0 2px}
+.chat li.mention{background:rgba(243,207,115,.18);border-radius:6px;padding:2px 4px}
+.chat-open{position:fixed;right:10px;bottom:calc(14px + env(safe-area-inset-bottom));z-index:6;cursor:pointer;font-size:16px}
+.chat-open[hidden]{display:none}
+.look-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}.look-head h3{margin:0}
+.look-tools{display:flex;gap:6px}.look-tools button{border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:999px;min-width:36px;height:34px;padding:0 10px;font:700 14px "DM Sans",sans-serif;cursor:pointer}
+.look-tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;background:#0a1812;border:1px solid #29473a;border-radius:12px;padding:3px;margin-bottom:10px}
+.look-tabs button{border:0;background:transparent;color:var(--muted);border-radius:9px;padding:8px 0;font:700 13px "DM Sans",sans-serif;cursor:pointer}
+.look-tabs button[aria-selected=true]{background:var(--gold);color:#2a1a0e}
+.look-ed{max-height:30vh;min-height:120px;overflow:auto;margin-bottom:10px;touch-action:pan-y;padding-right:2px}
+.grp{margin-bottom:10px}.grp>span{display:block;color:var(--muted);font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;margin-bottom:6px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px}
+.chips button{border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:999px;padding:6px 11px;font:700 13px "DM Sans",sans-serif;cursor:pointer}
+.chips button[aria-pressed=true]{background:var(--gold);color:#2a1a0e}
+.chips .sw{width:30px;height:30px;padding:0;border-radius:50%;border:2px solid rgba(255,255,255,.25)}
+.chips .sw[aria-pressed=true]{border:3px solid #fff;box-shadow:0 0 0 2px var(--gold)}
+@media (max-width:420px){.top .pill{padding:7px 10px;font-size:13px}}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+</head>
+<body>
+<canvas id="scene" aria-label="El bar con las mesas de truco"></canvas>
+<div class="top"><a class="pill" href="/">← Lobby</a><button class="pill" id="me-look" type="button">Mi muñeco</button></div>
+<div class="hint" id="hint">Arrastrá para mirar · joystick para caminar · tocá una mesa para sentarte</div>
+<div class="stick" id="stick" aria-label="Joystick para caminar"><div class="stick-knob" id="stick-knob"></div></div>
+<div class="zoom"><button id="zoom-in" aria-label="Acercar">+</button><button id="zoom-out" aria-label="Alejar">−</button></div>
+<section class="chat" id="chat" hidden aria-label="Chat con los que están cerca">
+ <header><span id="chat-who">Cerca</span><button id="chat-close" type="button" aria-label="Cerrar el chat">✕</button></header>
+ <ol id="chat-log"></ol>
+ <form id="chat-form" autocomplete="off"><input id="chat-input" maxlength="140" placeholder="Escribí a los que están cerca…" enterkeyhint="send"><button>Enviar</button></form>
+</section>
+<section class="sheet" id="sheet" hidden></section>
+<button class="pill chat-open" id="chat-open" type="button" hidden aria-label="Abrir el chat">💬</button>
+<div class="emotes" aria-label="Gestos"><button type="button" id="emote-toggle" aria-expanded="false" aria-label="Gestos">👋</button><div id="emote-list" class="emote-list" hidden><button type="button" data-g="wave" aria-label="Saludar">👋</button><button type="button" data-g="clap" aria-label="Aplaudir">👏</button><button type="button" data-g="cheers" aria-label="Brindar">🍻</button><button type="button" data-g="party" aria-label="Festejar">🎉</button></div></div>
+<div class="counter-actions" id="counter" hidden><button class="pill order" id="order" type="button">🍽️ Pedir</button><button class="pill leave" id="leave" type="button" hidden>✋ Dejar</button></div>
+<div class="net" id="net" hidden><span id="net-text"></span></div>
+<div class="net" id="wait" hidden><span id="wait-text"></span><button id="wait-cancel" type="button">Cancelar</button></div>
+<div class="toast" id="toast" hidden></div>
+<div class="status" id="status"><div class="card"><h2>BAR</h2><p id="status-text">Entrando al bar…</p><div id="status-actions"></div></div></div>
+<script type="module" src="/bar3d/bar3d.js?v=20261120-3d25"></script>
+<script>// Mockup only: the BAR with a welcome sign by the entrance (not part of the game).
+(async()=>{
+ while(!globalThis.bar3d||!globalThis.barState?.me)await new Promise(r=>setTimeout(r,200));
+ const hint=document.getElementById('hint');if(hint)hint.hidden=true;const st=document.createElement('style');st.textContent='.chat,.chat-open{display:none!important}';document.head.append(st);
+ const {THREE,scene,cam}=bar3d,U=1/60;
+ const CW=900,CH=1300,c=document.createElement('canvas');c.width=CW;c.height=CH;const g=c.getContext('2d');
+ g.fillStyle='#21402f';g.fillRect(0,0,CW,CH);
+ g.fillStyle='rgba(235,240,230,.04)';for(let i=0;i<300;i++)g.fillRect((i*733)%CW,(i*397)%CH,3+(i%5),2);
+ g.textAlign='center';g.textBaseline='alphabetic';
+ g.fillStyle='rgba(255,226,140,.97)';g.font='900 82px "DM Sans",sans-serif';g.fillText('¡Hola jugadores!',450,140);
+ g.strokeStyle='rgba(255,226,140,.6)';g.lineWidth=4;g.beginPath();g.moveTo(160,178);g.lineTo(740,178);g.stroke();
+ // Lines as wide as fit, but the last line never ends with one or two words: they move down from the line before.
+ const wrap=(text,y,size,color,weight=600,lh=1.3)=>{g.font=weight+' '+size+'px "DM Sans",sans-serif';g.fillStyle=color;
+  const out=[];let line=[];for(const w of text.split(' ')){const t=[...line,w].join(' ');if(line.length&&g.measureText(t).width>800){out.push(line);line=[w];}else line.push(w);}
+  out.push(line);
+  while(out.length>1&&out.at(-1).length<3&&out.at(-2).length>3)out.at(-1).unshift(out.at(-2).pop());
+  for(const l of out){g.fillText(l.join(' '),450,y);y+=size*lh;}return y;};
+ let y=272;
+ y=wrap('Estamos probando este lobby virtual.',y,54,'rgba(240,244,236,.96)',700);y+=20;
+ y=wrap('Primero estamos probando con los usuarios que juegan desde la web.',y,50,'rgba(240,244,236,.92)');y+=20;
+ y=wrap('Puede tener fallas que iremos solucionando.',y,50,'rgba(240,244,236,.92)');y+=20;
+ y=wrap('El juego sigue funcionando como siempre.',y,50,'rgba(240,244,236,.92)');y+=20;
+ y=wrap('Acá también podés dejarnos reportes y sugerencias.',y,50,'rgba(240,244,236,.92)');y+=36;
+ g.fillStyle='rgba(255,226,140,.97)';g.font='900 70px "DM Sans",sans-serif';g.fillText('¡Gracias!',450,y+24);
+ const tex=new THREE.CanvasTexture(c);tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=8;
+ const grp=new THREE.Group(),w=1.8,h=w*CH/CW,cy=.6+h/2,wood=new THREE.MeshStandardMaterial({color:'#5a3820',roughness:.7});
+ const board=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({map:tex}));board.position.set(0,cy,.035);grp.add(board);
+ const bx=(a,b,d,x,yy,z)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(a,b,d),wood);m.position.set(x,yy,z);m.castShadow=true;grp.add(m);};
+ bx(w+.16,.08,.06,0,cy+h/2+.04,0);bx(w+.16,.08,.06,0,cy-h/2-.04,0);bx(.08,h,.06,-w/2-.04,cy,0);bx(.08,h,.06,w/2+.04,cy,0);bx(w,h,.03,0,cy,0);
+ bx(.07,.9,.07,-w/2+.15,.45,-.02);bx(.07,.9,.07,w/2-.15,.45,-.02);bx(.07,2.2,.07,0,1.1,-.5);
+ grp.position.set(1270*U,0,300*U);grp.rotation.y=-0.35;scene.add(grp);
+ // Me out of the picture; the camera in front of the sign.
+ const me=barState.walkers.get(barState.me.uid);Object.assign(me,{dx:1090,dy:520,tx:1090,ty:520,path:null});
+ barState.follow=false;cam.target.set(1240*U,1.75,330*U);cam.yaw=-0.35;cam.pitch=.14;cam.dist=6.8;
+ // The button on the sign (an HTML label pinned to it, like the points over a free table), and its window.
+ await new Promise(r=>setTimeout(r,2500));bar3d.camera.updateMatrixWorld();
+ const st2=document.createElement('style');st2.textContent=`
+ .sign-btn{position:fixed;transform:translate(-50%,-50%);z-index:5;border:1px solid rgba(243,207,115,.7);border-radius:999px;padding:6px 13px;background:rgba(13,31,23,.92);color:#f1e6c8;font:700 12.5px "DM Sans",sans-serif;box-shadow:0 4px 12px rgba(0,0,0,.4);white-space:nowrap}
+ .sheet .x{position:absolute;top:10px;right:12px;border:0;background:transparent;color:var(--ink);font:700 18px "DM Sans",sans-serif}
+ .sheet .full{width:100%}.sheet .ok{margin:10px 0 0;color:#cfd8d1;font-size:13px;min-height:1px}
+ .kind-unused{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:0 0 10px}
+ .kind button{border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:12px;padding:10px 4px;font:700 14px "DM Sans",sans-serif}
+ .kind button[aria-pressed=true]{background:var(--gold);color:#2a1a0e}
+ .sheet textarea{width:100%;min-height:110px;resize:none;border-radius:12px;border:1px solid var(--line);background:#0a1812;color:var(--ink);padding:10px 12px;font:15px "DM Sans",sans-serif;margin:0 0 12px}`;document.head.append(st2);
+ const p=new THREE.Vector3(0,cy-h/2+.3,.06).applyMatrix4(grp.matrixWorld).project(bar3d.camera);
+ const btn=document.createElement('button');btn.className='sign-btn';btn.textContent='Reportar problema';
+ void p;btn.style.left='300px';btn.style.top='602px';document.body.append(btn);
+ if(new URLSearchParams(location.search).has('abierto')){
+  const s=document.getElementById('sheet');s.hidden=false;
+  s.innerHTML=`<button class="x" aria-label="Cerrar">✕</button><h3>Reportar un problema</h3><p class="sub">Contanos qué pasó para que podamos revisarlo.</p>
+   <textarea placeholder="¿Qué pasó?" rows="5"></textarea>
+   <button class="btn full">Enviar reporte</button><p class="ok"></p>`;
+ }
+})();
+</script>
+</body>
+</html>

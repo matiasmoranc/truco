@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>Maqueta pantalla del salón</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;700;800;900&display=swap" rel="stylesheet">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<style>body{margin:0;background:#111;display:grid;gap:10px;padding:10px}canvas{width:768px;height:432px}</style></head>
+<body><canvas id="c" width="1536" height="864"></canvas>
+<script type="module">
+// Local check: the tournament room's cruces screen before the start (date, hour and countdown).
+import {drawBoard} from './bar3d/tournament-room.js?v=check';
+await document.fonts.load('900 20px "DM Sans"');
+const t={name:'Prueba',status:'open',size:8,players:{a:{name:'Ana'},b:{name:'Beto'},c:{name:'Caro'}},startsAt:Date.now()+(22*60+48)*60000+17000,targetPoints:30};
+const g=document.getElementById('c').getContext('2d');
+const draw=()=>{g.setTransform(2,0,0,2,0,0);drawBoard(g,768,432,t,{},performance.now());};
+draw();setInterval(draw,1000);
+</script></body></html>

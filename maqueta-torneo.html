@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Maqueta torneo</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="./style.css"><link rel="stylesheet" href="./tournament-view.css">
+<style>.pick{display:flex;flex-wrap:wrap;gap:6px;padding:8px 16px;background:#000a}.pick a{color:#e2c27e;font:12px sans-serif}</style>
+</head><body>
+<div class="pick" id="pick"></div>
+<button id="tournament-entry" class="vlobby tourney-entry" hidden><b class="vlobby-title">Torneo</b><span class="vlobby-new">PRIVADO</span></button>
+<section class="view tournament-view active" id="tournament-view">
+ <header class="topbar"><button class="icon-button back-navigation" id="tournament-back">←</button><h1 class="tourney-title">Torneo</h1><span></span></header>
+ <div id="tournament-body" class="tourney-body"></div>
+</section>
+<script type="module">
+// Local mock: the real tournament screen with fake data (maqueta-torneo-data.json), no Firebase.
+import {installTournamentScreen} from './tournament-ui.js?v=20261207-torneo13';
+const all=await (await fetch('./maqueta-torneo-data.json')).json();
+const q=new URLSearchParams(location.search),scene=q.get('s')||'grupos40',uid=q.get('uid')||'u0';
+document.getElementById('pick').innerHTML=Object.keys(all).map(k=>`<a href="?s=${k}&uid=${uid}">${k}</a>`).join(' · ');
+const t=all[scene];if(q.has('bases'))t.showRules=true;
+const entry=scene==='abierto'||scene==='gratis'?null:{name:t.players?.[uid]?.name||'Mati93',status:scene==='abierto'?'pending':'paid',phone:'099 123 456'};
+const db={['myTournaments/'+uid]:{t1:true},'tournaments/t1':t,['tournamentEntries/t1/'+uid]:t.players?.[uid]?{name:t.players[uid].name,status:'paid'}:entry,tournamentChampions:{old1:{name:'Copa Primavera',champion:{uid:'x1',name:'Pinar'},finishedAt:Date.now()-20*86400000,prize:'$U 2.000',players:16},old2:{name:'Torneo de Invierno',champion:{uid:'u0',name:'Mati93'},finishedAt:Date.now()-60*86400000,prize:'',players:8}}};
+const $=id=>document.getElementById(id);
+const screen=installTournamentScreen({document,$,showView(){},services:async()=>({db:{},ref:(d,p)=>p,onValue:(p,cb)=>{cb({val:()=>db[p]??null});return()=>{};}}),
+ getState:()=>({uid}),api:async()=>({}),toast:m=>console.log(m),enterMatch:async c=>alert('Entrar a '+c),
+ liveTables:()=>({watchTable(code,l){const m=[...(t.groups||[]).flatMap(g=>g.matches),...(t.rounds||[]).flat()].find(x=>x.code===code);
+  setTimeout(()=>l({room:{status:code.charCodeAt(0)%3?'started':'waiting',players:{player1:{uid:m.a.uid},player2:{uid:m.b.uid}},scores:{player1:code.charCodeAt(1)%30,player2:code.charCodeAt(2)%30}}}),50);return()=>{};},closeTable(){}})});
+await screen.follow();screen.open('t1');
+</script>
+</body></html>

@@ -1,0 +1,137 @@
+<!doctype html>
+<!-- Maqueta local: cuaderno de estadísticas entre amigos al empezar la partida. No se publica. -->
+<html lang="es"><head><meta charset="utf-8">
+<title>Cuaderno entre amigos</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@500;600;700;800;900&family=Playfair+Display:wght@700&family=Caveat:wght@600;700&display=swap" rel="stylesheet">
+<style>
+:root{--gold:#e8c983;--ink:#f7f3e9;--muted:#a9b8ad;--line:#e8c98333;--green:#4dd99b;--red:#ef5350}
+*{box-sizing:border-box;margin:0}
+body{width:1340px;height:960px;font-family:'DM Sans',sans-serif;color:var(--ink);background:#071a13;display:flex;flex-direction:column;align-items:center;padding:28px 0}
+h1.page{font-family:'Playfair Display',serif;color:var(--gold);font-size:32px}
+p.page{color:var(--muted);margin:6px 0 20px;font-size:15px}
+.row{display:flex;gap:30px;align-items:flex-start}
+.col h2{font-size:15px;color:var(--gold);margin:0 0 10px;text-align:center}
+.col h2 small{display:block;font-size:12px;color:var(--muted);font-weight:600}
+.phone{width:375px;height:740px;border-radius:40px;border:9px solid #000;overflow:hidden;position:relative;box-shadow:0 30px 70px #000a;
+ background:radial-gradient(90% 60% at 50% 50%,#2a7a52 0%,#1d5e3e 55%,#123f2a 100%)}
+.phone::before{content:'';position:absolute;inset:0;background:repeating-radial-gradient(circle at 30% 20%,#ffffff05 0 2px,transparent 2px 5px);pointer-events:none}
+.seat{position:absolute;left:0;right:0;display:flex;align-items:center;justify-content:center;gap:10px}
+.seat.top{top:22px}.seat.bottom{bottom:178px}
+.av{width:40px;height:40px;border-radius:50%;border:2px solid var(--gold);background:#0f3529 center/cover}
+.seat b{font-size:15px}.seat span{font-size:12px;color:#cfe3d6}
+.score{position:absolute;top:18px;right:14px;background:#0b2a20cc;border:1px solid var(--line);border-radius:12px;padding:6px 10px;font-size:12px;font-weight:800;line-height:1.35}
+.score em{font-style:normal;color:var(--gold)}
+.back-cards{position:absolute;top:76px;left:50%;transform:translateX(-50%);display:flex;gap:-10px}
+.back-cards i{width:46px;height:70px;border-radius:6px;background:#3a2615 url(assets/tatu-dorso.webp) center/cover;border:2px solid #f3ead4;margin:0 -6px;box-shadow:0 3px 8px #0006}
+.back-cards i:nth-child(1){transform:rotate(-8deg)}.back-cards i:nth-child(3){transform:rotate(8deg)}
+.muestra{position:absolute;left:24px;top:300px;width:56px;height:86px;border-radius:7px;background:#fff center/cover;border:2px solid #f3ead4;transform:rotate(-12deg);box-shadow:0 4px 10px #0007}
+.hand-cards{position:absolute;bottom:22px;left:50%;transform:translateX(-50%);display:flex}
+.hand-cards i{width:86px;height:132px;border-radius:9px;background:#fff center/cover;border:2px solid #f3ead4;margin:0 -8px;box-shadow:0 6px 14px #0008}
+.hand-cards i:nth-child(1){transform:rotate(-9deg) translateY(8px)}.hand-cards i:nth-child(3){transform:rotate(9deg) translateY(8px)}
+.locked .hand-cards,.locked .muestra,.locked .back-cards,.locked .actions{filter:brightness(.55) saturate(.7)}
+.actions{position:absolute;bottom:166px;left:14px;right:14px;display:flex;gap:8px;justify-content:center;display:none}
+.lockpill{position:absolute;bottom:170px;left:50%;transform:translateX(-50%);background:#0b2a20e6;border:1px solid var(--line);color:#e9dfc6;font-size:12px;font-weight:700;padding:6px 12px;border-radius:99px;white-space:nowrap;display:flex;align-items:center;gap:7px}
+.ring{width:22px;height:22px;border-radius:50%;background:conic-gradient(var(--gold) 0 66%,#ffffff22 0);display:grid;place-items:center}
+.ring::after{content:'2';width:16px;height:16px;border-radius:50%;background:#0b2a20;font-size:10px;display:grid;place-items:center;font-weight:900;color:var(--gold)}
+.turn{position:absolute;bottom:170px;left:50%;transform:translateX(-50%);background:var(--green);color:#06301d;font-weight:900;font-size:13px;padding:7px 14px;border-radius:99px;white-space:nowrap}
+
+/* notebook */
+.nb{position:absolute;width:262px;height:300px;left:50%;top:150px;transform:translateX(-50%) rotate(-4deg);
+ background:#fbf6e7;border-radius:6px 6px 8px 8px;box-shadow:0 14px 30px #0009,0 2px 0 #e6dcc0 inset;
+ background-image:linear-gradient(90deg,transparent 38px,#e57373 38px 40px,transparent 40px),repeating-linear-gradient(#fbf6e7 0 25px,#a9c7e8 25px 26px);background-position:0 0,0 40px;
+ font-family:'Caveat',cursive;color:#1f3b73}
+.nb::after{content:'';position:absolute;right:-6px;top:10px;bottom:-5px;width:100%;left:5px;background:#efe7cf;border-radius:6px;z-index:-1;box-shadow:0 6px 14px #0006}
+.spiral{position:absolute;top:-9px;left:16px;right:16px;display:flex;justify-content:space-between}
+.spiral i{width:9px;height:20px;border-radius:5px;border:2.5px solid #8f8f8f;background:linear-gradient(#ddd,#999)}
+.nb .in{position:absolute;inset:22px 14px 10px 48px}
+.nb h3{font-size:27px;line-height:26px;font-weight:700;color:#14306a}
+.nb h3 small{font-size:19px;color:#5a6f99;font-weight:600}
+.nb .r{display:flex;align-items:center;height:52px;gap:8px;margin-top:2px}
+.nb .r .n{width:62px;font-size:24px;font-weight:700}
+.nb .r .t{flex:1;height:30px}
+.nb .r .c{font-size:34px;font-weight:700;min-width:34px;text-align:right}
+.nb .r.lead .c{color:#c62828}
+.nb .circle{position:absolute;border:2.5px solid #c62828;border-radius:50%;width:50px;height:44px;right:-10px;transform:rotate(-8deg)}
+.nb .foot{position:absolute;bottom:0;left:0;right:0;font-size:20px;color:#5a6f99;line-height:24px}
+.nb .foot b{color:#c62828}
+
+/* hand */
+.hand{position:absolute;width:150px;height:200px;z-index:5;filter:drop-shadow(0 12px 14px #0008)}
+.motion{position:absolute;z-index:4}
+.motion i{display:block;height:3px;border-radius:2px;background:#ffffff55;margin:9px 0}
+.cap{position:absolute;left:0;right:0;bottom:-2px}
+</style></head><body>
+<h1 class="page">Cuaderno entre amigos</h1>
+<p class="page">Solo cuando juegan dos amigos · aparece al empezar cada partida · 3 segundos sin poder jugar</p>
+<div class="row">
+
+ <div class="col"><h2>1. Una mano lo apoya<small>entra desde abajo a la derecha</small></h2>
+  <div class="phone locked" id="p1"></div></div>
+
+ <div class="col"><h2>2. Se ve 3 segundos<small>nadie puede jugar ni cantar</small></h2>
+  <div class="phone locked" id="p2"></div></div>
+
+ <div class="col"><h2>3. La mano se lo lleva<small>sale por arriba y empieza la partida</small></h2>
+  <div class="phone" id="p3"></div></div>
+</div>
+
+<template id="table">
+ <div class="seat top"><span class="av" style="background-image:url(assets/profile/bandera.webp)"></span><div><b>Caro.Suarez</b><br><span>Nv 11</span></div></div>
+ <div class="score">Vos <em>0</em><br>Caro <em>0</em></div>
+ <div class="back-cards"><i></i><i></i><i></i></div>
+ <div class="muestra" style="background-image:url(assets/cards/7.jpg)"></div>
+ <div class="hand-cards"><i style="background-image:url(assets/cards/1.jpg)"></i><i style="background-image:url(assets/cards/11.jpg)"></i><i style="background-image:url(assets/cards/12.jpg)"></i></div>
+</template>
+
+<template id="notebook">
+ <div class="nb"><div class="spiral"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  <div class="in">
+   <h3>Vos vs Caro <small>· 20 partidas</small></h3>
+   <div class="r lead"><span class="n">Vos</span><svg class="t" data-n="12"></svg><span class="c">12</span><span class="circle"></span></div>
+   <div class="r"><span class="n">Caro</span><svg class="t" data-n="8"></svg><span class="c">8</span></div>
+   <div class="r"><span class="n" style="font-size:21px">Empates</span><svg class="t" data-n="0"></svg><span class="c">0</span></div>
+   <div class="foot">La última la ganaste vos, 30 a 22.<br>Vas <b>ganando por 4</b> ¡dale!</div>
+  </div></div>
+</template>
+
+<template id="hand">
+ <svg class="hand" viewBox="0 0 150 200"><g stroke="#a86b45" stroke-width="2" stroke-linejoin="round">
+  <rect x="44" y="132" width="66" height="76" rx="10" fill="#2f5f9e" stroke="#1e4170"/>
+  <rect x="40" y="128" width="74" height="18" rx="7" fill="#f2efe6" stroke="#cfc8b6"/>
+  <path d="M46 132 C40 100 40 74 46 60 L110 60 C116 74 118 100 110 132 Z" fill="#eab894"/>
+  <rect x="44" y="14" width="16" height="62" rx="8" fill="#eab894"/>
+  <rect x="62" y="4" width="17" height="70" rx="8.5" fill="#eab894"/>
+  <rect x="81" y="6" width="17" height="68" rx="8.5" fill="#eab894"/>
+  <rect x="100" y="20" width="15" height="56" rx="7.5" fill="#eab894"/>
+  <path d="M46 100 C30 92 18 78 16 64 C15 56 24 52 30 58 L50 84" fill="#eab894"/>
+  <g fill="#f5d2b9" stroke="none"><rect x="48" y="18" width="8" height="10" rx="4"/><rect x="66" y="8" width="9" height="10" rx="4"/><rect x="85" y="10" width="9" height="10" rx="4"/><rect x="103" y="24" width="8" height="9" rx="4"/></g>
+ </g></svg>
+</template>
+
+<script>
+const t=id=>document.getElementById(id).content.cloneNode(true);
+const ids=['p1','p2','p3'];ids.forEach(id=>document.getElementById(id).append(t('table')));
+// 1: notebook coming in, hand holding the lower right corner
+const p1=document.getElementById('p1');p1.append(t('notebook'));
+const nb1=p1.querySelector('.nb');nb1.style.transform='translate(-12%,22%) rotate(-14deg)';nb1.style.top='190px';
+const h1=t('hand');p1.append(h1);Object.assign(p1.querySelector('.hand').style,{left:'215px',top:'420px',transform:'rotate(-30deg)'});
+const m1=document.createElement('div');m1.className='motion';m1.innerHTML='<i style="width:60px"></i><i style="width:40px;margin-left:14px"></i><i style="width:52px;margin-left:6px"></i>';Object.assign(m1.style,{left:'300px',top:'470px',transform:'rotate(-35deg)'});p1.append(m1);
+const l1=document.createElement('div');l1.className='lockpill';l1.textContent='Mirá el cuaderno…';p1.append(l1);
+// 2: notebook resting, countdown
+const p2=document.getElementById('p2');p2.append(t('notebook'));
+const l2=document.createElement('div');l2.className='lockpill';l2.innerHTML='<span class="ring"></span>Empieza en 2 segundos';p2.append(l2);
+// 3: hand taking it away upward
+const p3=document.getElementById('p3');p3.append(t('notebook'));
+const nb3=p3.querySelector('.nb');nb3.style.transform='translate(-2%,-62%) rotate(9deg)';nb3.style.top='110px';
+p3.append(t('hand'));Object.assign(p3.querySelector('.hand').style,{left:'190px',top:'40px',transform:'rotate(200deg)'});
+const m3=document.createElement('div');m3.className='motion';m3.innerHTML='<i style="width:60px"></i><i style="width:40px;margin-left:14px"></i><i style="width:52px;margin-left:6px"></i>';Object.assign(m3.style,{left:'110px',top:'262px',transform:'rotate(-70deg)'});p3.append(m3);
+const tn=document.createElement('div');tn.className='turn';tn.textContent='¡Tu turno!';p3.append(tn);
+// tally marks: groups of five (four sticks crossed by one)
+document.querySelectorAll('svg.t').forEach(svg=>{
+ const n=+svg.dataset.n;svg.setAttribute('viewBox','0 0 150 30');let x=4,out='';const j=()=>(Math.random()-.5)*2.2;
+ for(let i=0;i<n;i++){const k=i%5;if(k<4){out+=`<path d="M${x+j()} ${3+j()} L${x+j()} ${27+j()}"/>`;x+=7;}else{out+=`<path d="M${x-31+j()} ${22+j()} L${x+1+j()} ${7+j()}"/>`;x+=9;}}
+ if(!n)out='<path d="M6 15 C 20 12, 30 18, 44 14" opacity=".55"/>';
+ svg.innerHTML=`<g stroke="#1f3b73" stroke-width="2.6" stroke-linecap="round" fill="none">${out}</g>`;
+});
+</script>
+</body></html>

@@ -1,0 +1,18 @@
+Hello,
+
+Thank you for the review. We have addressed both issues in the new build of version 1.0.0.
+
+Guideline 5.1.1(v) - Data Collection and Storage
+The app no longer requires an account to use features that are not account based. The sign-in screen now offers "Jugar sin cuenta" (Play without an account). Without signing in, users can:
+- play full matches against the bot (Crear mesa > Contra un bot),
+- use the "Aprender" tutorial, with videos and guided practice,
+- use the "Anotador" scorekeeper.
+Sign-in is only requested for account-based features: online matches against other players (1 vs 1 and 2 vs 2), friends, levels, statistics and chat. When a guest taps one of these, the app explains why an account is needed and offers to sign in.
+
+Guideline 4 - Sign in with Apple
+After Sign in with Apple, the app no longer asks for a name or email address. A new account is created directly with the first name provided by Apple, or with an automatic player name (for example "Jugador4821") if the user chose not to share it. The user can change it later, optionally, from "Mi cuenta".
+
+To review: open the app and tap "Jugar sin cuenta" on the first screen to use the app without an account, or tap "Continuar con Apple" to create an account without any further steps.
+
+Best regards,
+Matías Morán

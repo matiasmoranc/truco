@@ -1,0 +1,91 @@
+<!doctype html>
+<!-- Maqueta local del sistema de niveles (no se publica). -->
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Niveles</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
+<style>
+:root{--card:#15392b;--card2:#1a4334;--line:#d8b87533;--line2:#d8b87566;--gold:#e8c983;--ink:#f7f3e9;--muted:#a9b8ad}
+*{box-sizing:border-box}body{margin:0;font-family:'DM Sans',sans-serif;background:#071a13;color:var(--ink);padding:28px 20px 50px}
+h1.page{font-family:'Playfair Display',serif;color:var(--gold);text-align:center;margin:0 0 6px;font-size:30px}
+p.page{text-align:center;color:var(--muted);margin:0 0 26px}
+.row{display:flex;flex-wrap:wrap;gap:36px;justify-content:center;align-items:flex-start}
+.col{width:360px}.col h2{margin:0 0 10px;font-size:17px;color:var(--gold)}
+.phone{width:360px;height:740px;border-radius:38px;overflow:hidden;position:relative;border:8px solid #000;background:radial-gradient(120% 70% at 50% 0%,#1b4a38 0%,#0f3024 55%,#0a241b 100%);box-shadow:0 30px 70px #0009}
+.screen{position:absolute;inset:0;padding:18px 16px;display:flex;flex-direction:column;gap:14px}
+svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.brand{display:flex;flex-direction:column;align-items:center;flex:none}.brand img{width:70px;height:48px;object-fit:contain}.brand span{font-size:12px;font-weight:700;color:#bdd0c6}
+.top{display:flex;align-items:center;gap:10px}
+/* Header: avatar with badge, name, level and progress */
+.combo{margin-left:auto;display:flex;align-items:stretch;border:1px solid var(--line2);border-radius:18px;background:#0b2c21;overflow:hidden;min-width:0}
+.user{display:flex;align-items:center;gap:8px;padding:7px 8px 7px 7px;font-weight:700;font-size:15px;min-width:0}
+.avatar{position:relative;width:34px;height:34px;flex:none;border-radius:50%;background:var(--card2);display:flex;align-items:center;justify-content:center;font-size:19px}
+.avatar.photo{background:url('assets/tatu-original.jpeg') center/cover}
+.badge{position:absolute;right:-5px;bottom:-4px;width:17px;height:17px;border-radius:50%;border:2px solid #0b2c21;display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:800;color:#2a1d07}
+.bronce{background:radial-gradient(circle at 35% 30%,#f3c9a0,#b8703a)}.plata{background:radial-gradient(circle at 35% 30%,#ffffff,#a9b4bd)}.oro{background:radial-gradient(circle at 35% 30%,#fff2c4,#d9a93c)}.diamante{background:radial-gradient(circle at 35% 30%,#e9fbff,#5fc3e6)}
+.name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sep{width:1px;background:var(--line2);margin:8px 0}
+.level{display:flex;flex-direction:column;justify-content:center;gap:5px;padding:6px 12px 6px 10px;min-width:78px;cursor:pointer}
+.level .num{display:flex;align-items:baseline;gap:4px;font-size:12px;color:var(--muted);font-weight:600}.level .num b{font-size:18px;color:var(--gold);line-height:1}
+.bar{height:6px;border-radius:4px;background:#ffffff1c;overflow:hidden}.bar i{display:block;height:100%;border-radius:4px;background:linear-gradient(90deg,#dcb565,#f0d596)}
+.cta{display:flex;align-items:center;gap:14px;width:100%;border:0;border-radius:18px;padding:20px 18px;background:linear-gradient(180deg,#f0d596,#dcb565);color:#14301f;font:inherit;font-weight:700;font-size:20px}
+.cta svg{width:26px;height:26px;stroke:#14301f}.cta .chev{margin-left:auto;font-size:22px;opacity:.7}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.tile{display:flex;flex-direction:column;align-items:center;gap:8px;padding:14px 6px;border-radius:16px;background:var(--card);border:1px solid var(--line);font-size:13px;font-weight:600}.tile svg{width:26px;height:26px;color:var(--gold)}
+h3{margin:6px 0 0;font-size:17px}
+.table{display:flex;align-items:center;gap:10px;padding:12px 12px 12px 14px;border-radius:16px;background:var(--card);border:1px solid var(--line)}
+.table .who{display:flex;align-items:center;gap:10px;min-width:0}.table strong{font-size:15px;display:block}.table small{font-size:12px;color:var(--muted)}
+.table .join{margin-left:auto;padding:8px 14px;border-radius:12px;background:var(--gold);color:#14301f;font-weight:700;font-size:13px}
+/* Level details sheet */
+.sheet{position:absolute;inset:0;background:#0009;display:flex;align-items:flex-end}
+.panel{width:100%;max-height:92%;overflow:auto;background:#143d2e;border:1px solid #d9bd79;border-bottom:0;border-radius:22px 22px 0 0;padding:20px 18px 24px}
+.panel h4{margin:0 0 4px;font-size:22px;color:#ead39b}.panel .sub{margin:0 0 14px;color:var(--muted);font-size:14px}
+.big{display:flex;align-items:center;gap:14px;margin-bottom:14px}.big .avatar{width:58px;height:58px;font-size:30px}.big .badge{width:24px;height:24px;font-size:11px;right:-4px;bottom:-3px;border-color:#143d2e}
+.big .lv{font-size:13px;color:var(--muted)}.big .lv b{display:block;font-size:30px;color:var(--gold);line-height:1.05}
+.bar.big2{height:10px;margin:2px 0 6px}
+.facts{margin:12px 0 16px;padding:12px 14px;border-radius:14px;background:#0b2c21;border:1px solid #d9bd7944;font-size:13px;line-height:1.55;color:#dfe6e1}
+.facts b{color:var(--gold)}
+.unlocks{display:grid;gap:8px}
+.u{display:flex;align-items:center;gap:12px;padding:9px 12px;border-radius:12px;background:#0b2c21;border:1px solid #d9bd7922;font-size:14px}
+.u .ic{width:32px;height:32px;border-radius:50%;background:var(--card2);display:flex;align-items:center;justify-content:center;font-size:17px;flex:none;position:relative}
+.u .lvl{margin-left:auto;font-size:12px;color:var(--muted);font-weight:700}
+.u.done{border-color:#e8c98366}.u.done .lvl{color:#7fd6a3}.u.lock{opacity:.55}
+.u .ic .badge{position:static;width:20px;height:20px;border-color:transparent}
+</style></head><body>
+<h1 class="page">Sistema de niveles</h1>
+<p class="page">Sin créditos: el nivel y su barra ocupan su lugar. Es una maqueta, no está publicada.</p>
+<div class="row">
+<div class="col"><h2>Inicio</h2>
+<div class="phone"><div class="screen">
+ <div class="top"><div class="brand"><img src="assets/truco-v3.png" alt=""><span>Uruguayo</span></div>
+  <div class="combo"><div class="user"><span class="avatar">🧉<span class="badge bronce">★</span></span><span class="name">PinarTest</span><span style="color:var(--gold)">›</span></div><span class="sep"></span>
+   <div class="level"><span class="num">Nivel <b>7</b></span><span class="bar"><i style="width:56%"></i></span></div></div></div>
+ <button class="cta"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v10M7 12h10"/></svg><span>Crear mesa</span><span class="chev">›</span></button>
+ <div class="tiles"><div class="tile"><svg viewBox="0 0 24 24"><path d="m2 9 10-5 10 5-10 5-10-5Zm4 2v6c4 3 8 3 12 0v-6"/></svg>Aprender</div><div class="tile"><svg viewBox="0 0 24 24"><path d="m16 3 5 5-12 12-6 1 1-6L16 3Z"/></svg>Anotador</div><div class="tile"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-7 7-7s7 3 7 7M16 4a4 4 0 0 1 0 8M22 21c0-3-2-6-5-7"/></svg>Amigos</div></div>
+ <h3>Mesas abiertas</h3>
+ <div class="table"><div class="who"><span class="avatar photo"><span class="badge plata">★</span></span><div><strong>Manolo</strong><small>Nivel 12 · 1 vs 1 · a 20 puntos</small></div></div><span class="join">Entrar</span></div>
+ <div class="table"><div class="who"><span class="avatar">🃏<span class="badge bronce">★</span></span><div><strong>Caro.Suarez</strong><small>Nivel 6 · 1 vs 1 · a 30 puntos</small></div></div><span class="join">Entrar</span></div>
+ <div class="table"><div class="who"><span class="avatar">👤</span><div><strong>Nacho_Pereira</strong><small>Nivel 3 · 1 vs 1 · a 10 puntos</small></div></div><span class="join">Entrar</span></div>
+</div></div></div>
+<div class="col"><h2>Al tocar el nivel o la barra</h2>
+<div class="phone"><div class="screen" style="opacity:.35">
+ <div class="top"><div class="brand"><img src="assets/truco-v3.png" alt=""><span>Uruguayo</span></div></div>
+</div><div class="sheet"><div class="panel">
+ <h4>Tu nivel</h4><p class="sub">Ganá partidas en línea para subir.</p>
+ <div class="big"><span class="avatar">🧉<span class="badge bronce">★</span></span><div class="lv">Nivel<b>7</b></div><div style="flex:1"><div class="bar big2"><i style="width:56%"></i></div><small style="color:var(--muted);font-size:13px">2,8 de 5 puntos para el nivel 8</small></div></div>
+ <div class="facts">Ganarle a alguien de <b>tu nivel o menor</b> suma <b>1 punto</b>.<br>Ganarle a alguien de <b>nivel mayor</b> suma <b>1,2 puntos</b>.<br>Las partidas contra el bot de práctica no suman.<br>Niveles 1–5: 3 puntos · 6–10: 5 · 11–20: 8 · desde el 21: 12.</div>
+ <div class="unlocks">
+  <div class="u done"><span class="ic">👤</span>Muñequito<span class="lvl">Nivel 1 ✓</span></div>
+  <div class="u done"><span class="ic">🧉</span>Ícono de mate<span class="lvl">Nivel 2 ✓</span></div>
+  <div class="u done"><span class="ic">🃏</span>Ícono de ancho de espada<span class="lvl">Nivel 3 ✓</span></div>
+  <div class="u done"><span class="ic">🇺🇾</span>Ícono de bandera<span class="lvl">Nivel 4 ✓</span></div>
+  <div class="u done"><span class="ic"><span class="badge bronce">★</span></span>Insignia de bronce<span class="lvl">Nivel 5 ✓</span></div>
+  <div class="u done"><span class="ic">🤠</span>Ícono de gaucho<span class="lvl">Nivel 6 ✓</span></div>
+  <div class="u lock"><span class="ic">🫖</span>Ícono de termo<span class="lvl">Nivel 8</span></div>
+  <div class="u lock"><span class="ic"><span class="badge plata">★</span></span>Insignia de plata<span class="lvl">Nivel 10</span></div>
+  <div class="u lock"><span class="ic">📷</span>Tu foto de perfil<span class="lvl">Nivel 10</span></div>
+  <div class="u lock"><span class="ic"><span class="badge oro">★</span></span>Insignia de oro<span class="lvl">Nivel 20</span></div>
+  <div class="u lock"><span class="ic"><span class="badge diamante">★</span></span>Insignia de diamante<span class="lvl">Nivel 30</span></div>
+ </div>
+</div></div></div></div>
+</div>
+</body></html>

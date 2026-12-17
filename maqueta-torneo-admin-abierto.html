@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Maqueta admin torneo abierto</title>
+<!-- Maqueta local del admin: sección Torneos, torneo abierto y formulario nuevo. No se publica. -->
+<link rel="stylesheet" href="admin.css"><link rel="stylesheet" href="tournament-view.css?v=x3"></head>
+<body><main style="padding:16px"><section id="tournaments"></section></main>
+<script type="module">
+import {installTournaments} from './admin-tournaments.js?v=x3';
+const now=Date.now();
+const list=[{id:'t1',kind:'open',name:'Torneo Abierto de la Noche',status:'playing',startsAt:now-20*60000,closesAt:now+40*60000,duration:60,targetPoints:20,winsNeeded:4,daily:true,public:true,prize:'Vale de $U 500',
+ streaks:{u0:{name:'Mati93',wins:2},u1:{name:'Fede',wins:3}},champions:{u9:{name:'Pinar',at:now-5*60000}},access:{},entries:{}}];
+const tab=installTournaments({root:document.getElementById('tournaments'),call:async p=>{console.log('call',JSON.stringify(p));return {data:p.action==='list'?{tournaments:list,section:{everyone:false,viewers:{a:{name:'Mati93'},b:{name:'Fede'}}}}:{}};}});
+tab.load();
+</script></body></html>
