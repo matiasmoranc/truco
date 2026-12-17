@@ -23,7 +23,7 @@ info = plistlib.loads(info_path.read_bytes())
 info["CFBundleURLTypes"] = [{"CFBundleURLSchemes": [firebase["REVERSED_CLIENT_ID"]]}]
 # Use a unique increasing number for each build of this Codemagic application.
 info["CFBundleVersion"] = str(int(os.environ.get("PROJECT_BUILD_NUMBER", "1")))
-info["CFBundleShortVersionString"] = "1.0.20"
+info["CFBundleShortVersionString"] = "1.0.21"
 # The app is in Spanish: the App Store lists the languages declared by the binary.
 info["CFBundleDevelopmentRegion"] = "es"
 info["CFBundleLocalizations"] = ["es"]
@@ -37,6 +37,8 @@ info["UIBackgroundModes"] = ["remote-notification"]
 # The match photo: the camera to take it, and the photo library to save it from the share sheet.
 info["NSCameraUsageDescription"] = "Para sacar una foto con el resultado de la partida y compartirla."
 info["NSPhotoLibraryUsageDescription"] = "Para elegir una foto y compartir el resultado de la partida."
+# Voice calls at a table: the microphone is asked for only when a call starts.
+info["NSMicrophoneUsageDescription"] = "Para hablar con las personas de tu mesa durante la partida."
 info["NSPhotoLibraryAddUsageDescription"] = "Para guardar en tus fotos la imagen con el resultado de la partida."
 info["UISupportedInterfaceOrientations"] = ["UIInterfaceOrientationPortrait"]
 # The first App Store release is iPhone only (portrait); iPad comes in a later version.

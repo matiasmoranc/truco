@@ -4,7 +4,7 @@
 // it never touches a game.
 import {DurableObject} from 'cloudflare:workers';
 import chatLog from '../../functions/chat-log.cjs';
-import {DIAMOND_TENTHS} from '../../levels.js';
+import {DIAMOND_TENTHS,TABLE_MIN_TENTHS} from '../../levels.js';
 import {verifyIdToken,createDatabase,createDevDatabase,playerIdentity,usersBlockEachOther,isAdministrator} from './firebase.js';
 import {lobbyStub} from './routing.js';
 import {spawnPosition,tourneySpawn,acceptMove,acceptSay,hears,cleanLook,acceptGesture,acceptInvite,inviteOpen,cleanArming,acceptOrder,BAR_MAX,barOpen,barFull,cleanProblem,barStaff} from './bar-core.js';
@@ -153,6 +153,8 @@ export class Bar extends DurableObject{
    // Level 30 or more: the Diamante room is open to them.
    // Local development (wrangler dev): a dev account with "Diamante" in its id counts as level 30.
    const diamond=Number(points)>=DIAMOND_TENTHS||this.env.DEV_MODE==='1'&&/diamante/i.test(user.uid);
+   // Level 6 or more: a new table may be "Nivel 6+" and those tables are open to them (only they are told).
+   const levelSix=diamond||Number(points)>=TABLE_MIN_TENTHS||this.env.DEV_MODE==='1'&&/nivel6/i.test(user.uid);
    // Signed up in a tournament that is open or being played: its room is theirs and they come in there.
    const tourney=await this.tourneyOf(db,user.uid);
    const look=await this.ctx.storage.get('look:'+user.uid).catch(()=>null)||null;
@@ -160,7 +162,7 @@ export class Bar extends DurableObject{
    for(const e of this.inside())if(e.p.uid===user.uid&&e.ws!==ws){send(e.ws,{t:'replaced'});try{e.ws.close(4000,'Abriste el bar en otra pestaña.');}catch{}}
    const at=tourney?tourneySpawn():spawnPosition(),person={uid:user.uid,name,...at,movedAt:0,said:[],look,...(barStaff(this.env,user.uid)?{staff:true}:{}),...(diamond?{diamond:true}:{}),...(tourney?{tourney}:{})};
    ws.serializeAttachment(person);
-   send(ws,{t:'res',id:message.id,ok:true,data:{...this.walker(person),...(tourney?{tourney}:{})}});
+   send(ws,{t:'res',id:message.id,ok:true,data:{...this.walker(person),...(tourney?{tourney}:{}),...(levelSix?{levelSix:true}:{})}});
    // Who came in and when (Uruguay day and hour), for the admin's "Lobby Virtual" tab: one record per person and day.
    {const uy=new Date(Date.now()-3*3600000),day=uy.toISOString().slice(0,10),hour=String(uy.getUTCHours()).padStart(2,'0');
     this.ctx.waitUntil(db.patch('barVisits/'+day+'/'+user.uid,{name:String(name||'').slice(0,40),last:Date.now(),['h'+hour]:true}).catch(error=>console.warn('bar visit',error.message)));}

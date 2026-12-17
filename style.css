@@ -2992,3 +2992,13 @@ body.guest-mode #welcome-view .legal-links{margin-top:100px}
 @keyframes voice-ring{50%{opacity:.25}}
 .voice-dialog p{line-height:1.45}
 .voice-audio{display:none}
+/* Crear mesa · ¿Quién puede entrar? (level 6 or more only) and the locked "Nivel 6+" seat in the lobby. */
+#table-level-row:not([hidden]){display:grid;gap:10px}
+#table-level-row button{white-space:nowrap}
+#setup-view #table-level-row svg.level-shield{width:18px;height:21px;stroke-width:3.4}
+.lobby-team-join.level-locked{display:inline-flex;align-items:center;justify-content:center;gap:4px;background:transparent;color:#c9bf9f;border:1px solid rgba(232,201,131,.35);opacity:.75;white-space:nowrap;cursor:pointer}
+.lobby-team-join.level-locked svg{width:11px;height:13px;fill:none;stroke:currentColor;stroke-width:4.5;stroke-linejoin:round;flex:none}
+/* Están jugando: a person's picture opens their card (picture, level and divisional). */
+.playing-pic{border:0;padding:0;margin:0;background:none;cursor:pointer;border-radius:50%;line-height:0;width:30px;height:30px}
+.player-card-division:not([hidden]){display:flex;align-items:center;gap:10px;margin-top:6px;padding:8px 14px;border:1px solid #d8b87544;border-radius:14px;background:#0f3326}
+.player-card-division b{font-size:16px;color:#f4eedc}

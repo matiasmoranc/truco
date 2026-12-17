@@ -2,7 +2,7 @@ import './chat-moderation.js?v=20261013-moderation1';
 import { visitPlatform,takeVisit,markTestDevice,markGuestVisit,trackUsage,journeyStep } from './visit.js?v=20261115-time1';
 import { installFriends } from './friends.js?v=20261215-senal';
 import { installPlayerPanel } from './player-panel.js?v=20261211-div2';
-import { installDivisions } from './divisions-ui.js?v=20261216-temporada';
+import { installDivisions } from './divisions-ui.js?v=20261217-ficha';
 import { createVersus,installMatchNotebook,installFriendCard } from './friend-notebook.js?v=20261214-nivbot';
 import { installTournamentScreen } from './tournament-ui.js?v=20261211-div3';
 import { installAdsBanner } from './ads-banner.js?v=20261215-adstats';
@@ -12,7 +12,7 @@ import { installActivity } from './activity.js?v=20261010-adminstats32';
 import { installCredits } from './credits.js?v=20261025-claim1';
 import { installAccount } from './account.js?v=20261118-mesas4';
 import { initializeGameAuth } from './auth-init.js?v=20261016-android-google';
-import {installTeamTable,TEAM_SEATS,playerTeam,positionDealerDeck,renderTeamLobbySeats,renderWaitingSeats} from './team-table-ui.js?v=20261213-mazo';
+import {installTeamTable,TEAM_SEATS,playerTeam,positionDealerDeck,renderTeamLobbySeats,renderWaitingSeats} from './team-table-ui.js?v=20261217-tiempos';
 import {installTablePeople} from './table-people.js?v=20261112-qa1';
 import {createLiveTables,LiveError,LIVE_SERVER_URL} from './live-tables.js?v=20261215-llamada';
 import {installMatchPhoto} from './share-photo.js?v=20261027-photo2';
@@ -20,7 +20,8 @@ import {installProfiles,SOUND_MESSAGES} from './profile-level.js?v=20261214-nivb
 import {showHowTo,showFeatures,featureTour} from './howto-demos.js?v=20261205-func2';
 import {installIosPromo} from './ios-promo.js?v=20261211-descarga';
 import {CARD_SIGNS,signFaceSvg} from './card-signs.js?v=20261109-signs3';
-import {installVoiceCall} from './voice-call.js?v=20261216-llamada2';
+import {installVoiceCall} from './voice-call.js?v=20261217-apps';
+import {TABLE_MIN_LEVEL} from './levels.js?v=20261217-nivel6';
 const FIREBASE_VERSION = '12.4.0';
 const $ = (id) => document.getElementById(id);
 const appReview=installAppReview();
@@ -630,6 +631,11 @@ function makeCallNotice(text,bet=state.room?.pendingBet){
 const PRACTICE_PAUSE_MS=5000;
 // Cards stay on the table this long after the last one of a round (online and against the bot; Aprender keeps PRACTICE_PAUSE_MS).
 const TRICK_PAUSE_MS=1500;
+// End of a hand showing cards (envido, flor, a wrong declaration) and the pause before the next hand
+// after a fold, a "no quiero" or a side bet that ends the match.
+const REVEAL_PAUSE_MS=3000,NEXT_HAND_PAUSE_MS=2000;
+// A turn: 30 s, then 10 s of warning; after that the hand is lost.
+const TURN_LIMIT_MS=40000;
 let roundPauseTimer=null;
 const roundPauseArrivals=new Map();
 // Live tables set their deadlines with the table server clock; count down with that clock.
@@ -646,9 +652,9 @@ function roundPauseInfo(room=state.room){
     const next=room.resolvedTrickWinner||room.mano;
     label=room.handComplete?'Siguiente mano':next===state.playerId?'Jugás en':'Pausa';
   }else if(room.status==='revealing'&&room.endReveal){
-    key='reveal:'+room.endReveal.id;endsAt=room.endReveal.endsAt;duration=state.learning?PRACTICE_PAUSE_MS:5000;label='Siguiente mano';
+    key='reveal:'+room.endReveal.id;endsAt=room.endReveal.endsAt;duration=state.learning?PRACTICE_PAUSE_MS:REVEAL_PAUSE_MS;label='Siguiente mano';
   }else if(room.pendingNextHand){
-    key='redeal:'+room.pendingNextHand.id;endsAt=room.pendingNextHand.endsAt;duration=state.learning?PRACTICE_PAUSE_MS:3000;label='Siguiente mano';
+    key='redeal:'+room.pendingNextHand.id;endsAt=room.pendingNextHand.endsAt;duration=state.learning?PRACTICE_PAUSE_MS:NEXT_HAND_PAUSE_MS;label='Siguiente mano';
   }else return null;
   const arrivalKey=`${state.roomCode}:${room.handNumber}:${key}`;
   if(!Number.isFinite(Number(endsAt))||endsAt==null){
@@ -757,6 +763,8 @@ function configureSetup() {
   $('table-visibility').value='public';$('table-password-row').hidden=true;
   document.querySelectorAll('[data-visibility]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.visibility==='public')));
   $('target-points').value='20';renderPointsPicker();
+  // ¿Quién puede entrar?: only someone at level 6 or more sees it; "Cualquiera" comes chosen.
+  $('table-level-row').hidden=!(profiles.levelOf(profiles.mine()?.points).level>=TABLE_MIN_LEVEL);setMinLevel('0');
   // Guests can only practice against the bot.
   $('play-bot').checked=account.isGuest();updateBotSetup();
   state.joining = false;
@@ -1122,7 +1130,10 @@ if(fromBar){const url=new URL(location.href);url.searchParams.delete('desde');hi
 // A free table of the Diamante room (?diamante=1): the table created is one of them.
 let barDiamond=fromBar&&new URLSearchParams(location.search).get('diamante')==='1';
 if(barDiamond){const url=new URL(location.href);url.searchParams.delete('diamante');history.replaceState(null,'',url);}
-const takeBarOrigin=()=>{const via=fromBar?{via:'bar',...(barDiamond?{diamond:true}:{})}:{};fromBar=false;barDiamond=false;return via;};
+// A table "Nivel 6+" opened in the BAR (?nivel6=1).
+let barLevelSix=fromBar&&new URLSearchParams(location.search).get('nivel6')==='1';
+if(barLevelSix){const url=new URL(location.href);url.searchParams.delete('nivel6');history.replaceState(null,'',url);}
+const takeBarOrigin=()=>{const via=fromBar?{via:'bar',...(barDiamond?{diamond:true}:{}),...(barLevelSix?{minLevel:6}:{})}:{};fromBar=false;barDiamond=false;barLevelSix=false;return via;};
 function openTableFromBar(){
   const params=new URLSearchParams(location.search),mode=params.get('crear'),points=params.get('puntos');
   if(!['1v1','2v2'].includes(mode)||account.isGuest()||state.room)return;
@@ -1138,7 +1149,7 @@ function openTableFromBar(){
 async function enterRoom() {
   if(!account.isReady()&&!(account.isGuest()&&!state.joining&&$('play-bot').checked))return;
   if(state.enteringRoom)return;
-  if(!state.joining&&!$('play-bot').checked){
+  if(!state.joining&&(!$('play-bot').checked||!account.isGuest())){
     // The wallet subscription is already live; the server checks the reservation atomically.
     // Tables no longer use credits; an older reservation must still be finished first.
     const wallet=credits.wallet();
@@ -1153,7 +1164,10 @@ async function enterRoom() {
   const release=()=>{state.enteringRoom=false;$('enter-room').disabled=false;};
   if(state.invitationEntry&&!$('player-name').value.trim()){release();showInvitationForm();$('invite-name').focus();return;}
   const name=cleanName($('player-name').value,'Jugador');
-  if(!state.joining&&$('play-bot').checked){try{await startBotGame(name);}finally{release();}return;}
+  // Against a bot: a guest plays it on this device; with an account it is an online table where the bot
+  // sits at once (createChosenTable), so the server referees it and the win adds level points.
+  const vsBot=!state.joining&&$('play-bot').checked;
+  if(vsBot&&account.isGuest()){try{await startBotGame(name);}finally{release();}return;}
   if(!firebaseConfigValid(state.config)){release();state.nextAction='enter';showConfig();return;}
   state.enteringRoom=true;
   state.navigationEpoch=(state.navigationEpoch||0)+1;
@@ -1197,7 +1211,7 @@ async function enterRoom() {
       state.roomCode=code;state.playerId=seat;joinedRoom=room;
     }else{
       const stake=0,visibility=$('table-visibility').value;
-      const data={stake,targetPoints:normalizeTargetPoints($('target-points').value),mode:$('table-mode').value,visibility,password:visibility==='password'?$('table-password').value:'',...takeBarOrigin()};
+      const data={stake,targetPoints:normalizeTargetPoints($('target-points').value),mode:vsBot?'1v1':$('table-mode').value,visibility:vsBot?'public':visibility,password:!vsBot&&visibility==='password'?$('table-password').value:'',...(!vsBot&&!$('table-level-row').hidden&&$('table-level-row').dataset.levelChoice==='6'?{minLevel:6}:{}),...takeBarOrigin()};
       // The table appears at once; the server confirms the credit reservation behind it.
       const code=newTableCode();
       state.pendingCreate=code;state.cancelAfterCreate=null;
@@ -1336,12 +1350,15 @@ function renderLobby(rooms) {
     const actions=[];
     if(room.mode!=='2v2'&&roomSeats(room).some(p=>!players[p]))actions.push(['player','Entrar']);
     const joinDisabled=false;
+    // A table "Nivel 6+" seen by someone below level 6: a locked button instead of "Entrar".
+    const levelLocked=Number(room.minLevel)>0&&profiles.levelOf(profiles.mine()?.points).level<Number(room.minLevel);
     const teamSeats=room.mode==='2v2'?renderTeamLobbySeats(code,room,escapeHtml,joinDisabled):`<div class="lobby-team-row lobby-solo-row"><div class="lobby-team"><span class="lobby-team-name">${escapeHtml(title)}</span></div><span class="lobby-team-versus">vs</span><div class="lobby-team">${actions.map(([key,label])=>`<button class="lobby-team-join" data-room="${escapeHtml(code)}" data-seat="${key}" ${joinDisabled?'disabled':''}>${label}</button>`).join('')}</div></div>`;
+    const lockedSeats=levelLocked?teamSeats.replace(/<button class="lobby-team-join"[^>]*>[^<]*<\/button>/g,`<button type="button" class="lobby-team-join level-locked" data-level-locked="${Number(room.minLevel)}" aria-label="Mesa para nivel ${Number(room.minLevel)} o más"><svg viewBox="0 0 46 54" aria-hidden="true"><path d="M23 3 42 9.5v16.5c0 12.5-8.6 21-19 25C12.6 47 4 38.5 4 26V9.5Z"/></svg>Nivel ${Number(room.minLevel)}+</button>`):teamSeats;
     const privateTable=!!(room.managedCredits&&room.creditMatch?.hasPassword);
     const owner=room.table?.uid||room.players?.player1?.uid,ownerProfile=profiles.profileOf(owner,room.table?.name||room.players?.player1?.name),ownerLevel=ownerProfile?profiles.levelOf(ownerProfile.points).level:'—';
     const coins='<svg class="credit-coin-icon" viewBox="-2 -2 52 54" aria-hidden="true"><g transform="rotate(-9 21 35)"><path d="M6 35v7a15 6 0 0 0 30 0v-7"/><ellipse cx="21" cy="35" rx="15" ry="6"/></g><g transform="rotate(9 27 23)"><path d="M12 23v7a15 6 0 0 0 30 0v-7"/><ellipse cx="27" cy="23" rx="15" ry="6"/></g><g transform="rotate(-12 20 12)"><path d="M5 12v7a15 6 0 0 0 30 0v-7"/><ellipse cx="20" cy="12" rx="15" ry="6"/></g></svg>';
     const lock='<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="'+(privateTable?'M8 10V6a4 4 0 0 1 8 0v4':'M8 10V6a4 4 0 0 1 8 0')+'"/><path d="M12 14v3"/></svg>';
-    return `<article class="lobby-card compact-room has-team-seats${houseTable(room)?' bot-room':''}"><div class="compact-room-owner">${profiles.avatarHtml(ownerProfile||{},'player-avatar room-avatar')}<h3>${room.diamond?'💎 ':''}${escapeHtml(title)}</h3></div><div class="compact-room-stat"><strong>${targetPoints(room)}</strong><span>puntos</span></div><div class="compact-room-stat level-stat"><span>nivel</span><strong>${ownerLevel}</strong></div><div class="compact-room-privacy ${privateTable?'is-private':'is-public'}" role="img" aria-label="${privateTable?'Mesa privada':'Mesa pública'}" title="${privateTable?'Mesa privada':'Mesa pública'}">${lock}</div><div class="lobby-join-options">${actions.map(([key,label])=>`<button class="button lobby-player-button" data-room="${escapeHtml(code)}" data-seat="${key}" ${room.managedCredits&&Number(room.creditMatch?.stake)>0&&!roomSeatForUid(room,state.uid)&&((credits.wallet()?.balance??0)<room.creditMatch.stake||(credits.wallet()?.locked??0)>0)?'disabled':''}>${label}</button>`).join('')}</div>${teamSeats}</article>`;
+    return `<article class="lobby-card compact-room has-team-seats${houseTable(room)?' bot-room':''}"><div class="compact-room-owner">${profiles.avatarHtml(ownerProfile||{},'player-avatar room-avatar')}<h3>${room.diamond?'💎 ':''}${escapeHtml(title)}</h3></div><div class="compact-room-stat"><strong>${targetPoints(room)}</strong><span>puntos</span></div><div class="compact-room-stat level-stat"><span>nivel</span><strong>${ownerLevel}</strong></div><div class="compact-room-privacy ${privateTable?'is-private':'is-public'}" role="img" aria-label="${privateTable?'Mesa privada':'Mesa pública'}" title="${privateTable?'Mesa privada':'Mesa pública'}">${lock}</div><div class="lobby-join-options">${actions.map(([key,label])=>`<button class="button lobby-player-button" data-room="${escapeHtml(code)}" data-seat="${key}" ${room.managedCredits&&Number(room.creditMatch?.stake)>0&&!roomSeatForUid(room,state.uid)&&((credits.wallet()?.balance??0)<room.creditMatch.stake||(credits.wallet()?.locked??0)>0)?'disabled':''}>${label}</button>`).join('')}</div>${lockedSeats}</article>`;
   };
   // House tables (the bots) are only in the Lobby Virtual; the common Lobby shows tables from people.
   const people=open.filter(([,value])=>!houseTable(value.public));
@@ -1359,7 +1376,8 @@ function renderPlaying(){
   // One row per side: its people (a bot partner dimmed), the score, and a bar toward the target. The one ahead in gold.
   const side=(team,score,target,lead)=>{
     const people=team.filter(Boolean),human=people.find(p=>!isBot(p));
-    const avatar=human?profiles.avatarHtml(profiles.profileOf(human.uid,human.name)||{},'player-avatar playing-avatar'):profiles.avatarHtml({icon:'robot'},'player-avatar playing-avatar is-bot');
+    // A person's picture opens their card (showPlayingPerson); a bot's does nothing.
+    const avatar=human?`<button type="button" class="playing-pic" data-player-uid="${escapeHtml(human.uid||'')}" data-player-name="${escapeHtml(human.name||'Jugador')}" aria-label="Ver el perfil de ${escapeHtml(human.name||'Jugador')}">${profiles.avatarHtml(profiles.profileOf(human.uid,human.name)||{},'player-avatar playing-avatar')}</button>`:profiles.avatarHtml({icon:'robot'},'player-avatar playing-avatar is-bot');
     const names=people.map((p,i)=>(i?(isBot(p)&&human?'<span class="playing-bot"> y ':' y '):(isBot(p)&&human?'<span class="playing-bot">':''))+escapeHtml(p.name||'Jugador')+(isBot(p)&&human?'</span>':'')).join('');
     const pct=target?Math.min(100,Math.round(score/target*100)):0;
     return `<div class="playing-row${lead?' lead':''}">${avatar}<span class="playing-names">${names}</span><span class="playing-score">${score}</span></div><div class="playing-bar"><i style="width:${pct}%"></i></div>`;
@@ -1375,6 +1393,23 @@ function renderPlaying(){
   if(list.dataset.html!==html){list.innerHTML=html;list.dataset.html=html;}
   box.classList.toggle('hidden',!tables.length);
 }
+// Tapping a person's picture in "Están jugando": the picture big, the level and the divisional (from level 6).
+function showPlayingPerson(uid,name){
+  if(!uid)return;
+  document.querySelector('dialog.playing-person')?.close();
+  const profile=profiles.profileOf(uid,name)||{},level=profile.points!=null?profiles.levelOf(profile.points).level:null;
+  const dialog=document.createElement('dialog');dialog.className='player-card-dialog playing-person';dialog.setAttribute('aria-label','Perfil de '+name);
+  dialog.innerHTML=`<div class="player-card-avatar">${profiles.avatarHtml(profile,'player-avatar')}</div><strong class="player-card-name">${escapeHtml(name)}</strong>${level?`<span class="player-card-level">Nivel ${level}</span>`:''}<div class="player-card-division" hidden></div><button class="button secondary player-card-close" type="button">Cerrar</button>`;
+  const close=dialog.querySelector('.player-card-close');close.onclick=()=>dialog.close();
+  dialog.addEventListener('click',e=>{if(e.target===dialog)dialog.close();});
+  dialog.addEventListener('close',()=>dialog.remove());
+  document.body.append(dialog);dialog.showModal();close.focus({preventScroll:true});
+  divisions.of(uid,{always:true}).then(info=>{
+    if(!info||!dialog.isConnected)return;
+    const box=dialog.querySelector('.player-card-division');box.innerHTML=divisions.shieldHtml(info.div,'md')+'<b>Divisional '+Number(info.div)+'</b>';box.hidden=false;
+  }).catch(()=>{});
+}
+$('playing-room-list')?.addEventListener('click',event=>{const pic=event.target.closest('[data-player-uid]');if(pic)showPlayingPerson(pic.dataset.playerUid,pic.dataset.playerName);});
 function syncLobbyJoinFeedback(){
   const intent=state.joinIntent;
   for(const button of document.querySelectorAll('#open-room-list [data-room]')){
@@ -1568,9 +1603,11 @@ async function searchPeople({mode='1v1',points=20,botOff=false}={}){
 // kind of table to change (they were just chosen). 1 vs 1: a bot sits down after 60 seconds unless that is
 // turned off. 2 vs 2: no bot comes by itself, only with "Añadir bot".
 async function createChosenTable(){
-  const creating=!state.joining&&!$('play-bot').checked&&!state.roomCode&&!state.enteringRoom;
-  const mode=$('table-mode').value==='2v2'?'2v2':'1v1';
-  if(creating)state.search={mode,points:Number($('target-points').value)||20,botAt:Date.now()+SEARCH_BOT_MS,botOff:mode==='2v2',botSent:false,busy:false,code:null,fromCreate:true};
+  const vsBot=!state.joining&&$('play-bot').checked&&!account.isGuest()&&!state.roomCode&&!state.enteringRoom;
+  const creating=!state.joining&&(!$('play-bot').checked||vsBot)&&!state.roomCode&&!state.enteringRoom;
+  const mode=vsBot?'1v1':$('table-mode').value==='2v2'?'2v2':'1v1';
+  // Against a bot (with an account): the bot is asked for at once (fillWithBots).
+  if(creating)state.search={mode,points:Number($('target-points').value)||20,botAt:vsBot?Date.now():Date.now()+SEARCH_BOT_MS,botOff:mode==='2v2',botSent:false,busy:false,code:null,fromCreate:true,vsBot};
   await enterRoom();
   if(creating&&state.search?.fromCreate){if(state.roomCode&&!state.localGame)state.search.code=state.roomCode;else state.search=null;renderSearchPanel();}
 }
@@ -1583,6 +1620,8 @@ function renderSearchPanel(){
   const on=searchActive(),panel=$('search-panel');
   panel.classList.toggle('hidden',!on);$('waiting-view').classList.toggle('searching',on);
   if(!on)return;
+  // Against a bot: no search to show, the bot is asked for straight away.
+  if(state.search.vsBot){panel.classList.add('hidden');$('waiting-view').classList.remove('searching');if(!state.search.botSent&&Date.now()>=state.search.botAt)void fillWithBots();else if(!state.search.botSent)state.searchTimer=setTimeout(renderSearchPanel,500);return;}
   const r=state.room,search=state.search,alone=roomSeats(r).filter(p=>r.players?.[p]).length===1,locked=!alone||search.busy;
   // From "Crear": no settings to change, and in 2 vs 2 no automatic bot (only "Añadir bot").
   panel.querySelector('.search-settings').hidden=!!search.fromCreate;
@@ -2072,7 +2111,7 @@ function declinedTrucoChanges(room,player){
   const bet=room.pendingBet,points=Math.max(1,Number(bet.stake||2)-1);
   const message=(room.players?.[player]?.name||'El jugador')+' no quiere. '+(room.players?.[bet.caller]?.name||'El rival')+' suma '+points+'.';
   return {turn:null,turnClock:null,pendingBet:null,envidoClosed:true,
-    pendingNextHand:{id:'declined:'+crypto.randomUUID(),winner:bet.caller,foldPoints:points,message,endsAt:gameTime()+3000},
+    pendingNextHand:{id:'declined:'+crypto.randomUUID(),winner:bet.caller,foldPoints:points,message,endsAt:gameTime()+(state.learning?3000:NEXT_HAND_PAUSE_MS)},
     callNotice:makeCallNotice((room.players?.[player]?.name||'El jugador')+' no quiere.'),
     feed:topFeed(room,message)};
 }
@@ -2191,7 +2230,7 @@ async function revealEnvido(good=false,declaredNumber=null) {
   // 3 seconds and then the cards are shown: the points go to the winner, or to the rival if they lied.
   // A falta envido won by the side that is behind does not end the match, so the hand goes on.
   const decides=player===second&&(Number(room.scores?.[changes.envidoAudit?.winner])||0)+(Number(bet.stake)||0)>=targetPoints(room);
-  if(decides){changes={...changes,pendingBet:null,turn:null,turnClock:null,pendingNextHand:{id:'envido:'+crypto.randomUUID(),winner:changes.envidoAudit.winner,foldPoints:0,endsAt:gameTime()+3000,message:'Se verifican los tantos del envido.'}};}
+  if(decides){changes={...changes,pendingBet:null,turn:null,turnClock:null,pendingNextHand:{id:'envido:'+crypto.randomUUID(),winner:changes.envidoAudit.winner,foldPoints:0,endsAt:gameTime()+(state.learning?3000:NEXT_HAND_PAUSE_MS),message:'Se verifican los tantos del envido.'}};}
   if(state.localGame){queueLearningAction(good?'good':'declare',bet);const notice=makeCallNotice(changes.feed?.[0]?.text);if(notice)changes.callNotice=notice;Object.assign(room,changes);renderGame();if(decides)scheduleLocalNextHand(room);}else await writeRoom(changes);
 }
 // The declared flowers: the first who said wrong points loses the flor to the rival; otherwise the best declared wins.
@@ -2348,7 +2387,7 @@ async function finishLiveHand(winner,scores,message){
   const terminal=Math.max(...Object.values(scores))>=targetPoints(current);
   if(groups.length){
     await writeRoom({status:'revealing',scores,lastHandScore:summary,handScoreEntries:[],turn:null,pendingBet:null,pendingNextHand:null,trickCards:[],resolvingTrick:false,resolutionId:null,handComplete:false,
-      endReveal:{id:crypto.randomUUID(),endsAt:gameTime()+5000,handNumber:current.handNumber,winner:winner||current.mano,scores,message,summary,terminal,groups},feed:topFeed(current,message)});
+      endReveal:{id:crypto.randomUUID(),endsAt:gameTime()+REVEAL_PAUSE_MS,handNumber:current.handNumber,winner:winner||current.mano,scores,message,summary,terminal,groups},feed:topFeed(current,message)});
   }else if(terminal){
     await writeRoom({scores,lastHandScore:summary,handScoreEntries:[],envidoAudit:null,status:'complete',trickCards:[],resolvingTrick:false,resolutionId:null,resolvedWinner:null,resolvedTrickWinner:null,handComplete:false,pendingNextHand:null,endReveal:{done:true},feed:topFeed(current,message)});
   }else await nextHand(winner,scores,current.handNumber||1,message,true);
@@ -2467,7 +2506,7 @@ function foldHandChanges(room,loser){
   const notice={kind:'fold',id:crypto.randomUUID(),from:loser,to:winner,text:(room.players?.[loser]?.name||'El rival')+' se fue al mazo.',spoken:'Me voy al mazo',time:Date.now(),handNumber:room.handNumber||1};
   if(earlyFlor)Object.assign(notice,{kind:'flor',from:winner,to:loser,text:(room.players?.[winner]?.name||'El rival')+' canta FLOR.',spoken:'Flor',selfVerb:'Cantaste'});
   if(calledTruco)sideChanges.trucoLevel=calledTruco;
-  return {...extra,...sideChanges,callNotice:notice,turn:null,turnClock:null,pendingBet:null,pendingNextHand:{id:'fold:'+crypto.randomUUID(),winner,foldPoints:points,message,endsAt:gameTime()+3000},feed:topFeed(room,message)};
+  return {...extra,...sideChanges,callNotice:notice,turn:null,turnClock:null,pendingBet:null,pendingNextHand:{id:'fold:'+crypto.randomUUID(),winner,foldPoints:points,message,endsAt:gameTime()+(state.learning?3000:NEXT_HAND_PAUSE_MS)},feed:topFeed(room,message)};
 }
 // Cards leaving the table fly to the deck, turning face down on the way and ending the
 // size of the deck. Each card is measured now, so the caller may remove it right after.
@@ -2685,7 +2724,7 @@ function turnClockKey(room=state.room){
 }
 function turnClockRemaining(clock,now=gameTime()){
   const elapsed=Math.max(0,now-Number(clock.startedAt));
-  return {extra:elapsed>=30000,seconds:Math.max(0,Math.ceil(((elapsed<30000?30000:45000)-elapsed)/1000)),expired:elapsed>=45000};
+  return {extra:elapsed>=30000,seconds:Math.max(0,Math.ceil(((elapsed<30000?30000:TURN_LIMIT_MS)-elapsed)/1000)),expired:elapsed>=TURN_LIMIT_MS};
 }
 async function settleTurnTimeout(room){
   if(turnTimeoutSettling||room.status!=='timed-out'||!room.turnTimeout||(!state.localGame&&!isCoordinator()))return;
@@ -2710,7 +2749,7 @@ function turnTimeoutChanges(room){
     const message=name+' agotó su tiempo ('+timeoutCounts[loser]+' de 3 faltas por inactividad) y pierde la mano. '+String(pending.message||'').replace(/^.*? se fue al mazo\. /,'');
     return {...fold,timeoutCounts,callNotice:{...fold.callNotice,text:name+' agotó su tiempo.',spoken:''},pendingNextHand:{...pending,message},feed:topFeed(room,message)};
   }
-  const message=name+' agotó los 45 segundos por tercera vez y pierde la partida. '+(room.players?.[winner]?.name||'El rival')+' gana por inactividad.';
+  const message=name+' agotó los 40 segundos por tercera vez y pierde la partida. '+(room.players?.[winner]?.name||'El rival')+' gana por inactividad.';
   return {timeoutCounts,status:'complete',turn:null,turnClock:null,turnTimeout:null,
     scores:{...room.scores,[winner]:targetPoints(room)},
     matchResult:{winner,loser,reason:'inactivity',message},
@@ -3641,7 +3680,7 @@ function localResolveFlor(bet,declared=null){
     room.florAudit={reveals:{...bet.reveals},order,stake,called:bet.called||'flor',winner:declared};
     Object.assign(room,{florWinner:declared,florCompared:true,pendingBet:bet.suspendedBet||null,envidoClosed:true,florSettled:true});
     // Flor points that would end the match: the hand stops and the points are checked first.
-    if((Number(room.scores?.[declared])||0)+stake>=targetPoints(room)){Object.assign(room,{pendingBet:null,turn:null,turnClock:null,pendingNextHand:{id:'flor:'+crypto.randomUUID(),winner:declared,foldPoints:0,endsAt:gameTime()+3000,message:'Se verifican los puntos de la flor.'}});scheduleLocalNextHand(room);}
+    if((Number(room.scores?.[declared])||0)+stake>=targetPoints(room)){Object.assign(room,{pendingBet:null,turn:null,turnClock:null,pendingNextHand:{id:'flor:'+crypto.randomUUID(),winner:declared,foldPoints:0,endsAt:gameTime()+(state.learning?3000:NEXT_HAND_PAUSE_MS),message:'Se verifican los puntos de la flor.'}});scheduleLocalNextHand(room);}
     return;
   }
   const winner=declared||(values.player1===values.player2?(state.room.mano||'player1'):(values.player1>values.player2?'player1':'player2'));
@@ -3757,7 +3796,7 @@ function localAction(action){
       // A flower that wins the match: "Flor" shows for 3 s, then the hand ends with the flower on view
       // (its 3 points are added when the hand is settled).
       if((Number(room.scores?.[player])||0)+3>=targetPoints(room)){
-        Object.assign(room,{pendingBet:null,turn:null,turnClock:null,pendingNextHand:{id:'flor:'+crypto.randomUUID(),winner:player,foldPoints:0,endsAt:gameTime()+3000,message:room.players[player].name+' canta flor.'}});
+        Object.assign(room,{pendingBet:null,turn:null,turnClock:null,pendingNextHand:{id:'flor:'+crypto.randomUUID(),winner:player,foldPoints:0,endsAt:gameTime()+(state.learning?3000:NEXT_HAND_PAUSE_MS),message:room.players[player].name+' canta flor.'}});
       }else{
         room.florSettled=true;room.pendingBet=suspendedBet;
         localScore(player,3,'3 puntos por flor');
@@ -3811,7 +3850,7 @@ function localFinishHand(winner,points,ending='rounds'){
   localDealAfterHand();
 }
 function localShowEvidence(groups){
-  const room=state.room,delay=state.learning?PRACTICE_PAUSE_MS:5000;
+  const room=state.room,delay=state.learning?PRACTICE_PAUSE_MS:REVEAL_PAUSE_MS;
   room.status='revealing';room.pendingBet=null;room.trickCards=[];room.turn=null;room.endReveal={id:crypto.randomUUID(),endsAt:gameTime()+delay,groups};
   scheduleLocalTransition(room,()=>{if(!state.localGame||state.room!==room||room.status!=='revealing')return;localDealAfterHand();},delay);
 }
@@ -4401,7 +4440,7 @@ $('score-details').addEventListener('click',event=>{if(event.target===$('score-d
 $('play-bot').addEventListener('change',updateBotSetup);
 $('points-picker-trigger').addEventListener('click',()=>{const menu=$('points-picker-menu'),opening=menu.classList.contains('hidden');menu.classList.toggle('hidden',!opening);$('points-picker-trigger').setAttribute('aria-expanded',String(opening));});
 $('create-room').addEventListener('click',()=>{warmGameConnection();configureSetup();});
-for(const list of ['open-room-list'])$(list).addEventListener('click',(event)=>{if(event.target.closest('[data-search-people]')){void searchPeople();return;}const button=event.target.closest('[data-room][data-seat]');if(button)joinOpenRoom(button.dataset.room,button.dataset.seat,button.dataset.team);});
+for(const list of ['open-room-list'])$(list).addEventListener('click',(event)=>{if(event.target.closest('[data-search-people]')){void searchPeople();return;}const locked=event.target.closest('[data-level-locked]');if(locked){toast('Esta mesa es para nivel '+locked.dataset.levelLocked+' o más.',true,2600);return;}const button=event.target.closest('[data-room][data-seat]');if(button)joinOpenRoom(button.dataset.room,button.dataset.seat,button.dataset.team);});
 
 $('back-home').addEventListener('click',()=>{showView('welcome-view');openLobby();});
 $('fold-hand').addEventListener('click',event=>runLiveAction(event.currentTarget,foldHand));
@@ -5429,7 +5468,7 @@ function managedTickDue(room,now=gameTime()){
   if(room.pendingNextHand&&now>=Number(room.pendingNextHand.endsAt))return true;
   if(['revealing','complete'].includes(room.status)&&room.endReveal&&!room.endReveal.done&&now>=Number(room.endReveal.endsAt))return true;
   if(room.status==='complete'&&!room.endReveal)return true;
-  if(room.status==='started'&&room.turnClock&&now-Number(room.turnClock.startedAt)>=45000)return true;
+  if(room.status==='started'&&room.turnClock&&now-Number(room.turnClock.startedAt)>=TURN_LIMIT_MS)return true;
   // A disconnected rival only matters while the game is on: once it ended there is nothing to forfeit.
   if(room.status==='complete')return false;
   return Object.entries(room.connectionPresence||{}).some(([seat,p])=>p?.online===false&&p.uid===room.players?.[seat]?.uid&&Number(p.matchNumber)===Number(room.matchNumber||1)&&Number.isFinite(p.disconnectedAt)&&now-p.disconnectedAt>=45000);
@@ -5574,6 +5613,8 @@ document.querySelectorAll('[data-table-mode]').forEach(button=>button.addEventLi
 $('table-mode').addEventListener('change',()=>{
   document.querySelectorAll('[data-table-mode]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.tableMode===($('play-bot').checked?'bot':$('table-mode').value))));
 });
+function setMinLevel(value){$('table-level-row').dataset.levelChoice=value;document.querySelectorAll('button[data-min-level]').forEach(option=>option.setAttribute('aria-pressed',String(option.dataset.minLevel===value)));}
+document.querySelectorAll('button[data-min-level]').forEach(button=>button.addEventListener('click',()=>setMinLevel(button.dataset.minLevel)));
 document.querySelectorAll('[data-visibility]').forEach(button=>button.addEventListener('click',()=>{
   $('table-visibility').value=button.dataset.visibility;
   $('table-visibility').dispatchEvent(new Event('change'));

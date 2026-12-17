@@ -4,7 +4,7 @@ const crypto=require('node:crypto');
 // How long a flower waits before answering an envido on its own (so the envido is seen first).
 const FLOR_WAIT_MS=1000;
 // Cards stay on the table this long after the last card of a round (app.js TRICK_PAUSE_MS).
-const TRICK_PAUSE_MS=1500;
+const TRICK_PAUSE_MS=1500,REVEAL_PAUSE_MS=3000,NEXT_HAND_PAUSE_MS=2000,TURN_LIMIT_MS=40000;
 function createReferee(session,{now=Date.now(),deckFactory=serverDeck}={}){
 const state={room:session.room,roomCode:session.code,localGame:true,playerId:'player1',localHands:session.hands||{},localOriginalHands:session.originals||{},localTruth:session.truth||{},hand:[]};
 const VALID_TARGET_POINTS=[10,20,30,40,50,60];
@@ -176,7 +176,7 @@ function declinedTrucoChanges(room,player){
   const bet=room.pendingBet,points=Math.max(1,Number(bet.stake||2)-1);
   const message=(room.players?.[player]?.name||'El jugador')+' no quiere. '+(room.players?.[bet.caller]?.name||'El rival')+' suma '+points+'.';
   return {turn:null,turnClock:null,pendingBet:null,envidoClosed:true,
-    pendingNextHand:{id:'declined:'+crypto.randomUUID(),winner:bet.caller,foldPoints:points,message,endsAt:gameTime()+3000},
+    pendingNextHand:{id:'declined:'+crypto.randomUUID(),winner:bet.caller,foldPoints:points,message,endsAt:gameTime()+(state.learning?3000:NEXT_HAND_PAUSE_MS)},
     callNotice:makeCallNotice((room.players?.[player]?.name||'El jugador')+' no quiere.'),
     feed:topFeed(room,message)};
 }
@@ -214,7 +214,7 @@ function revealEnvido(good=false,declaredNumber=null) {
   // 3 seconds and then the cards are shown: the points go to the winner, or to the rival if they lied.
   // A falta envido won by the side that is behind does not end the match, so the hand goes on.
   const decides=player===second&&(Number(room.scores?.[changes.envidoAudit?.winner])||0)+(Number(bet.stake)||0)>=targetPoints(room);
-  if(decides){changes={...changes,pendingBet:null,turn:null,turnClock:null,pendingNextHand:{id:'envido:'+crypto.randomUUID(),winner:changes.envidoAudit.winner,foldPoints:0,endsAt:gameTime()+3000,message:'Se verifican los tantos del envido.'}};}
+  if(decides){changes={...changes,pendingBet:null,turn:null,turnClock:null,pendingNextHand:{id:'envido:'+crypto.randomUUID(),winner:changes.envidoAudit.winner,foldPoints:0,endsAt:gameTime()+(state.learning?3000:NEXT_HAND_PAUSE_MS),message:'Se verifican los tantos del envido.'}};}
   if(state.localGame){queueLearningAction(good?'good':'declare',bet);const notice=makeCallNotice(changes.feed?.[0]?.text);if(notice)changes.callNotice=notice;Object.assign(room,changes);renderGame();if(decides)scheduleLocalNextHand(room);}else throw new Error('Server state required.');
 }
 function envidoAuditResult(room,truth){
@@ -374,7 +374,7 @@ function localResolveFlor(bet,declared=null){
     room.florAudit={reveals:{...bet.reveals},order,stake,called:bet.called||'flor',winner:declared};
     Object.assign(room,{florWinner:declared,florCompared:true,pendingBet:bet.suspendedBet||null,envidoClosed:true,florSettled:true});
     // Flor points that would end the match: the hand stops and the points are checked first.
-    if((Number(room.scores?.[declared])||0)+stake>=targetPoints(room)){Object.assign(room,{pendingBet:null,turn:null,turnClock:null,pendingNextHand:{id:'flor:'+crypto.randomUUID(),winner:declared,foldPoints:0,endsAt:gameTime()+3000,message:'Se verifican los puntos de la flor.'}});scheduleLocalNextHand(room);}
+    if((Number(room.scores?.[declared])||0)+stake>=targetPoints(room)){Object.assign(room,{pendingBet:null,turn:null,turnClock:null,pendingNextHand:{id:'flor:'+crypto.randomUUID(),winner:declared,foldPoints:0,endsAt:gameTime()+(state.learning?3000:NEXT_HAND_PAUSE_MS),message:'Se verifican los puntos de la flor.'}});scheduleLocalNextHand(room);}
     return;
   }
   const winner=declared||(values.player1===values.player2?(state.room.mano||'player1'):(values.player1>values.player2?'player1':'player2'));
@@ -486,7 +486,7 @@ function localAction(action){
       // A flower that wins the match: "Flor" shows for 3 s, then the hand ends with the flower on view
       // (its 3 points are added when the hand is settled).
       if((Number(room.scores?.[player])||0)+3>=targetPoints(room)){
-        Object.assign(room,{pendingBet:null,turn:null,turnClock:null,pendingNextHand:{id:'flor:'+crypto.randomUUID(),winner:player,foldPoints:0,endsAt:gameTime()+3000,message:room.players[player].name+' canta flor.'}});
+        Object.assign(room,{pendingBet:null,turn:null,turnClock:null,pendingNextHand:{id:'flor:'+crypto.randomUUID(),winner:player,foldPoints:0,endsAt:gameTime()+(state.learning?3000:NEXT_HAND_PAUSE_MS),message:room.players[player].name+' canta flor.'}});
       }else{
         room.florSettled=true;room.pendingBet=suspendedBet;
         localScore(player,3,'3 puntos por flor');
@@ -540,7 +540,7 @@ function localFinishHand(winner,points,ending='rounds'){
   localDealAfterHand();
 }
 function localShowEvidence(groups){
-  const room=state.room,delay=state.learning?PRACTICE_PAUSE_MS:5000;
+  const room=state.room,delay=state.learning?PRACTICE_PAUSE_MS:REVEAL_PAUSE_MS;
   room.status='revealing';room.pendingBet=null;room.trickCards=[];room.turn=null;room.endReveal={id:crypto.randomUUID(),endsAt:gameTime()+delay,groups};
   scheduleLocalTransition(room,()=>{if(!state.localGame||state.room!==room||room.status!=='revealing')return;localDealAfterHand();},delay);
 }
@@ -585,7 +585,7 @@ function foldHandChanges(room,loser){
   const notice={kind:'fold',id:crypto.randomUUID(),from:loser,to:winner,text:(room.players?.[loser]?.name||'El rival')+' se fue al mazo.',spoken:'Me voy al mazo',time:Date.now(),handNumber:room.handNumber||1};
   if(earlyFlor)Object.assign(notice,{kind:'flor',from:winner,to:loser,text:(room.players?.[winner]?.name||'El rival')+' canta FLOR.',spoken:'Flor',selfVerb:'Cantaste'});
   if(calledTruco)sideChanges.trucoLevel=calledTruco;
-  return {...extra,...sideChanges,callNotice:notice,turn:null,turnClock:null,pendingBet:null,pendingNextHand:{id:'fold:'+crypto.randomUUID(),winner,foldPoints:points,message,endsAt:gameTime()+3000},feed:topFeed(room,message)};
+  return {...extra,...sideChanges,callNotice:notice,turn:null,turnClock:null,pendingBet:null,pendingNextHand:{id:'fold:'+crypto.randomUUID(),winner,foldPoints:points,message,endsAt:gameTime()+(state.learning?3000:NEXT_HAND_PAUSE_MS)},feed:topFeed(room,message)};
 }
 function turnClockPlayer(room=state.room){
   if(room?.status==='timed-out')return room.turnTimeout?.loser||otherPlayer(room.turnTimeout?.winner);
@@ -605,7 +605,7 @@ function turnClockKey(room=state.room){
 }
 function turnClockRemaining(clock,now=gameTime()){
   const elapsed=Math.max(0,now-Number(clock.startedAt));
-  return {extra:elapsed>=30000,seconds:Math.max(0,Math.ceil(((elapsed<30000?30000:45000)-elapsed)/1000)),expired:elapsed>=45000};
+  return {extra:elapsed>=30000,seconds:Math.max(0,Math.ceil(((elapsed<30000?30000:TURN_LIMIT_MS)-elapsed)/1000)),expired:elapsed>=TURN_LIMIT_MS};
 }
 function turnTimeoutChanges(room){
   const loser=turnClockPlayer(room),winner=otherPlayer(loser);
@@ -618,7 +618,7 @@ function turnTimeoutChanges(room){
     const message=name+' agotó su tiempo ('+timeoutCounts[loser]+' de 3 faltas por inactividad) y pierde la mano. '+String(pending.message||'').replace(/^.*? se fue al mazo\. /,'');
     return {...fold,timeoutCounts,callNotice:{...fold.callNotice,text:name+' agotó su tiempo.',spoken:''},pendingNextHand:{...pending,message},feed:topFeed(room,message)};
   }
-  const message=name+' agotó los 45 segundos por tercera vez y pierde la partida. '+(room.players?.[winner]?.name||'El rival')+' gana por inactividad.';
+  const message=name+' agotó los 40 segundos por tercera vez y pierde la partida. '+(room.players?.[winner]?.name||'El rival')+' gana por inactividad.';
   return {timeoutCounts,status:'complete',turn:null,turnClock:null,turnTimeout:null,
     scores:{...room.scores,[winner]:targetPoints(room)},
     matchResult:{winner,loser,reason:'inactivity',message},

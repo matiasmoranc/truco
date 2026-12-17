@@ -58,7 +58,7 @@ test('Envido never passes 37: two pieces count only the best one, like the 1v1 g
  assert.equal(envido([card('♦',2),card('♥',7),card('♠',3)],muestra),37);
  assert.equal(envido([card('♥',7),card('♥',6),card('♠',3)],muestra),33);
 });
-test('A table saved with an impossible envido unblocks: the timed-out player declares the recounted points',()=>{
+test('A table saved with an impossible envido unblocks: the timed-out player counts as 0 tantos and the next one declares',()=>{
  const {createTeamReferee}=require('../functions/team-referee.cjs');
  const s=newTeamSession('ABCDE',people,30,{id:'m3',stake:1,pot:4,matchNumber:1},1000),r=s.room;
  const muestra={id:'oro-4',suit:'♦',rank:4,label:'4'},card=(suit,rank)=>({id:({'♦':'oro','♥':'copa'})[suit]+'-'+rank,suit,rank,label:String(rank)});
@@ -67,18 +67,20 @@ test('A table saved with an impossible envido unblocks: the timed-out player dec
  r.pendingBet={id:'b2',type:'envido',caller:'player2',callerTeam:'player2',responder:'player1',stake:2,accepted:0,called:'envido',revealMode:true,reveals:{},order:['player1','player2','player3','player4'],revealTurn:'player1'};
  r.turnClock={key:'k',player:'player1',startedAt:1000};
  createTeamReferee(s,{now:1000+46000}).advance();
- assert.equal(r.pendingBet.reveals.player1,30);assert.equal(s.truth.player1,30);assert.equal(r.pendingBet.revealTurn,'player2');
+ // Out of time without saying the tantos: as if 0 (they do not compete, "son buenas" style).
+ assert.equal(r.pendingBet.reveals.player1,-1);assert.equal(s.truth.player1,30);assert.equal(r.pendingBet.revealTurn,'player2');
+ assert.match(r.feed[0].text,/no dijo sus tantos a tiempo: cuenta como 0/);
 });
-test('A timed-out flor declaration uses the flor points, and says son buenas when it cannot win',()=>{
+test('A timed-out flor declaration counts as 0 points of flor',()=>{
  const {createTeamReferee,florValue}=require('../functions/team-referee.cjs');
  const s=newTeamSession('ABCDE',people,30,{id:'m4',stake:1,pot:4,matchNumber:1},1000),r=s.room,order=['player1','player2','player3','player4'];
  r.pendingBet={id:'b3',type:'flor',caller:'player2',callerTeam:'player2',responder:'player1',stake:5,accepted:3,called:'conflor',revealMode:true,reveals:{},order:['player1','player2'],revealTurn:'player1'};
  r.turnClock={key:'k',player:'player1',startedAt:1000};
  createTeamReferee(s,{now:47000}).advance();
- assert.equal(r.pendingBet.reveals.player1,florValue(s.originals.player1,r.muestra));
- r.pendingBet.reveals.player1=99;r.turnClock={key:'k2',player:'player2',startedAt:47000};
+ assert.equal(r.pendingBet.reveals.player1,-1);assert.equal(r.pendingBet.revealTurn,'player2');
+ r.turnClock={key:'k2',player:'player2',startedAt:47000};
  createTeamReferee(s,{now:93000}).advance();
- assert.equal(r.callNotice.text,'Son buenas');
+ assert.equal(r.callNotice.text,'Sin tiempo');assert.ok(r.florAudit);assert.equal(r.florAudit.reveals.player2,-1);
 });
 
 test('Only the pie bot sings envido; the first of its team just plays',()=>{

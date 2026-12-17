@@ -122,6 +122,10 @@ body.editing .count{visibility:hidden}
 .arm-pick .pts,.arm-pick .go{display:flex;gap:5px}.arm-pick .pts{margin-bottom:8px}
 .arm-pick button{flex:1;border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:9px;padding:7px 0;font:700 13px "DM Sans",sans-serif;cursor:pointer}
 .arm-pick button[aria-pressed=true],.arm-pick .main{background:var(--gold);color:#2a1a0e}
+/* Tables "Nivel 6+": who may come in (level 6 or more chooses) and the locked button for the rest. */
+.arm-pick small{display:block;margin:0 0 5px;color:#cfd8d1;font-weight:700}
+.arm-pick .lvl{display:flex;gap:5px;margin-bottom:8px}
+.arm-pick .lvl button,.sheet .lvl button,.btn.locked{display:inline-flex;align-items:center;justify-content:center;gap:5px}
 .net{position:fixed;left:50%;transform:translateX(-50%);top:calc(110px + env(safe-area-inset-top));z-index:7;background:#3b2a10;color:#ffe1a0;border:1px solid var(--line);border-radius:999px;padding:8px 14px;font-size:14px;display:flex;gap:10px;align-items:center;white-space:nowrap}
 .net[hidden]{display:none}
 .net button{border:0;background:transparent;color:var(--gold);font:800 13px "DM Sans",sans-serif;cursor:pointer}
@@ -167,6 +171,6 @@ body.editing .count{visibility:hidden}
 <div class="net" id="wait" hidden><span id="wait-text"></span><button id="wait-cancel" type="button">Cancelar</button></div>
 <div class="toast" id="toast" hidden></div>
 <div class="status" id="status"><div class="card"><h2>BAR</h2><p id="status-text">Entrando al bar…</p><div id="status-actions"></div></div></div>
-<script type="module" src="/bar3d/bar3d.js?v=20261209-ads1"></script>
+<script type="module" src="/bar3d/bar3d.js?v=20261217-nivel6"></script>
 </body>
 </html>

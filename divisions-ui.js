@@ -160,8 +160,9 @@ export function installDivisions({$,document,services,getState,myLevel=()=>0,pla
  }
 
  // Anyone's divisional and cups (read once a minute at most).
- async function of(uid){
-  if(!unlocked()||!uid||typeof uid!=='string'||uid.startsWith('house_')||uid.startsWith('bot:'))return null;
+ // always: also when I am below level 6 myself (someone's card in "Están jugando").
+ async function of(uid,{always=false}={}){
+  if((!always&&!unlocked())||!uid||typeof uid!=='string'||uid.startsWith('house_')||uid.startsWith('bot:'))return null;
   if(uid===getState().uid)return mine?{div:mine.div,cups:cupCount(mine)}:null;
   const hit=cache.get(uid);if(hit&&Date.now()-hit.at<60000)return hit.value;
   const fb=await services(),[snap,points]=await Promise.all([fb.get(fb.ref(fb.db,'divisions/'+uid)),fb.get(fb.ref(fb.db,'levels/'+uid+'/points'))]),s=divisionState(snap.val());

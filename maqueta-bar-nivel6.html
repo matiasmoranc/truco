@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Maqueta bar nivel 6</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--gold:#f3cf73;--ink:#f1e6c8;--panel:#0d1f17;--line:rgba(243,207,115,.45)}
+body{margin:0;background:#0b1712;font-family:"DM Sans",system-ui,sans-serif;color:var(--ink);display:flex;gap:28px;padding:24px;justify-content:center}
+.col{display:flex;flex-direction:column;gap:10px;align-items:center}
+.cap{font:700 15px "DM Sans";color:var(--ink);text-align:center}
+.phone{width:375px;height:640px;border-radius:26px;overflow:hidden;position:relative;border:1px solid #2a3a30;
+ background:radial-gradient(ellipse at 50% 40%,rgba(255,200,120,.25),transparent 60%),repeating-linear-gradient(90deg,#5a3a22 0 46px,#4e3220 46px 48px),#4a301e}
+.table{position:absolute;left:50%;top:150px;transform:translateX(-50%);width:170px;height:110px;border-radius:16px;background:#1f6b45;box-shadow:0 0 0 10px #7a4a2a,0 18px 30px rgba(0,0,0,.5)}
+.chair{position:absolute;left:50%;transform:translateX(-50%);width:60px;height:34px;border-radius:10px;background:#5b3520;box-shadow:inset 0 0 0 3px #3a2214}
+.who{position:absolute;left:50%;transform:translateX(-50%);width:46px;height:46px;border-radius:50%;background:#8a3030;border:3px solid #6a2222}
+.tag{position:absolute;left:50%;transform:translateX(-50%);background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:4px 12px;font:700 13px "DM Sans";white-space:nowrap}
+.top{position:absolute;top:12px;left:12px;right:12px;display:flex;justify-content:space-between}
+.pill{background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:8px 14px;font:700 14px "DM Sans"}
+.arm-pick{position:absolute;left:50%;top:300px;transform:translateX(-50%);background:rgba(13,31,23,.96);border:1px solid var(--gold);border-radius:14px;padding:10px;text-align:center;font:13px "DM Sans";box-shadow:0 10px 28px rgba(0,0,0,.5);width:236px}
+.arm-pick b{color:var(--gold);display:block;margin-bottom:6px}
+.arm-pick .pts,.arm-pick .go,.arm-pick .lvl{display:flex;gap:5px}.arm-pick .pts,.arm-pick .lvl{margin-bottom:8px}
+.arm-pick small{display:block;margin:0 0 5px;color:#cfd8d1;font-weight:700}
+.arm-pick button{flex:1;border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:9px;padding:7px 0;font:700 13px "DM Sans";display:flex;align-items:center;justify-content:center;gap:5px}
+.arm-pick button[aria-pressed=true],.arm-pick .main{background:var(--gold);color:#2a1a0e}
+.sheet{position:absolute;left:50%;transform:translateX(-50%);bottom:14px;width:calc(100% - 20px);box-sizing:border-box;background:rgba(13,31,23,.96);border:1px solid var(--line);border-radius:18px;padding:14px;box-shadow:0 14px 40px rgba(0,0,0,.55)}
+.sheet h3{margin:0 0 4px;color:var(--gold);font-size:17px}
+.sheet .sub{margin:0 0 12px;color:#cfd8d1;font-size:14px}
+.row{display:flex;gap:8px;justify-content:flex-end}
+.btn{border:0;border-radius:999px;padding:11px 18px;font:800 15px "DM Sans";background:var(--gold);color:#2a1a0e;display:inline-flex;align-items:center;gap:6px}
+.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.btn.locked{background:transparent;color:#c9bf9f;border:1px solid rgba(243,207,115,.35);opacity:.75}
+svg.sh{width:12px;height:14px;fill:none;stroke:currentColor;stroke-width:4.5;stroke-linejoin:round}
+</style></head><body>
+<div class="col"><div class="cap">Sos nivel 8 y te sentás a abrir una mesa</div>
+<div class="phone"><div class="top"><span class="pill">← Lobby</span><span class="pill">Nivel 8</span></div>
+ <div class="chair" style="top:108px"></div><div class="table"></div><div class="chair" style="top:272px"></div>
+ <div class="who" style="top:262px;background:#2f5f8a;border-color:#244a6c"></div>
+ <div class="arm-pick"><b>Mesa 1 vs 1 · ¿a cuántos puntos?</b>
+  <div class="pts"><button>10</button><button aria-pressed="true">20</button><button>30</button><button>40</button></div>
+  <small>¿Quién puede entrar?</small>
+  <div class="lvl"><button>Cualquiera</button><button aria-pressed="true"><svg class="sh" viewBox="0 0 46 54"><path d="M23 3 42 9.5v16.5c0 12.5-8.6 21-19 25C12.6 47 4 38.5 4 26V9.5Z"/></svg>Nivel 6+</button></div>
+  <div class="go"><button>Levantarme</button><button class="main">Abrir la mesa</button></div></div>
+</div></div>
+<div class="col"><div class="cap">Sos nivel 3 y tocás esa mesa</div>
+<div class="phone"><div class="top"><span class="pill">← Lobby</span><span class="pill">Nivel 3</span></div>
+ <div class="chair" style="top:108px"></div><div class="table"></div><div class="chair" style="top:272px"></div>
+ <div class="who" style="top:100px"></div><div class="tag" style="top:70px">Martín</div>
+ <div class="sheet"><h3>Mesa de Martín</h3><p class="sub">1 vs 1 · a 20 puntos</p>
+  <div class="row"><button class="btn ghost">Cancelar</button><button class="btn locked"><svg class="sh" viewBox="0 0 46 54"><path d="M23 3 42 9.5v16.5c0 12.5-8.6 21-19 25C12.6 47 4 38.5 4 26V9.5Z"/></svg>Nivel 6+</button></div></div>
+</div></div>
+</body></html>

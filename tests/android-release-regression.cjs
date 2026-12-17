@@ -3,6 +3,7 @@ const {test}=require('node:test'),assert=require('node:assert/strict'),fs=requir
 const {prepareAndroidRelease}=require('../scripts/prepare-android-release.cjs');
 function fixture(){
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'truco-release-'));fs.mkdirSync(path.join(root,'android/app'),{recursive:true});
+ fs.mkdirSync(path.join(root,'android/app/src/main'),{recursive:true});fs.writeFileSync(path.join(root,'android/app/src/main/AndroidManifest.xml'),'<manifest>\n</manifest>\n');
  fs.writeFileSync(path.join(root,'android/app/build.gradle'),'android { defaultConfig { applicationId "com.matiasmoranc.truco" } }');
  const key=path.join(root,'test.jks');fs.writeFileSync(key,'fixture');
  const firebase={project_info:{project_id:'truco-6553d'},client:[{client_info:{android_client_info:{package_name:'com.matiasmoranc.truco'}},oauth_client:[{client_type:3}]}]};
@@ -13,6 +14,7 @@ test('Android release preserves application ID, reads secrets from environment a
   assert.equal(prepareAndroidRelease(h.root,h.env),7);assert.equal(prepareAndroidRelease(h.root,h.env),7);
   const gradle=fs.readFileSync(path.join(h.root,'android/app/build.gradle'),'utf8'),config=fs.readFileSync(path.join(h.root,'android/app/truco-release.gradle'),'utf8');
   assert.equal(gradle.match(/apply from:/g).length,1);assert.match(config,/signingConfig signingConfigs.release/);assert.match(config,/targetSdkVersion < 36/);
+  const manifest=fs.readFileSync(path.join(h.root,'android/app/src/main/AndroidManifest.xml'),'utf8');assert.equal(manifest.match(/RECORD_AUDIO/g).length,1);assert.equal(manifest.match(/MODIFY_AUDIO_SETTINGS/g).length,1);
   assert.equal(config.includes(h.env.CM_KEYSTORE_PASSWORD),false);assert.equal(config.includes(h.env.CM_KEY_PASSWORD),false);
  }finally{fs.rmSync(h.root,{recursive:true,force:true});}
 });

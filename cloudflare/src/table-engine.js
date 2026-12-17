@@ -108,7 +108,7 @@ export function createTableEngine({code,bank,clock=()=>Date.now()}){
   load(saved){m=saved?.match||null;presence=saved?.presence||{};botDueAt=saved?.botDueAt??null;botKey=saved?.botKey??null;houseMemory=saved?.houseMemory??null;scheduleBot();},
   snapshot(){return {match:m,presence,botDueAt,botKey,houseMemory};},
   playerFor(uid){return findPlayer(m,uid);},
-  async create(user,{id,stake,targetPoints,mode,secret,house=false,via=null,diamond=false,initial}){
+  async create(user,{id,stake,targetPoints,mode,secret,house=false,via=null,diamond=false,minLevel=0,initial}){
    if(m&&!(m.closedAt||['settled','refunded'].includes(m.status)))throw new CodeTakenError();
    const previous=m;m=null;presence={};houseMemory=null;
    // A closed match still holds this code in the ledger: the new one takes its place (a tournament table opened
@@ -116,7 +116,7 @@ export function createTableEngine({code,bank,clock=()=>Date.now()}){
    const replaces=previous&&(previous.closedAt||['settled','refunded'].includes(previous.status))?previous.id:null;
    // A house table moves no credits until someone joins, so it lives only here until then.
    if(house){const next=createTable({wallets:{},matches:{},tables:{}},{code,id,uid:user.uid,name:user.name,stake,targetPoints,mode,secret,house:true,now:clock()});m=next.matches[id];return;}
-   try{await accounting('create',{id,uid:user.uid,name:user.name,stake,targetPoints,mode,secret,...(house?{house:true}:{}),...(via==='bar'?{via:'bar'}:{}),...(diamond?{diamond:true}:{})},{creating:true,replaces,initial});}
+   try{await accounting('create',{id,uid:user.uid,name:user.name,stake,targetPoints,mode,secret,...(house?{house:true}:{}),...(via==='bar'?{via:'bar'}:{}),...(diamond?{diamond:true}:{}),...(minLevel===6?{minLevel:6}:{})},{creating:true,replaces,initial});}
    catch(error){if(!m)m=previous;throw error;}
   },
   async join(user,{password='',team,friends=false,via=null,initial}){
@@ -206,7 +206,7 @@ export function createTableEngine({code,bank,clock=()=>Date.now()}){
    const r=m.session?.room;
    if(m.status==='reserved'&&r){
     times.push(r.pendingBet?.florAt,r.introUntil>now?r.introUntil:null,r.florFollow?.at,r.resolutionEndsAt,r.pendingNextHand?.endsAt,r.status==='revealing'?r.endReveal?.endsAt:null,r.openingDraw?.resolveAt,r.openingDraw?.endsAt);
-    if(r.turnClock?.startedAt)times.push(r.turnClock.startedAt+45000);
+    if(r.turnClock?.startedAt)times.push(r.turnClock.startedAt+40000);
     times.push(botDueAt);
     if(botSeat()&&Number.isFinite(r.turnClock?.startedAt))times.push(r.turnClock.startedAt+overdueAfter());
     for(const p of Object.values(presence))if(p?.online===false&&Number.isFinite(p.disconnectedAt))times.push(p.disconnectedAt+DISCONNECT_MS);

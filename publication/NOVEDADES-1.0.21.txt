@@ -1,0 +1,7 @@
+Novedades de la versión 1.0.21
+
+• Mesas "Nivel 6+": desde nivel 6, al crear una mesa elegís si puede entrar cualquiera o solo jugadores de nivel 6 o más.
+• Jugar "Contra un bot" ahora suma para tu nivel.
+• En "Están jugando", tocá la foto de un jugador para ver su nivel y su divisional.
+• Partidas más ágiles: menos espera entre rondas y entre manos.
+• Mejoras y arreglos.

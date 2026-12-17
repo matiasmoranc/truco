@@ -3,7 +3,7 @@
 // A call starts only once every person at the table accepted it; it lasts through the
 // rematch window and ends when someone hangs up, turns it down or leaves the table.
 
-export const RING_MS=45000;
+export const RING_MS=30000;
 // Someone whose connection dropped this long is taken as gone: the call ends.
 export const VOICE_OFFLINE_MS=20000;
 const PLAYABLE=['reserved','settled'];

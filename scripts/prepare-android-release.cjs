@@ -16,7 +16,14 @@ function prepareAndroidRelease(root,env=process.env){
  if(!source.includes('com.matiasmoranc.truco'))throw new Error('El proyecto Android tiene otro identificador.');
  const marker="apply from: 'truco-release.gradle'";
  if(!source.includes(marker))source+='\n'+marker+'\n';
- const config=`// Generated without embedding signing secrets.\nandroid {\n    defaultConfig {\n        versionCode Integer.parseInt(System.getenv('ANDROID_VERSION_CODE'))\n        versionName '1.0.20'\n    }\n    signingConfigs {\n        release {\n            storeFile file(System.getenv('CM_KEYSTORE_PATH'))\n            storePassword System.getenv('CM_KEYSTORE_PASSWORD')\n            keyAlias System.getenv('CM_KEY_ALIAS')\n            keyPassword System.getenv('CM_KEY_PASSWORD')\n        }\n    }\n    buildTypes {\n        release {\n            signingConfig signingConfigs.release\n        }\n    }\n}\nif (rootProject.ext.targetSdkVersion < 36 || rootProject.ext.compileSdkVersion < 36) {\n    throw new GradleException('Google Play requiere target/compile SDK 36 o superior para esta version.')\n}\n`;
+ const config=`// Generated without embedding signing secrets.\nandroid {\n    defaultConfig {\n        versionCode Integer.parseInt(System.getenv('ANDROID_VERSION_CODE'))\n        versionName '1.0.21'\n    }\n    signingConfigs {\n        release {\n            storeFile file(System.getenv('CM_KEYSTORE_PATH'))\n            storePassword System.getenv('CM_KEYSTORE_PASSWORD')\n            keyAlias System.getenv('CM_KEY_ALIAS')\n            keyPassword System.getenv('CM_KEY_PASSWORD')\n        }\n    }\n    buildTypes {\n        release {\n            signingConfig signingConfigs.release\n        }\n    }\n}\nif (rootProject.ext.targetSdkVersion < 36 || rootProject.ext.compileSdkVersion < 36) {\n    throw new GradleException('Google Play requiere target/compile SDK 36 o superior para esta version.')\n}\n`;
+ // Voice calls at a table: the microphone (the WebView asks for it only when a call starts).
+ const manifest=path.join(app,'src/main/AndroidManifest.xml');
+ if(fs.existsSync(manifest)){
+  let xml=fs.readFileSync(manifest,'utf8');
+  for(const name of ['android.permission.RECORD_AUDIO','android.permission.MODIFY_AUDIO_SETTINGS'])if(!xml.includes('"'+name+'"'))xml=xml.replace(/\s*<\/manifest>/,'\n    <uses-permission android:name="'+name+'" />\n</manifest>');
+  fs.writeFileSync(manifest,xml);
+ }
  fs.writeFileSync(path.join(app,'google-services.json'),JSON.stringify(firebase,null,2));
  fs.writeFileSync(path.join(app,'truco-release.gradle'),config);fs.writeFileSync(gradle,source);
  return code;

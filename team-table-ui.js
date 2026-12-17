@@ -241,7 +241,7 @@ export function installTeamTable({$,getState,command,runAction,renderPlayerHand,
   for(const b of $('player-actions').querySelectorAll('[data-team-signal]'))b.onclick=e=>{const button=e.currentTarget;signalSent=signalKey;setTimeout(()=>{if(signalSent===signalKey){signalSent=null;render();}},4000);send(button,{kind:'team-signal',value:b.dataset.teamSignal});render();};
   // Measured once the buttons are on screen, so the timer sits above them.
   renderSignalTimer(signalTimerStart);
-  const time=r.turnClock?Math.max(0,Math.ceil((45000-(gameTime()-r.turnClock.startedAt))/1000)):null;setTurnBadge(drawing?'SORTEO':r.status==='revealing'||r.pendingNextHand||r.resolvingTrick?'NUEVA JUGADA':turn===p?(pending?'RESPONDÉ':'TU TURNO'):'Turno de '+(r.players[turn]?.name||'…'));
+  const time=r.turnClock?Math.max(0,Math.ceil((40000-(gameTime()-r.turnClock.startedAt))/1000)):null;setTurnBadge(drawing?'SORTEO':r.status==='revealing'||r.pendingNextHand||r.resolvingTrick?'NUEVA JUGADA':turn===p?(pending?'RESPONDÉ':'TU TURNO'):'Turno de '+(r.players[turn]?.name||'…'));
   renderEnd();syncControls();
  }
  return {render,renderEnd};

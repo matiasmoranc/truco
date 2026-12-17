@@ -8,7 +8,7 @@ const DEFAULT_ICE=[{urls:['stun:stun.cloudflare.com:3478','stun:stun.l.google.co
 const AUDIO={echoCancellation:true,noiseSuppression:true,autoGainControl:true};
 
 export function voiceSupported(){
-  return !globalThis.trucoNative?.isNative&&!!globalThis.RTCPeerConnection&&!!navigator.mediaDevices?.getUserMedia;
+  return !!globalThis.RTCPeerConnection&&!!navigator.mediaDevices?.getUserMedia;
 }
 
 export function installVoiceCall({button,live,context,toast,setSound,onEnd=()=>{}}){
@@ -197,7 +197,7 @@ export function installVoiceCall({button,live,context,toast,setSound,onEnd=()=>{
   }
   async function invite(){
     const ctx=context();
-    if(!voiceSupported()){toast(globalThis.trucoNative?.isNative?'Por ahora la llamada funciona solo en la web (trucouruguayo.uy).':'Este navegador no permite llamadas.',true,4000);return;}
+    if(!voiceSupported()){toast(globalThis.trucoNative?.isNative?'Este teléfono no permite llamadas.':'Este navegador no permite llamadas.',true,4000);return;}
     if(!ctx.live||!code){toast('La llamada se puede hacer en las mesas en línea.',true);return;}
     const yes=await ask({title:'Llamada',text:'¿Querés invitar a tus amigos a una llamada?',yes:'Sí',no:'No'});
     if(!yes)return;

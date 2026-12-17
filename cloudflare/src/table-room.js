@@ -6,7 +6,7 @@ import {createTableEngine,CodeTakenError} from './table-engine.js';
 import {createDatabase,createDevDatabase,verifyIdToken,playerIdentity,usersBlockEachOther} from './firebase.js';
 import {createFirebaseBank} from './firebase-bank.js';
 import {lobbyStub,bankStub} from './routing.js';
-import {levelAwards,levelFor,DIAMOND_TENTHS} from '../../levels.js';
+import {levelAwards,levelFor,DIAMOND_TENTHS,TABLE_MIN_TENTHS} from '../../levels.js';
 import {weekKey} from './bar-core.js';
 import {applyResult,divisionPlayers,DIVISION_LEVEL} from '../../divisions.js';
 import chatLog from '../../functions/chat-log.cjs';
@@ -127,14 +127,16 @@ export class TableRoom extends DurableObject{
    if(this.tournament){if(!this.tournament.reported)throw new CodeTakenError();this.tournament=null;}
    if(message.tournament!=null)return this.createOpenTourney(uid,message.tournament);
    this.rateLimit(uid,'seat',SEATINGS_PER_MINUTE);
-   const {stake,targetPoints,visibility,password,mode='1v1'}=message,diamond=message.diamond===true&&mode==='1v1';
+   const {stake,targetPoints,visibility,password,mode='1v1'}=message,diamond=message.diamond===true&&mode==='1v1',minLevel=message.minLevel===6?6:0;
    // A table of the Diamante room: only someone at level 30 or more opens it.
    if(diamond&&!(await this.diamondPlayer(uid)))throw new Error('Las mesas del salón Diamante son solo para nivel 30 o más.');
+   // A table "Nivel 6+": only someone at level 6 or more opens it.
+   if(minLevel&&!(await this.levelSixPlayer(uid)))throw new Error('Las mesas «Nivel 6+» son para nivel 6 o más.');
    if(!['public','password'].includes(visibility))throw new Error('Elegí mesa pública o con clave.');
    const secret=visibility==='password'?passwordHash(password):null;
    // Profile checks and the ledger read run together; the transaction reuses the read.
    const [user,initial]=await Promise.all([this.identity(uid),this.bank.prefetch()]);
-   await this.engine.create(user,{id:crypto.randomUUID(),stake,targetPoints,mode,secret,via:message.via==='bar'?'bar':null,diamond,initial});
+   await this.engine.create(user,{id:crypto.randomUUID(),stake,targetPoints,mode,secret,via:message.via==='bar'?'bar':null,diamond,minLevel,initial});
    this.engine.setOnline(uid,true);
    await this.commit();return this.result(uid);
   }
@@ -167,6 +169,7 @@ export class TableRoom extends DurableObject{
    if(!match)throw new Error('La mesa ya no está disponible.');
    if(!this.engine.playerFor(uid)){
     if(match.diamond&&!(await this.diamondPlayer(uid)))throw new Error('Esta mesa es del salón Diamante: solo para nivel 30 o más.');
+    if(match.minLevel&&!(await this.levelSixPlayer(uid)))throw new Error('Esta mesa es para nivel 6 o más.');
     const [user,blocked,initial,friends]=await Promise.all([this.identity(uid),this.blockedWithPlayers(uid),this.bank.prefetch(),this.friendsWithHost(uid)]);
     if(blocked)throw new Error('No pueden entrar a la misma mesa porque uno bloqueó al otro.');
     await this.engine.join(user,{password:message.password||'',team:message.team,friends,via:message.via==='bar'?'bar':null,initial});
@@ -259,6 +262,7 @@ export class TableRoom extends DurableObject{
  // The room as players see it; a tournament table says so (no rematch, back to the tournament).
  publicRoom(){const room=this.engine.publicRoom(),t=this.tournament;if(room&&t)room.tournament={name:t.name,tid:t.tid,deadline:Number(t.deadline)||null,players:(t.players||[]).map(p=>({uid:p.uid,name:p.name}))};return room;}
  // Level 30 or more (the Diamante room of the Lobby Virtual).
+ async levelSixPlayer(uid){if(this.env.DEV_MODE==='1'&&/nivel6|diamante/i.test(uid))return true;try{return Number(await this.db.get('levels/'+uid+'/points'))>=TABLE_MIN_TENTHS;}catch{return false;}}
  async diamondPlayer(uid){if(this.env.DEV_MODE==='1'&&/diamante/i.test(uid))return true;try{return Number(await this.db.get('levels/'+uid+'/points'))>=DIAMOND_TENTHS;}catch{return false;}}
  result(uid){const m=this.engine.match;return {code:this.code,room:this.publicRoom(),privateHand:this.engine.handFor(uid),player1:m?.player1||null,player2:m?.player2||null};}
 

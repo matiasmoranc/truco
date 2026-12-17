@@ -92,7 +92,7 @@ function createTeamReferee(s,{now=Date.now(),deckFactory=deck}={}){
   r.handScoreHistory=[...(r.handScoreHistory||[]),r.lastHandScore].slice(-60);
   r.turn=null;r.turnClock=null;r.pendingBet=null;r.pendingNextHand=null;r.resolvingTrick=false;r.resolutionEndsAt=null;
   const groups=evidence(),won=r.firstToTarget||['player1','player2'].find(t=>r.scores[t]>=r.targetPoints);
-  r.endReveal={groups,endsAt:now+(groups.length?5000:3000),done:!groups.length};
+  r.endReveal={groups,endsAt:now+3000,done:!groups.length};
   r.status=won?'complete':'revealing';if(won)r.matchResult={winner:won,reason};
  }
  function checkWin(){const t=['player1','player2'].find(t=>r.scores[t]>=r.targetPoints);if(t){finish(t,0,'Partida ganada.');return true;}return false;}
@@ -129,7 +129,7 @@ function createTeamReferee(s,{now=Date.now(),deckFactory=deck}={}){
   const openTruco=b?.type==='truco'?b:b?.suspendedBet?.type==='truco'?b.suspendedBet:null;
   if(openTruco&&openTruco.callerTeam===t&&openTruco.stake>r.trucoLevel)r.trucoLevel=openTruco.stake;
   const points=florHolder?1:unopened?2:r.trucoLevel;
-  r.pendingNextHand={id:'fold:'+crypto.randomUUID(),winner:w,foldPoints:points,endsAt:now+3000,reason:unopened&&!florHolder?'El otro equipo se fue al mazo antes de jugar o cantar: 2 puntos':'El otro equipo se fue al mazo: '+pts(points)+(r.trucoLevel>1?' del '+trucoName(r.trucoLevel):'')};r.pendingBet=null;r.turn=null;}else if(r.pendingBet?.revealTurn===p){declare(p,0,true);}else if(r.pendingBet?.responder===p){r.pendingBet.responder=responder(t,r.pendingBet.type==='flor');if(!r.pendingBet.responder)resolveSide(false);}else if(r.turn===p){r.turn=nextActive(p);completeTrick();}if(r.turn===p){r.turn=nextActive(p);completeTrick();}}
+  r.pendingNextHand={id:'fold:'+crypto.randomUUID(),winner:w,foldPoints:points,endsAt:now+2000,reason:unopened&&!florHolder?'El otro equipo se fue al mazo antes de jugar o cantar: 2 puntos':'El otro equipo se fue al mazo: '+pts(points)+(r.trucoLevel>1?' del '+trucoName(r.trucoLevel):'')};r.pendingBet=null;r.turn=null;}else if(r.pendingBet?.revealTurn===p){declare(p,0,true);}else if(r.pendingBet?.responder===p){r.pendingBet.responder=responder(t,r.pendingBet.type==='flor');if(!r.pendingBet.responder)resolveSide(false);}else if(r.turn===p){r.turn=nextActive(p);completeTrick();}if(r.turn===p){r.turn=nextActive(p);completeTrick();}}
  // A bot whose partner, a person, goes to the deck goes too, right away.
  function followToDeck(p){const mate=SEATS.find(q=>q!==p&&team(q)===team(p));if(r.status==='started'&&!r.pendingNextHand&&active(mate)&&!isBot(p)&&isBot(mate))fold(mate);}
  const isBot=q=>/^(bot:|house_)/.test(String(r.players?.[q]?.uid||''));
@@ -172,7 +172,7 @@ function createTeamReferee(s,{now=Date.now(),deckFactory=deck}={}){
    // As in 1v1, a simple flor is not declined by someone holding a flower: they sing it or raise.
    if(b.type==='flor'&&v==='no'&&b.called==='flor'&&holdsFlor(p)&&!timedOut)throw new Error('Tenés flor: cantala o subí.');
    if(b.type==='flor'&&v!=='no'&&canSing(p))r.flors[p]=true;
-   if(v==='no'){if(b.type==='truco'){r.pendingNextHand={id:'declined:'+crypto.randomUUID(),winner:b.callerTeam,foldPoints:b.stake-1,endsAt:now+3000,reason:pts(b.stake-1)+' por '+trucoName(b.stake)+' no querido'};r.pendingBet=null;r.turn=null;}else resolveSide(false);notice(p,b.type==='flor'&&b.called==='flor'?'Tiene':'No quiero');return;}
+   if(v==='no'){if(b.type==='truco'){r.pendingNextHand={id:'declined:'+crypto.randomUUID(),winner:b.callerTeam,foldPoints:b.stake-1,endsAt:now+2000,reason:pts(b.stake-1)+' por '+trucoName(b.stake)+' no querido'};r.pendingBet=null;r.turn=null;}else resolveSide(false);notice(p,b.type==='flor'&&b.called==='flor'?'Tiene':'No quiero');return;}
    if(v==='raise'||v.startsWith('raise-')){
     if(b.type==='truco'&&v==='raise'&&b.stake<4){r.trucoLevel=b.stake;b.stake++;b.called=b.stake===3?'retruco':'vale4';}
     else if(b.type==='envido'&&envidoRaiseKinds(b).includes(v.slice(6))){b.accepted=b.stake;b.called=v.slice(6);b.calls=[...(b.calls||[]),b.called];b.stake=envidoStake(b.called,b.stake);}
@@ -214,22 +214,25 @@ const beatsLead=(b,p,n)=>{const lead=leadSeat(b);return !lead||n>b.reveals[lead]
  const nextDeclarer=(b,p)=>{const lead=leadSeat(b),i=b.order.indexOf(p);return [...b.order.slice(i+1),...b.order.slice(0,i)].find(q=>active(q)&&b.reveals?.[q]===undefined&&!(lead&&team(lead)===team(q)));};
  // As with the envido, any number can be said; ties go to the earlier seat from the mano. The points are
  // checked when the hand ends: the team of the first who said wrong points loses the flor (see finish).
- function declareFlor(p,n,good){
+ function declareFlor(p,n,good,timedOut=false){
   const b=r.pendingBet;b.reveals??={};
   const best=Object.values(b.reveals).reduce((m,v)=>Math.max(m,v),-1);
+  if(timedOut){b.reveals[p]=-1;notice(p,'Sin tiempo');feed(r.players[p].name+' no dijo los puntos de su flor a tiempo: cuenta como 0.');}
+  else{
   if(good&&best<0&&active(p))throw new Error('El mano declara primero los puntos de su flor.');
   if(!good&&(!Number.isInteger(n)||n<0||n>47))throw new Error('Elegí un valor entre 0 y 47.');
   // A flower that does not beat the best one declared can only answer son buenas.
   if(!good&&!beatsLead(b,p,florValue(s.originals[p],r.muestra)))throw new Error('Tu flor no supera la declarada: decí son buenas.');
   if(!good&&!beatsLead(b,p,n))throw new Error('No superás la flor declarada: decí son buenas.');
   const word=good?passWord(b,p):'';b.reveals[p]=good?-1:n;notice(p,good?word:n+' de flor');
+  }
   const next=nextDeclarer(b,p);
   if(next){b.revealTurn=next;b.responder=next;return;}
   const winner=b.order.reduce((a,q)=>!a||(b.reveals[q]??-1)>(b.reveals[a]??-1)?q:a,null);
   const stakes=Object.fromEntries(['player1','player2'].map(t=>[t,florStake(b,t)])),details=Object.fromEntries(['player1','player2'].map(t=>[t,florDetail(b,t,stakes[t])]));
   r.florAudit={winner,reveals:{...b.reveals},order:[...b.order],stakes,details,settled:false};r.florWinner=winner;r.florCompared=b.called!=='flor';r.florSettled=true;r.envidoClosed=true;resume(b.suspendedBet);
   // Flor points that would end the match: the hand stops and the points are checked first.
-  if(r.scores[team(winner)]+stakes[team(winner)]>=r.targetPoints){r.pendingBet=null;r.turn=null;r.turnClock=null;r.pendingNextHand={id:'flor:'+crypto.randomUUID(),winner:team(winner),foldPoints:0,endsAt:now+3000,reason:''};}
+  if(r.scores[team(winner)]+stakes[team(winner)]>=r.targetPoints){r.pendingBet=null;r.turn=null;r.turnClock=null;r.pendingNextHand={id:'flor:'+crypto.randomUUID(),winner:team(winner),foldPoints:0,endsAt:now+2000,reason:''};}
  }
  // Con flor envido accepted: 3 for each flower of the winning team plus 2 (in 1v1 that is the usual 5).
  const teamFlors=t=>Object.keys(r.flors||{}).filter(q=>team(q)===t&&active(q)).length;
@@ -240,20 +243,24 @@ const beatsLead=(b,p,n)=>{const lead=leadSeat(b);return !lead||n>b.reveals[lead]
   if(b.type==='flor')r.florWinner=accepted?bestFlor():bestFlor(winner);
   award(winner,n,accepted?florDetail(b,winner,n):pts(n)+' por '+(b.type==='flor'?'flor':envidoName(b.called))+' no querido');if(b.type==='flor')r.florSettled=true;r.envidoClosed=true;resume(b.suspendedBet);checkWin();
  }
- function declare(p,n,good){
+ function declare(p,n,good,timedOut=false){
   const b=r.pendingBet;if(!b?.revealMode||b.revealTurn!==p)throw new Error('No te corresponde declarar.');
-  if(b.type==='flor'){declareFlor(p,n,good);return;}
+  if(b.type==='flor'){declareFlor(p,n,good,timedOut);return;}
+  // Out of time without saying the tantos: as if they had 0 (they do not compete and are not checked).
+  if(timedOut){b.reveals??={};b.reveals[p]=-1;notice(p,'Sin tiempo');feed(r.players[p].name+' no dijo sus tantos a tiempo: cuenta como 0.');}
+  else{
   if(!good&&(!Number.isInteger(n)||n<0||n>37))throw new Error('Elegí un valor entre 0 y 37.');
   b.reveals??={};if(good&&!Object.values(b.reveals).some(v=>v>=0)&&active(p))throw new Error('El mano declara primero sus tantos.');
   const word=good?passWord(b,p):'';b.reveals[p]=good?-1:n;notice(p,good?word:n+(n===1?' tanto':' tantos'));
+  }
   const next=nextDeclarer(b,p);
   if(next){b.revealTurn=next;b.responder=next;return;}
   const best=b.order.reduce((a,q)=>!a||(b.reveals[q]??-1)>(b.reveals[a]??-1)?q:a,null);
   r.envidoAudit={winner:best,value:b.reveals[best],stake:b.stake,called:b.called,reveals:b.reveals,order:b.order,settled:false};r.envidoClosed=true;resume(b.suspendedBet);
-  if(r.scores[team(best)]+b.stake>=r.targetPoints){r.pendingBet=null;r.turn=null;r.turnClock=null;r.pendingNextHand={id:'envido:'+crypto.randomUUID(),winner:team(best),foldPoints:0,endsAt:now+3000,reason:''};}
+  if(r.scores[team(best)]+b.stake>=r.targetPoints){r.pendingBet=null;r.turn=null;r.turnClock=null;r.pendingNextHand={id:'envido:'+crypto.randomUUID(),winner:team(best),foldPoints:0,endsAt:now+2000,reason:''};}
  }
- // When the time runs out: the real envido or flor points, or "son buenas" if they do not beat the best one.
- function autoDeclare(p){const b=r.pendingBet,n=b.type==='flor'?florValue(s.originals[p],r.muestra):s.truth[p];declare(p,n,!beatsLead(b,p,n));}
+ // When the time runs out without saying the tantos (or the flor points): they count as 0.
+ function autoDeclare(p){declare(p,0,true,true);}
  function advance(sing=true){
   if(r.status==='drawing'){deal('player4');r.openingDraw=null;delete s.drawPool;}
   if(r.status==='started'&&r.resolvingTrick&&now>=r.resolutionEndsAt){const w=settledTricks(r.tricks,r.mano);r.resolvingTrick=false;r.resolutionEndsAt=null;if(w)finish(w,r.trucoLevel);else{r.trickCards=[];r.trickNo++;r.callNotice=null;r.teamSignal=null;r.turn=active(r.resolvedTrickWinner)?r.resolvedTrickWinner:nextActive(r.resolvedTrickWinner);}}
@@ -262,7 +269,7 @@ const beatsLead=(b,p,n)=>{const lead=leadSeat(b);return !lead||n>b.reveals[lead]
   if(r.status==='revealing'&&now>=r.endReveal.endsAt)deal(nextSeat(r.dealer));
   if(r.status==='started'&&!r.resolvingTrick&&!r.pendingNextHand)followFlor();
   if(sing)autoFlor();
-  if(r.status==='started'&&r.turnClock&&now-r.turnClock.startedAt>=45000){const p=r.turnClock.player;r.timeoutCounts[p]=(r.timeoutCounts[p]||0)+1;if(r.timeoutCounts[p]>=3){finish(opponent(team(p)),r.targetPoints,'Inactividad.');r.endReveal.done=true;}else if(owesFlor(p)&&!r.pendingBet?.revealMode)fold(p);else if(r.pendingBet?.responder===p&&!r.pendingBet.revealMode)call(p,'no',true);else if(r.pendingBet?.revealMode)autoDeclare(p);else fold(p);}
+  if(r.status==='started'&&r.turnClock&&now-r.turnClock.startedAt>=40000){const p=r.turnClock.player;r.timeoutCounts[p]=(r.timeoutCounts[p]||0)+1;if(r.timeoutCounts[p]>=3){finish(opponent(team(p)),r.targetPoints,'Inactividad.');r.endReveal.done=true;}else if(owesFlor(p)&&!r.pendingBet?.revealMode)fold(p);else if(r.pendingBet?.responder===p&&!r.pendingBet.revealMode)call(p,'no',true);else if(r.pendingBet?.revealMode)autoDeclare(p);else fold(p);}
   clock();return s;
  }
  function signal(p,value){

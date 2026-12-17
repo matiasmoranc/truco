@@ -1267,6 +1267,11 @@ function tap(sx,sy){
 }
 
 // ---------- sheets: sit at a table, or someone in the bar ----------
+// Tables "Nivel 6+": the shield, who may choose it (level 6 or more, told by the bar) and the URL flag.
+const SHIELD='<svg class="sh" viewBox="0 0 46 54" aria-hidden="true"><path d="M23 3 42 9.5v16.5c0 12.5-8.6 21-19 25C12.6 47 4 38.5 4 26V9.5Z"/></svg>';
+const iAmLevelSix=()=>!!(state.me?.levelSix||state.me?.diamond);
+const levelButtons=(value,cls='')=>`<button type="button" class="${cls}" data-lvl="0" aria-pressed="${value!==6}">Cualquiera</button><button type="button" class="${cls}" data-lvl="6" aria-pressed="${value===6}">${SHIELD}Nivel 6+</button>`;
+const levelFlag=value=>value===6?'&nivel6=1':'';
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 let onSheetClose=null;
 // While a sheet is open, the buttons at the bottom ("Pedir", "Dejar", "Reportar problema") step aside.
@@ -1276,22 +1281,26 @@ function openTable(slot){
  const t=slot.code?tableOf(slot.code):null,mode=slot.kind==='2v2'?'2 vs 2':'1 vs 1';
  if(!t&&sitting?.slot===slot&&sitting.phase==='seated'){closeSheet();startArming(slot);return;}
  if(!t){
-  let points=slot.p||20;
+  let points=slot.p||20,minLevel=0;const six=iAmLevelSix()&&!slot.diamond;
   if(slot.diamond&&!iAmDiamond()){toast('Las mesas del salón Diamante son solo para nivel 30 o más.');return;}
   const s=sheet(`<h3>${slot.diamond?'💎 Mesa Diamante':'Mesa libre'} · ${mode}</h3><p class="sub">${slot.p?'Te sentás y esperás rival. Se juega a '+slot.p+' puntos.':'Te sentás y esperás rival. Elegí a cuántos puntos:'}</p>
    ${slot.p?'':`<div class="points">${[10,20,30,40].map(n=>`<button type="button" data-p="${n}" aria-pressed="${n===20}">${n}</button>`).join('')}</div>`}
+   ${six?`<p class="sub lvl-q">¿Quién puede entrar?</p><div class="points lvl">${levelButtons(0)}</div>`:''}
    <div class="row"><button class="btn ghost" data-close>Cancelar</button><button class="btn" data-sit>Sentarme</button></div>`);
   s.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{points=Number(b.dataset.p);s.querySelectorAll('[data-p]').forEach(o=>o.setAttribute('aria-pressed',String(o===b)));});
-  s.querySelector('[data-sit]').onclick=()=>{if(!state.slots.includes(slot)||slot.leaving){closeSheet();toast('Esa mesa ya no está. Elegí otra.');return;}if(slot.code){openTable(slot);return;}goCreate(slot,'/?crear='+slot.kind+'&puntos='+points+'&desde=bar'+(slot.diamond?'&diamante=1':''));};
+  s.querySelectorAll('[data-lvl]').forEach(b=>b.onclick=()=>{minLevel=Number(b.dataset.lvl);s.querySelectorAll('[data-lvl]').forEach(o=>o.setAttribute('aria-pressed',String(o===b)));});
+  s.querySelector('[data-sit]').onclick=()=>{if(!state.slots.includes(slot)||slot.leaving){closeSheet();toast('Esa mesa ya no está. Elegí otra.');return;}if(slot.code){openTable(slot);return;}goCreate(slot,'/?crear='+slot.kind+'&puntos='+points+'&desde=bar'+(slot.diamond?'&diamante=1':'')+levelFlag(minLevel));};
   s.querySelector('[data-close]').onclick=closeSheet;return;
  }
  if(t.tor){openTorTable(t);return;}
  const players=Object.values((t.live||t.room).players||{}).filter(p=>p?.uid),names=players.map(p=>esc(p.name)).join(', ');
  if(t.live){closeSheet();startWatching(slot);return;}
  const mine=players.some(p=>p.uid===state.me?.uid),pts=t.room.targetPoints||20;
+ // A table "Nivel 6+" for someone below level 6: a locked button instead of "Sentarme y jugar".
+ const locked=!mine&&Number(t.room.minLevel)>0&&!iAmLevelSix();
  const s=sheet(`<h3>${mine?'Tu mesa':'Mesa de '+esc(players[0]?.name||'alguien')}</h3><p class="sub">${mode} · a ${pts} puntos${t.room.creditMatch?.hasPassword?' · con contraseña':''}${players.length>1?'<br>Sentados: '+names:''}</p>
-  <div class="row"><button class="btn ghost" data-close>Cancelar</button><button class="btn" data-sit>${mine?'Volver a la mesa':'Sentarme y jugar'}</button></div>`);
- s.querySelector('[data-sit]').onclick=()=>{location.href='/?mesa='+encodeURIComponent(t.code)+'&desde=bar';};
+  <div class="row"><button class="btn ghost" data-close>Cancelar</button>${locked?`<button class="btn locked" data-sit>${SHIELD}Nivel 6+</button>`:`<button class="btn" data-sit>${mine?'Volver a la mesa':'Sentarme y jugar'}</button>`}</div>`);
+ s.querySelector('[data-sit]').onclick=()=>{if(locked){toast('Esta mesa es para nivel 6 o más.');return;}location.href='/?mesa='+encodeURIComponent(t.code)+'&desde=bar';};
  s.querySelector('[data-close]').onclick=closeSheet;
 }
 // ---------- the tournament tables before their game ----------
@@ -1584,13 +1593,14 @@ function startArming(slot){
 }
 function renderArming(){
  const a=state.arming;if(!a||!armLabel)return;const mode=a.slot.kind==='2v2'?'2 vs 2':'1 vs 1';
- armLabel.el.innerHTML=(a.slot.p?`<b>Mesa ${mode} · a ${a.slot.p} puntos</b>`:`<b>Mesa ${mode} · ¿a cuántos puntos?</b><div class="pts">${[10,20,30,40].map(n=>`<button type="button" data-p="${n}" aria-pressed="${n===a.points}">${n}</button>`).join('')}</div>`)+`<div class="go"><button type="button" data-x>Levantarme</button><button type="button" class="main" data-sit>Abrir la mesa</button></div>`;
+ armLabel.el.innerHTML=(a.slot.p?`<b>Mesa ${mode} · a ${a.slot.p} puntos</b>`:`<b>Mesa ${mode} · ¿a cuántos puntos?</b><div class="pts">${[10,20,30,40].map(n=>`<button type="button" data-p="${n}" aria-pressed="${n===a.points}">${n}</button>`).join('')}</div>`)+(iAmLevelSix()&&!a.slot.diamond?`<small>¿Quién puede entrar?</small><div class="lvl">${levelButtons(a.minLevel)}</div>`:'')+`<div class="go"><button type="button" data-x>Levantarme</button><button type="button" class="main" data-sit>Abrir la mesa</button></div>`;
  armLabel.el.querySelectorAll('[data-p]').forEach(b=>b.onclick=e=>{e.stopPropagation();a.points=Number(b.dataset.p);bar?.send({t:'arming',cell:a.slot.cell,points:a.points});renderArming();});
+ armLabel.el.querySelectorAll('[data-lvl]').forEach(b=>b.onclick=e=>{e.stopPropagation();a.minLevel=Number(b.dataset.lvl);renderArming();});
  armLabel.el.querySelector('[data-x]').onclick=e=>{e.stopPropagation();stopArming();standUp();};
  armLabel.el.querySelector('[data-sit]').onclick=e=>{e.stopPropagation();const slot=a.slot;
   if(!state.slots.includes(slot)||slot.leaving){stopArming();toast('Esa mesa ya no está. Elegí otra.');return;}
   if(slot.code){stopArming();openTable(slot);return;}
-  goCreate(slot,'/?crear='+slot.kind+'&puntos='+a.points+'&desde=bar');};
+  goCreate(slot,'/?crear='+slot.kind+'&puntos='+a.points+'&desde=bar'+levelFlag(a.minLevel));};
 }
 // Off to open the game: the lobby keeps the table I sat at for it (bar-core.js barLayout claims), so I stay in my chair.
 function goCreate(slot,url){lobby?.send({t:'bar-claim',cell:slot.cell});setTimeout(()=>{location.href=url;},lobby?.ready?150:0);}
@@ -1626,7 +1636,8 @@ function onInviteAnswer(m){
 function checkJoin(){
  const j=state.joining;if(!j)return;
  if(performance.now()>j.until){state.joining=null;showWait(null);toast(j.name+' no abrió la mesa.');return;}
- for(const [code,room] of Object.entries(state.rooms))if(room?.status==='waiting'&&room.mode!=='2v2'&&room.players?.player1?.uid===j.uid&&!room.players?.player2?.uid){state.joining=null;location.href='/?mesa='+encodeURIComponent(code)+'&desde=bar';return;}
+ for(const [code,room] of Object.entries(state.rooms))if(room?.status==='waiting'&&room.mode!=='2v2'&&room.players?.player1?.uid===j.uid&&!room.players?.player2?.uid){state.joining=null;
+  if(Number(room.minLevel)>0&&!iAmLevelSix()){showWait(null);toast('La mesa de '+j.name+' es para nivel 6 o más.');return;}location.href='/?mesa='+encodeURIComponent(code)+'&desde=bar';return;}
 }
 function showWait(text){$('wait').hidden=!text;if(text)$('wait-text').textContent=text;}
 $('wait-cancel').onclick=()=>{state.joining=null;showWait(null);};
