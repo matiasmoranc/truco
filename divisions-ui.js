@@ -88,21 +88,23 @@ export function installDivisions({$,document,services,getState,myLevel=()=>0,pla
  }
  card?.addEventListener('click',()=>{if(unlocked())openScreen();else $('level-open')?.click();});
 
- // Promotion, relegation and champion: once, right when it happens.
+ // Promotion, relegation, staying (a new season in the same divisional) and champion: once, right when it happens.
  const eventDialog=document.createElement('dialog');eventDialog.className='dv-event';document.body.append(eventDialog);
  function confetti(){let out='';const colors=['#ffd77a','#3ddc84','#7fd6e8','#f0b4ff','#e0645a','#fff'];
   for(let i=0;i<46;i++)out+=`<i style="left:${Math.random()*100}%;background:${colors[i%colors.length]};animation-delay:${(Math.random()*1.6).toFixed(2)}s;animation-duration:${(2.4+Math.random()*1.8).toFixed(2)}s;transform:rotate(${Math.round(Math.random()*360)}deg)"></i>`;
   return `<div class="dv-confetti" aria-hidden="true">${out}</div>`;}
  function showEvent(ev){
   const s=mine||divisionState(null),cups=cupCount(s);
-  const kind=ev.kind,champ=kind==='champ',up=kind==='up';
+  const kind=ev.kind,champ=kind==='champ',up=kind==='up',kept=kind==='end';
   const played=plural(ev.games,'partido','partidos');
   const top=champ?`<div class="dv-tag gold">🏆 CAMPEÓN</div>${cupSvg('dv-cup big')}<h2>¡Campeón de la<br>Divisional 1!</h2><p>Ganaste ${ev.wins} de ${played} · tu ${cups}.ª copa</p>
     <div class="dv-share"><button type="button" data-share>📤 Compartir</button><button type="button" data-download>⬇ Descargar</button></div>`
+   :kept?`<div class="dv-tag stay">● TE MANTENÉS</div><div class="dv-arrow">${shieldHtml(ev.to,'xl')}</div>
+    <h2>Seguís en la<br>Divisional ${ev.to}</h2><p>Ganaste ${ev.wins} de ${played}. ¡Arranca una nueva temporada!</p>`
    :`<div class="dv-tag ${up?'up':'down'}">${up?'▲ ASCENSO':'▼ DESCENSO'}</div><div class="dv-arrow">${up?`${shieldHtml(ev.from,'lg')}<span>→</span>${shieldHtml(ev.to,'xl')}`:`${shieldHtml(ev.to,'xl')}<span>←</span>${shieldHtml(ev.from,'lg')}`}</div>
     <h2>${up?`¡Subiste a la<br>Divisional ${ev.to}!`:`Bajaste a la<br>Divisional ${ev.to}`}</h2><p>Ganaste ${ev.wins} de ${played}.${up?'':' ¡A recuperarla!'}</p>`;
   const [stay,goUp]=DIVISIONS[ev.to];
-  eventDialog.className='dv-event '+(champ?'champ':up?'up':'down');
+  eventDialog.className='dv-event '+(champ?'champ':up?'up':kept?'stay':'down');
   eventDialog.innerHTML=`${champ||up?'<div class="dv-rays" aria-hidden="true"></div>'+confetti():''}<button class="dv-x" type="button" aria-label="Cerrar">×</button>
    <div class="dv-event-body">${top}<div class="dv-season"><small>Tu nueva temporada${champ?' · Divisional 1':' · '+SEASON_GAMES+' partidos'}</small>${stripHtml(ev.to,0,true)}${ev.to===10?'':`<div class="dv-season-txt"><span>No descender: <b>${stay}</b></span><span>${ev.to===1?'Campeón':'Ascender'}: <b>${goUp}</b></span></div>`}</div></div>
    <button class="button primary dv-go" type="button">Seguir</button>`;
@@ -114,7 +116,7 @@ export function installDivisions({$,document,services,getState,myLevel=()=>0,pla
   open();
  }
  function checkEvent(uid){
-  const ev=raw?.event;if(!unlocked()||!ev||!['up','down','champ'].includes(ev.kind)||!Number(ev.at))return;
+  const ev=raw?.event;if(!unlocked()||!ev||!['up','down','champ','end'].includes(ev.kind)||!Number(ev.at))return;
   const key='truco-division-seen-'+uid;let seen=0;
   try{seen=Number(localStorage.getItem(key))||0;if(ev.at>seen)localStorage.setItem(key,String(ev.at));}catch{}
   if(ev.at<=seen||Date.now()-ev.at>3*86400000)return;

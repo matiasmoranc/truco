@@ -4,7 +4,8 @@
 // reports "first" once per Uruguay day, so visitors approximate unique devices.
 const {uruguayDate,PLATFORMS}=require('./activity-service.cjs');
 // descargar: the download link of the ads and the Instagram bio (descargar.html), counted before it sends to the store.
-const PAGES=['juego','anotador','aprender','descargar','otra'];
+// publicidad: the page for businesses (publicidad.html), counted apart since 15/12/2026.
+const PAGES=['juego','anotador','aprender','descargar','publicidad','otra'];
 const VISIT_DAYS=90;
 const DAY=/^\d{4}-\d{2}-\d{2}$/;
 function visitUpdates({platform,page,first,now,increment}){

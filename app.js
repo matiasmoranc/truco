@@ -1,11 +1,11 @@
 import './chat-moderation.js?v=20261013-moderation1';
 import { visitPlatform,takeVisit,markTestDevice,markGuestVisit,trackUsage,journeyStep } from './visit.js?v=20261115-time1';
-import { installFriends } from './friends.js?v=20261214-nivbot';
+import { installFriends } from './friends.js?v=20261215-senal';
 import { installPlayerPanel } from './player-panel.js?v=20261211-div2';
-import { installDivisions } from './divisions-ui.js?v=20261214-nivel6b';
+import { installDivisions } from './divisions-ui.js?v=20261216-temporada';
 import { createVersus,installMatchNotebook,installFriendCard } from './friend-notebook.js?v=20261214-nivbot';
 import { installTournamentScreen } from './tournament-ui.js?v=20261211-div3';
-import { installAdsBanner } from './ads-banner.js?v=20261209-ads4';
+import { installAdsBanner } from './ads-banner.js?v=20261215-adstats';
 import { installAppReview } from './app-review.js?v=20261209-review4';
 import { installScorer,renderCompactTally } from './scorer.js?v=20261207-nueva1';
 import { installActivity } from './activity.js?v=20261010-adminstats32';
@@ -14,12 +14,13 @@ import { installAccount } from './account.js?v=20261118-mesas4';
 import { initializeGameAuth } from './auth-init.js?v=20261016-android-google';
 import {installTeamTable,TEAM_SEATS,playerTeam,positionDealerDeck,renderTeamLobbySeats,renderWaitingSeats} from './team-table-ui.js?v=20261213-mazo';
 import {installTablePeople} from './table-people.js?v=20261112-qa1';
-import {createLiveTables,LiveError,LIVE_SERVER_URL} from './live-tables.js?v=20261214-jugando';
+import {createLiveTables,LiveError,LIVE_SERVER_URL} from './live-tables.js?v=20261215-llamada';
 import {installMatchPhoto} from './share-photo.js?v=20261027-photo2';
 import {installProfiles,SOUND_MESSAGES} from './profile-level.js?v=20261214-nivbot';
 import {showHowTo,showFeatures,featureTour} from './howto-demos.js?v=20261205-func2';
 import {installIosPromo} from './ios-promo.js?v=20261211-descarga';
 import {CARD_SIGNS,signFaceSvg} from './card-signs.js?v=20261109-signs3';
+import {installVoiceCall} from './voice-call.js?v=20261216-llamada2';
 const FIREBASE_VERSION = '12.4.0';
 const $ = (id) => document.getElementById(id);
 const appReview=installAppReview();
@@ -317,7 +318,7 @@ function liveActionsBlocked(){
 function roomTransportConnected(){
   return state.room?.managedCredits?state.liveConnected===true:state.firebaseConnected===true;
 }
-let liveTablesClient=null;
+let liveTablesClient=null,voiceCall=null;
 function liveTables(){
   return liveTablesClient??=createLiveTables({token:async()=>{
     const user=state.firebase?.auth?.currentUser;
@@ -386,8 +387,10 @@ function watchLiveConnection(code){
     if(state.room){renderTurnTimer();syncLiveControls();}
   });
   liveConnectionWatch={code,stop};
+  voiceCall?.attach(code);
 }
 function stopLiveTable(){
+  voiceCall?.detach();
   liveConnectionWatch?.stop();liveConnectionWatch=null;state.liveConnected=false;
   liveTablesClient?.closeAllTables();
 }
@@ -625,6 +628,8 @@ function makeCallNotice(text,bet=state.room?.pendingBet){
 
 // Practice gives a little more time to read each result.
 const PRACTICE_PAUSE_MS=5000;
+// Cards stay on the table this long after the last one of a round (online and against the bot; Aprender keeps PRACTICE_PAUSE_MS).
+const TRICK_PAUSE_MS=1500;
 let roundPauseTimer=null;
 const roundPauseArrivals=new Map();
 // Live tables set their deadlines with the table server clock; count down with that clock.
@@ -637,7 +642,7 @@ function roundPauseInfo(room=state.room){
   if(!room)return null;
   let key,endsAt,duration,label;
   if(room.resolvingTrick){
-    key='trick:'+room.resolutionId;endsAt=room.resolutionEndsAt;duration=state.learning?PRACTICE_PAUSE_MS:3000;
+    key='trick:'+room.resolutionId;endsAt=room.resolutionEndsAt;duration=state.learning?PRACTICE_PAUSE_MS:TRICK_PAUSE_MS;
     const next=room.resolvedTrickWinner||room.mano;
     label=room.handComplete?'Siguiente mano':next===state.playerId?'Jugás en':'Pausa';
   }else if(room.status==='revealing'&&room.endReveal){
@@ -650,6 +655,7 @@ function roundPauseInfo(room=state.room){
     if(!roundPauseArrivals.has(arrivalKey))roundPauseArrivals.set(arrivalKey,gameTime()+duration);
     endsAt=roundPauseArrivals.get(arrivalKey);
   }
+  // The round pause (1.5 s) counts "2 s" for half a second, then "1 s".
   return {key,label,endsAt:Number(endsAt),seconds:Math.max(0,Math.ceil((Number(endsAt)-(state.learning?.paused?(state.learning.pausedAt??gameTime()):gameTime()))/1000))};
 }
 function pauseMessage(){
@@ -1358,7 +1364,9 @@ function renderPlaying(){
     const pct=target?Math.min(100,Math.round(score/target*100)):0;
     return `<div class="playing-row${lead?' lead':''}">${avatar}<span class="playing-names">${names}</span><span class="playing-score">${score}</span></div><div class="playing-bar"><i style="width:${pct}%"></i></div>`;
   };
-  const html=tables.sort(([a],[b])=>a.localeCompare(b)).map(([code,t])=>{
+  // Games between people first; then the ones with bots (fewer bots first). Same order on every page.
+  const bots=t=>Object.values(t.players||{}).filter(isBot).length;
+  const html=tables.sort(([a,ta],[b,tb])=>bots(ta)-bots(tb)||a.localeCompare(b)).map(([code,t])=>{
     const p=t.players||{},two=t.mode==='2v2',target=Number(t.targetPoints)||0,s1=Number(t.scores?.player1)||0,s2=Number(t.scores?.player2)||0;
     // A person against a bot in 1 vs 1: the person always on top, the bot below.
     const top=side(two?[p.player1,p.player3]:[p.player1],s1,target,s1>s2),bottom=side(two?[p.player2,p.player4]:[p.player2],s2,target,s2>s1),flip=!two&&isBot(p.player1)&&!isBot(p.player2);
@@ -1395,6 +1403,21 @@ function joinOpenRoom(code, seat, team=null) {
   $('player-name').value = name;
   syncLobbyJoinFeedback();
   void enterRoom().finally(()=>{if(state.roomCode!==code||!state.room){state.joinIntent=null;syncLobbyJoinFeedback();}});
+}
+// A server call that failed for the connection says so in words, keeping its code for whoever checks it.
+// Without this, a weak signal shows Firebase's own words ("deadline-exceeded", "internal").
+function connectionError(error){
+  const code=String(error?.code||'').replace(/^functions\//,'');
+  const offline=globalThis.navigator?.onLine===false;
+  const raw=String(error?.message||'').trim().toLowerCase();
+  let message=null;
+  if(offline)message='Estás sin conexión. Revisá tu internet y volvé a intentar.';
+  else if(code==='deadline-exceeded')message='Tu conexión está muy lenta y no llegó la respuesta. Revisá la señal y volvé a intentar.';
+  else if(code==='unavailable'||/failed to fetch|network|load failed/.test(raw))message='No pudimos conectar con el servidor. Revisá tu internet y volvé a intentar.';
+  else if(code==='internal'&&(!raw||raw==='internal'))message='Se cortó la conexión con el servidor. Revisá tu internet y volvé a intentar.';
+  if(!message)return error;
+  const wrapped=new Error(message);wrapped.code=error?.code;wrapped.details=error?.details;wrapped.cause=error;wrapped.connection=true;
+  return wrapped;
 }
 function firebaseError(error) {
   if (error instanceof LiveError) return error.message;
@@ -3763,9 +3786,9 @@ function localPlay(card,launchOrigin=null) {
     state.room.tricks=[...(state.room.tricks||[]),{winner,played:[...state.room.trickCards]}];
     const handWinner=settleHand(state.room.tricks,state.room);
     if(winner)state.room.feed.unshift({text:`${state.room.players[winner].name} se lleva la ronda.`,time:Date.now()});
-    state.room.resolvingTrick=true;state.room.resolutionId=crypto.randomUUID();state.room.resolutionEndsAt=gameTime()+(state.learning?PRACTICE_PAUSE_MS:3000);state.room.resolvedTrickWinner=winner;state.room.handComplete=!!handWinner;
+    state.room.resolvingTrick=true;state.room.resolutionId=crypto.randomUUID();state.room.resolutionEndsAt=gameTime()+(state.learning?PRACTICE_PAUSE_MS:TRICK_PAUSE_MS);state.room.resolvedTrickWinner=winner;state.room.handComplete=!!handWinner;
     const resolvingRoom=state.room;
-    scheduleLocalTransition(resolvingRoom,()=>{if(!state.localGame||state.room!==resolvingRoom)return;state.room.resolvingTrick=false;state.room.resolutionEndsAt=null;state.room.handComplete=false;state.room.trickCards=[];if(handWinner){localFinishHand(handWinner,state.room.trucoLevel||1);return;}else{state.room.turn=winner||state.room.mano;state.room.trickNo++;}state.hand=[...(state.localHands[state.playerId]||[])];renderGame();},state.learning?PRACTICE_PAUSE_MS:3000);
+    scheduleLocalTransition(resolvingRoom,()=>{if(!state.localGame||state.room!==resolvingRoom)return;state.room.resolvingTrick=false;state.room.resolutionEndsAt=null;state.room.handComplete=false;state.room.trickCards=[];if(handWinner){localFinishHand(handWinner,state.room.trucoLevel||1);return;}else{state.room.turn=winner||state.room.mano;state.room.trickNo++;}state.hand=[...(state.localHands[state.playerId]||[])];renderGame();},state.learning?PRACTICE_PAUSE_MS:TRICK_PAUSE_MS);
   }else state.room.turn=player==='player1'?'player2':'player1';
   renderGame();
 }
@@ -4473,6 +4496,12 @@ $('player-sound-toggle').addEventListener('click',()=>{
 document.addEventListener('click',event=>{if(event.isTrusted)unlockVoice();},{capture:true});
 document.addEventListener('touchend',event=>{if(event.isTrusted)unlockVoice();},{capture:true,passive:true});
 $('sound-toggle').addEventListener('click',()=>$('player-sound-toggle').click());
+// Holding the sound button 2 seconds invites the table to a voice call (voice-call.js).
+voiceCall=installVoiceCall({button:$('player-sound-toggle'),live:()=>liveTables(),toast,
+  context:()=>({uid:state.uid,live:!!state.room?.managedCredits}),
+  setSound:on=>{if(on&&!soundEnabled){soundEnabled=true;unlockVoice();try{localStorage.setItem('truco-call-sound','on');}catch{}renderCallNotice();}},
+  // After a call the microphone may leave iOS audio stuck: the voice and the clip sounds start over on the next tap.
+  onEnd:()=>{voiceUnlocked=false;try{window.speechSynthesis?.cancel();}catch{}if(chatAudioContext){try{chatAudioContext.close().catch(()=>{});}catch{}chatAudioContext=null;}}});
 // Holding the chat button opens quick messages under it; the one under the finger on release is sent.
 const CHAT_HOLD_MS=380,chatHold={timer:null,open:false,pointer:null,suppressClick:false};
 document.body.append($('chat-hold-menu'));
@@ -5295,7 +5324,9 @@ async function creditApi(name,data){
   const started=performance.now();
   const fb=await firebaseServices();
   const {getFunctions,httpsCallable}=await loadCreditFunctions();
-  const result=(await httpsCallable(getFunctions(fb.auth.app,'us-central1'),name,{timeout:20000})(data)).data;
+  let result;
+  try{result=(await httpsCallable(getFunctions(fb.auth.app,'us-central1'),name,{timeout:20000})(data)).data;}
+  catch(error){throw connectionError(error);}
   if(data?.command?.kind!=='tick')console.info('[truco:request]',JSON.stringify({operation:data?.command?.kind||name,elapsedMs:Math.round(performance.now()-started),server:result?.timing}));
   // The wallet subscription supplies balance changes. A refresh must never
   // hold a played card/call (or every background tick) behind another request.

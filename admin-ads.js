@@ -2,7 +2,7 @@
 // lobby and for the ad wall of the bar, each on its own; the people of the list), the price of each place, what is on each place now, and the
 // requests of the businesses: approve (it goes live for the weeks asked) or reject (a paid one is refunded).
 // call: the adminAds callable ({action,...} -> data). See functions/ads.cjs.
-import {adItem,AD_FONTS,loadAdFont} from './ads-banner.js?v=20261209-ads4';
+import {adItem,AD_FONTS,loadAdFont} from './ads-banner.js?v=20261215-adstats';
 const ZONE='America/Montevideo';
 const FONT_NAMES=[["dm","DM Sans (la del juego)"],["museomoderno","MuseoModerno"],["montserrat","Montserrat"],["poppins","Poppins"],["fredoka","Fredoka (redondeada)"],["bebas","Bebas Neue (alta, mayúsculas)"],["oswald","Oswald (angosta)"],["anton","Anton (gruesa)"],["righteous","Righteous (retro)"],["bungee","Bungee (cartel)"],["playfair","Playfair (elegante)"],["merriweather","Merriweather (diario)"],["robotoslab","Roboto Slab"],["lobster","Lobster (cursiva)"],["pacifico","Pacifico (playera)"],["caveat","Caveat (a mano)"],["marker","Permanent Marker (marcador)"],["system","Del sistema"]];
 // A picture for the banner, shrunk in the browser: at most 120 px high and 400 px wide, as WEBP.
@@ -21,7 +21,7 @@ function notice(text){let box=document.getElementById('ads-toast');if(!box){box=
 function confirmBtn(text,again,act,cls){const b=btn(text,()=>{if(b.dataset.confirm==='1')act();else{b.dataset.confirm='1';b.textContent=again;}},cls);return b;}
 
 export function installAds({root,call,toast=notice,badge=null}){
- let data=null,busy=false;
+ let data=null,busy=false,statDays=7;
  const showCount=n=>{if(badge){badge.hidden=!n;badge.textContent=n||'';}};
  // The number of new requests on the Publicidad tab of the menu, asked when the panel refreshes.
  async function checkNew(){try{showCount((await call({action:'unseen'})).data.count||0);}catch{}}
@@ -90,6 +90,36 @@ export function installAds({root,call,toast=notice,badge=null}){
   form.onsubmit=e=>{e.preventDefault();const {id,createdAt,...body}=ad;run('lobbyAd',{id:id||undefined,ad:body},'Guardada.',()=>{editing=null;});};
   return form;
  }
+ // How many saw and tapped each ad, over the last 7 or 30 days, and the visits to publicidad.html.
+ function adNumbers(){
+  const box=el('article','','panel ads-panel');box.append(el('h2','Cuántas veces las tocaron'));
+  const pick=el('div','','ads-audience-options');
+  for(const n of [7,30]){const b=btn('Últimos '+n+' días',()=>{statDays=n;render();},'ads-audience-option'+(statDays===n?' active':''));b.setAttribute('aria-pressed',String(statDays===n));pick.append(b);}
+  box.append(pick);
+  const st=data.adStats||{},days=(st.days||[]).slice(0,statDays),sum=(rows,k)=>days.reduce((t,d)=>t+(rows?.[d]?.[k]||0),0);
+  const visits=days.reduce((t,d)=>t+(st.pageVisits?.[d]||0),0);
+  box.append(el('p','Visitas a la página de publicidad (trucouruguayo.uy/publicidad.html): '+visits.toLocaleString('es-UY'),'note'));
+  const own=data.live?.lobbyAds||{},reqs=Object.fromEntries((data.requests||[]).map(r=>[r.id,r]));
+  const name=id=>{
+   if(id==='invite')return 'Banner del lobby: «Acá puede aparecer tu marca»';
+   const bar=/^invite-bar(\d)$/.exec(id);if(bar)return 'Cuadro '+bar[1]+' libre del Lobby Virtual';
+   if(id.startsWith('req-')){const r=reqs[id.slice(4)];return r?r.business+' (pagada)':'Publicidad pagada';}
+   const a=own[id];return a?'Banner del lobby: '+String(a.title||a.text||'Sin título').replace(/^[\s·•-]+/,'')+(a.on===false?' (pausada)':''):'Publicidad borrada';
+  };
+  // Every ad shown or touched in these days, plus the banner's own ads even before anyone saw them (0 toques).
+  const ids=new Set([...Object.entries(st.ads||{}).filter(([,a])=>sum(a.days,'views')||sum(a.days,'taps')).map(([id])=>id),...Object.keys(own)]);
+  const order=id=>id==='invite'?0:/^invite-bar/.test(id)?2:1;
+  const rows=[...ids].map(id=>({id,taps:sum(st.ads?.[id]?.days,'taps')}))
+   .sort((a,b)=>order(a.id)-order(b.id)||b.taps-a.taps||name(a.id).localeCompare(name(b.id),'es'));
+  if(!rows.length){box.append(el('p','Todavía no hay datos en estos días. Se cuenta desde el 15 de diciembre de 2026.','note'));return box;}
+  const scroll=el('div','','table-scroll'),table=el('table','','data-table ads-table');
+  const head=el('tr');for(const t of ['Publicidad','Toques'])head.append(el('th',t));table.append(head);
+  const fmt=n=>n.toLocaleString('es-UY');
+  for(const r of rows){const tr=el('tr');tr.append(el('td',name(r.id)),el('td',fmt(r.taps)));table.append(tr);}
+  scroll.append(table);box.append(scroll);
+  box.append(el('p','Cuenta cada vez que alguien tocó la publicidad (en el banner del lobby o en un cuadro del Lobby Virtual).','note'));
+  return box;
+ }
  function render(){
   const now=data.now||Date.now();
   root.replaceChildren();
@@ -115,6 +145,7 @@ export function installAds({root,call,toast=notice,badge=null}){
   const list=el('div','','ads-people');
   for(const [uid,p] of people){const row=el('div','','ads-person');row.append(el('span',p.name||uid),btn('Quitar',()=>run('access',{uid,add:false},'Quitado.'),'danger'));list.append(row);}
   who.append(list);root.append(who);
+  root.append(adNumbers());
   root.append(lobbyAds(now));
 
   // Places, prices and what is on now.

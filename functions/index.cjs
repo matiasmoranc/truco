@@ -650,12 +650,28 @@ exports.siteSession=onCall({region:'us-central1',maxInstances:3,timeoutSeconds:1
  await db.ref(test?'sessionLogTest':'sessionLog').update(updates);
  return {ok:true};
 });
+// Views and taps of each ad (the lobby banner and the ad wall of the Lobby Virtual). See ad-stats.cjs.
+const adEventLimits=new Map();
+exports.adEvent=onCall({region:'us-central1',maxInstances:3,timeoutSeconds:10,cors:true},async request=>{
+ const now=Date.now(),ip=String(request.rawRequest?.ip||'');
+ const recent=(adEventLimits.get(ip)||[]).filter(at=>now-at<60000);
+ if(recent.length>=30)throw new HttpsError('resource-exhausted','Demasiados registros.');
+ recent.push(now);adEventLimits.set(ip,recent);
+ if(adEventLimits.size>5000)for(const [key,list] of adEventLimits)if(list.every(at=>now-at>=60000))adEventLimits.delete(key);
+ const data=request.data||{};let updates;
+ try{updates=require('./ad-stats.cjs').adEventUpdates({events:data.events,now,increment:ServerValue.increment});}catch(e){throw new HttpsError('invalid-argument',e.message);}
+ const test=data.test===true||inRanges(ip,await googleAddresses(now));
+ await db.ref(test?'adsStatsTest/daily':'adsStats/daily').update(updates);
+ return {ok:true};
+});
 exports.activityCleanup=onSchedule({schedule:'every day 04:00',timeZone:'America/Montevideo',region:'us-central1',maxInstances:1},async()=>{
  const now=Date.now();
  // Table invitations and their answers older than a day are not useful anymore.
  for(const root of ['tableInvites','tableInviteReplies']){const all=(await db.ref(root).get()).val()||{},gone={};for(const [uid,list] of Object.entries(all))for(const [id,v] of Object.entries(list||{}))if(!(now-(v?.at||0)<86400000))gone[root+'/'+uid+'/'+id]=null;if(Object.keys(gone).length)await db.ref().update(gone);}
  // Session times are kept for SESSION_DAYS.
  {const {SESSION_DAYS}=require('./session-service.cjs'),cut=uruguayDate(now-(SESSION_DAYS-1)*86400000).day;for(const root of ['sessionLog','sessionLogTest']){const old=(await db.ref(root).orderByKey().endBefore(cut).get()).val()||{},gone={};for(const day of Object.keys(old))gone[root+'/'+day]=null;if(Object.keys(gone).length)await db.ref().update(gone);}}
+ // Ad views and taps are kept for STATS_DAYS.
+ {const {STATS_DAYS}=require('./ad-stats.cjs'),cut=uruguayDate(now-(STATS_DAYS-1)*86400000).day;for(const root of ['adsStats/daily','adsStatsTest/daily']){const old=(await db.ref(root).orderByKey().endBefore(cut).get()).val()||{},gone={};for(const day of Object.keys(old))gone[root+'/'+day]=null;if(Object.keys(gone).length)await db.ref().update(gone);}}
  // Chat copies are kept for CHAT_LOG_DAYS.
  {const old=(await db.ref('chatLog').orderByKey().endBefore(chatDay(now-(CHAT_LOG_DAYS-1)*86400000)).get()).val()||{},gone={};for(const day of Object.keys(old))gone['chatLog/'+day]=null;if(Object.keys(gone).length)await db.ref().update(gone);}
  await db.ref('adminMetrics').transaction(metrics=>{

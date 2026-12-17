@@ -2979,3 +2979,16 @@ body.guest-mode #welcome-view .legal-links{margin-top:100px}
 .playing-bar i{position:absolute;left:0;top:0;bottom:0;border-radius:4px;background:#9fb0a6}
 .playing-row.lead+.playing-bar i{background:#e8c983}
 .guest-mode #playing-tables{display:none!important}
+/* Voice call (voice-call.js): holding the sound button 2 s, ringing and in call. */
+#player-sound-toggle{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+/* In the top bar the button stays where it is (the old floating offsets top/right must not apply). */
+.game-topbar #player-sound-toggle.voice-holding,.game-topbar #player-sound-toggle.voice-ringing,.game-topbar #player-sound-toggle.voice-active{position:relative;top:auto;right:auto}
+#player-sound-toggle.voice-holding::after{content:"";position:absolute;inset:-3px;border-radius:50%;background:conic-gradient(#7be39b var(--voice-hold,0turn),transparent 0);-webkit-mask:radial-gradient(circle,transparent 62%,#000 64%);mask:radial-gradient(circle,transparent 62%,#000 64%);animation:voice-hold 2s linear forwards;pointer-events:none}
+@property --voice-hold{syntax:"<angle>";inherits:false;initial-value:0turn}
+@keyframes voice-hold{to{--voice-hold:1turn}}
+#game-view #player-sound-toggle.voice-active{color:#7be39b}
+#player-sound-toggle.voice-active::before,#player-sound-toggle.voice-ringing::before{content:"";position:absolute;top:3px;right:3px;width:9px;height:9px;border-radius:50%;background:#43c46b;box-shadow:0 0 0 2px #0f2a1d;pointer-events:none}
+#player-sound-toggle.voice-ringing::before{background:#e8c15a;animation:voice-ring 1s ease-in-out infinite}
+@keyframes voice-ring{50%{opacity:.25}}
+.voice-dialog p{line-height:1.45}
+.voice-audio{display:none}

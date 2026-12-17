@@ -168,9 +168,13 @@ function createAdsService({db,mpToken,webhookUrl,fetchImpl=(...args)=>fetch(...a
 
  // ---- Administrator ----
  async function adminList(){
-  const [requests,access,live,list,who,seenAt]=await Promise.all([val('adRequests'),val('adsAccess'),val('adsLive'),slots(),audience(),val('adsAdmin/seenAt')]);
+  // Views and taps of each ad over the last 30 days (newest day first), and the visits to publicidad.html.
+  const days=Array.from({length:30},(_,i)=>dayOf(now()-i*86400000));
+  const [requests,access,live,list,who,seenAt,daily,pages]=await Promise.all([val('adRequests'),val('adsAccess'),val('adsLive'),slots(),audience(),val('adsAdmin/seenAt'),
+   val('adsStats/daily'),Promise.all(days.map(d=>val('adminMetrics/visits/'+d+'/pages/publicidad').then(n=>[d,Number(n)||0])))]);
   return {seenAt:Number(seenAt)||0,requests:Object.entries(requests||{}).map(([id,r])=>({id,...r})).sort((a,b)=>b.createdAt-a.createdAt).slice(0,100),
-   access:access||{},live:live||{},slots:list,audience:who,now:now()};
+   access:access||{},live:live||{},slots:list,audience:who,now:now(),
+   adStats:{days,ads:require('./ad-stats.cjs').adStatsSummary(daily,days),pageVisits:Object.fromEntries(pages)}};
  }
  // Who sees a place; it also copies the bar's places again, so the wall shows what is on now.
  async function setAudience(place,mode){

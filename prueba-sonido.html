@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
+<title>Prueba de sonido · Truco Uruguayo</title>
+<style>
+body{margin:0;padding:20px;font:16px/1.4 system-ui,sans-serif;background:#103d2e;color:#f7f3e9}
+h1{font-size:20px;margin:0 0 6px}p{color:#c9d3cc;margin:0 0 14px}
+button{display:block;width:100%;margin:10px 0;padding:16px;border:0;border-radius:14px;font:700 17px system-ui;background:#e8c983;color:#1a2a20}
+#log{margin-top:16px;padding:12px;border-radius:12px;background:#0006;font:13px/1.5 ui-monospace,monospace;white-space:pre-wrap;word-break:break-word}
+</style></head><body>
+<h1>Prueba de sonido</h1>
+<p>Tocá el botón 5 y esperá 3 segundos sin tocar nada: tendrías que oír "Truco" y después un audio. Mandame una captura de esta pantalla.</p>
+<button id="b1">1. Voz: "Truco"</button>
+<button id="b2">2. Audio de chat (Web Audio)</button>
+<button id="b3">3. Audio de chat (reproductor)</button>
+<button id="b4">4. Pitido</button>
+<button id="b5">5. Como en el juego (suena a los 3 segundos)</button>
+<div id="log"></div>
+<script>
+const log=t=>{document.getElementById('log').textContent+=t+'\n';};
+log('Navegador: '+navigator.userAgent);
+log('Voz disponible: '+('speechSynthesis' in window)+' · audioSession: '+(!!navigator.audioSession));
+const voices=()=>{try{return speechSynthesis.getVoices();}catch{return [];}};
+setTimeout(()=>log('Voces: '+voices().length+' (español: '+voices().filter(v=>/^es/i.test(v.lang)).map(v=>v.lang).join(', ')+')'),800);
+let ctx=null;const context=()=>{const C=window.AudioContext||window.webkitAudioContext;if(!C)return null;return ctx??=new C();};
+document.getElementById('b1').onclick=()=>{
+ try{const s=speechSynthesis;s.cancel();const u=new SpeechSynthesisUtterance('Truco');u.lang='es-ES';const v=voices().find(v=>/^es/i.test(v.lang));if(v)u.voice=v;
+  u.onstart=()=>log('1. Voz empezó');u.onend=()=>log('1. Voz terminó');u.onerror=e=>log('1. Voz error: '+e.error);
+  s.speak(u);log('1. Voz pedida (hablando: '+s.speaking+', pendiente: '+s.pending+', pausada: '+s.paused+')');}
+ catch(e){log('1. Error: '+e.message);}
+};
+document.getElementById('b2').onclick=async()=>{
+ try{const c=context();if(!c){log('2. Sin Web Audio');return;}await c.resume().catch(e=>log('2. resume: '+e.message));log('2. Estado: '+c.state);
+  const data=await (await fetch('assets/sounds/andate-fernando.mp3')).arrayBuffer();
+  const buf=await new Promise((ok,bad)=>c.decodeAudioData(data,ok,bad));const s=c.createBufferSource();s.buffer=buf;s.connect(c.destination);s.onended=()=>log('2. Terminó');s.start(0);log('2. Sonando ('+buf.duration.toFixed(1)+' s), estado: '+c.state);}
+ catch(e){log('2. Error: '+(e?.message||e));}
+};
+document.getElementById('b3').onclick=()=>{
+ const a=new Audio('assets/sounds/falta-envido-y-truco.mp3');a.onended=()=>log('3. Terminó');
+ a.play().then(()=>log('3. Sonando')).catch(e=>log('3. Error: '+e.name+' '+e.message));
+};
+document.getElementById('b4').onclick=async()=>{
+ try{const c=context();await c.resume().catch(()=>{});const o=c.createOscillator(),g=c.createGain();g.gain.value=.2;o.frequency.value=660;o.connect(g).connect(c.destination);o.start();o.stop(c.currentTime+.4);log('4. Pitido, estado: '+c.state);}
+ catch(e){log('4. Error: '+(e?.message||e));}
+};
+// 5: like the game: inside the tap only a silent voice and a silent sound; the real ones come 3 s later, without a tap.
+document.getElementById('b5').onclick=()=>{
+ try{const p=new SpeechSynthesisUtterance('.');p.lang='es-ES';p.volume=0;speechSynthesis.speak(p);speechSynthesis.resume();log('5. Voz preparada');}catch(e){log('5. Error voz: '+e.message);}
+ const c=context();c.resume().catch(()=>{});const b=c.createBufferSource();b.buffer=c.createBuffer(1,1,22050);b.connect(c.destination);b.start(0);
+ const clip=fetch('assets/sounds/andate-fernando.mp3').then(r=>r.arrayBuffer()).then(d=>new Promise((ok,bad)=>c.decodeAudioData(d,ok,bad)));
+ setTimeout(()=>{
+  try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance('Truco');u.lang='es-ES';const v=voices().find(v=>/^es/i.test(v.lang));if(v){u.voice=v;u.lang=v.lang;}u.rate=.88;u.pitch=.55;
+   u.onstart=()=>log('5. Voz empezó');u.onend=()=>log('5. Voz terminó');u.onerror=e=>log('5. Voz error: '+e.error);
+   speechSynthesis.resume();speechSynthesis.speak(u);log('5. Voz pedida (hablando: '+speechSynthesis.speaking+', pendiente: '+speechSynthesis.pending+')');}catch(e){log('5. Error voz: '+e.message);}
+  setTimeout(()=>clip.then(async buf=>{if(c.state!=='running')await c.resume().catch(()=>{});const s=c.createBufferSource();s.buffer=buf;s.connect(c.destination);s.onended=()=>log('5. Audio terminó');s.start(0);log('5. Audio sonando, estado: '+c.state);}).catch(e=>log('5. Error audio: '+(e?.message||e))),1500);
+ },3000);
+};
+</script></body></html>

@@ -5,7 +5,7 @@ import {getDatabase,ref,get} from 'https://www.gstatic.com/firebasejs/12.4.0/fir
 import {levelFor,pointsToReach} from './levels.js?v=20261211-niv6';
 import {installHouseBot} from './admin-housebot.js?v=2';
 import {installTournaments} from './admin-tournaments.js?v=15';
-import {installAds} from './admin-ads.js?v=8';
+import {installAds} from './admin-ads.js?v=10';
 import {installDivisionsTab} from './admin-divisions.js?v=6';
 import {BAR_DECOR} from './bar3d/decor-list.js?v=1';
 // The same panel also reads Truco Argentino: its adminConsole answers the same actions.
@@ -51,7 +51,7 @@ async function setTestUser(u,test){
 }
 const number=value=>new Intl.NumberFormat('es-UY').format(Number(value)||0);
 const PLATFORM_LABELS={'app-ios':'App iPhone','app-android':'App Android','web-ios':'Web iPhone','web-android':'Web Android','web-desktop':'Web computadora'};
-const PAGE_LABELS={juego:'Juego',anotador:'Anotador',aprender:'Aprender a jugar',descargar:'Descargar (link de los anuncios)',otra:'Reglas y otras'};
+const PAGE_LABELS={juego:'Juego',anotador:'Anotador',aprender:'Aprender a jugar',descargar:'Descargar (link de los anuncios)',publicidad:'Publicidad (para marcas)',otra:'Reglas y otras'};
 const TAB_TITLES={divisions:'Divisionales',tournaments:'Torneos',ads:'Publicidad',metrics:'Resumen',tasks:'Tareas',visits:'Visitas',usage:'Anotador y Aprender',retention:'Retención',users:'Usuarios',tables:'Mesas y partidas',lobby:'Lobby Virtual',reports:'Problemas reportados',messages:'Mensajes a jugadores',chat:'Chat de las mesas',audit:'Historial de cambios'};
 function errorText(e){return e.code==='functions/not-found'?'Falta publicar las funciones de administración en Firebase.':e.message||'No se pudo completar el cambio.';}
 const AUDIT_LABELS={level:'Cambio de nivel y puntos',rename:'Cambio de nombre',block:'Bloqueo',delete:'Eliminación de cuenta',credits:'Créditos','close-table':'Cierre de mesa','close-legacy-table':'Cierre de mesa','repair-reservation':'Reparación de reserva'};

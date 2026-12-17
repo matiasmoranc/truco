@@ -92,8 +92,10 @@ export function createLiveTables({url=LIVE_SERVER_URL,token}){
   function table(code){
     let entry=tables.get(code);
     if(entry)return entry;
-    entry={latest:null,listeners:new Set()};
+    entry={latest:null,listeners:new Set(),voiceListeners:new Set()};
     entry.channel=new Channel(base+'/tables/'+code,token,message=>{
+      // Voice calls among the players (voice-call.js): the call itself and the WebRTC messages.
+      if(message.t==='voice'||message.t==='voice-signal'){for(const listener of entry.voiceListeners)listener(message);return;}
       if(message.t!=='state')return;
       entry.latest={room:message.room,hand:message.hand};
       // Server time minus local time. Network delay only lowers a sample, so keep the highest recent one.
@@ -152,6 +154,8 @@ export function createLiveTables({url=LIVE_SERVER_URL,token}){
     // Milliseconds to add to Date.now() to get the table server's time (null until it reports).
     clockOffset(code){return tables.get(code)?.clockOffset??null;},
     call(code,t,data){return table(code).channel.call(t,data);},
+    // Voice-call messages of a table ({t:'voice',call} and {t:'voice-signal',from,callId,data}).
+    watchVoice(code,listener){const entry=table(code);entry.voiceListeners.add(listener);return ()=>entry.voiceListeners.delete(listener);},
     closeTable(code){const entry=tables.get(code);if(!entry)return;entry.channel.close();tables.delete(code);},
     closeAllTables(){for(const key of [...tables.keys()])this.closeTable(key);},
     // Open tables as {code:{public:room}}, the shape the lobby renderer reads.

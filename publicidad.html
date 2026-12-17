@@ -147,11 +147,6 @@ textarea{min-height:84px;resize:vertical}
   <p class="lead">Mostrá tu marca a quienes juegan Truco Uruguayo todos los días, en celulares y computadoras. Elegí dónde aparecer y por cuánto tiempo, y nosotros nos encargamos del resto.</p>
 
   <section>
-   <p class="updated" id="updated"></p>
-   <div class="stats" id="stats"></div>
-  </section>
-
-  <section>
    <h2><span>1</span>Elegí dónde aparecer</h2>
    <div class="slots" id="slots"></div>
   </section>
@@ -171,11 +166,12 @@ textarea{min-height:84px;resize:vertical}
 
   <section>
    <h2><span>3</span>Contactanos</h2>
-   <p class="sub">No pagás nada ahora. Dejanos tus datos y te escribimos para armar juntos el diseño, o te ayudamos a hacerlo.</p>
+   <p class="sub">No pagás nada ahora. Dejanos tus datos y te contactamos para definir todo.</p>
    <form id="form" novalidate>
+    <label>Nombre de tu marca<input id="business" maxlength="60" autocomplete="organization" required></label>
     <div class="row">
-     <label>Nombre de tu marca<input id="business" maxlength="60" autocomplete="organization" required></label>
-     <label>WhatsApp o mail <small>(por acá te escribimos)</small><input id="contact" maxlength="120" autocomplete="email" required></label>
+     <label>Mail<input id="contact" type="email" maxlength="80" autocomplete="email" required></label>
+     <label>Teléfono<input id="phone" type="tel" maxlength="30" autocomplete="tel" inputmode="tel" required></label>
     </div>
     <label>¿Qué tenés en mente? <small>(opcional)</small><textarea id="message" maxlength="500" placeholder="Por ejemplo: quiero poner el logo de mi empresa y una frase del slogan."></textarea></label>
     <div class="row">
@@ -185,7 +181,6 @@ textarea{min-height:84px;resize:vertical}
     <div class="chosen" id="chosen"></div>
     <p id="form-msg" class="msg hidden" role="status"></p>
     <button class="send" id="send" type="submit">Contactar</button>
-    <p class="note">Te escribimos al WhatsApp o mail que dejaste. No publicamos nada hasta mostrarte cómo queda y que nos des el visto bueno.</p>
    </form>
   </section>
 
@@ -195,6 +190,7 @@ textarea{min-height:84px;resize:vertical}
   </section>
  </main>
 </div>
+<script type="module" src="visit.js?v=20261215-adstats"></script>
 <script type="module">
 // Safari on iPhone ignores user-scalable=no: its pinch zoom is stopped here (double tap is stopped by touch-action in the CSS).
 for(const type of ['gesturestart','gesturechange','gestureend'])document.addEventListener(type,e=>e.preventDefault(),{passive:false});
@@ -256,7 +252,8 @@ function renderSlots(){
   if(s.discount){const old=document.createElement('s');old.textContent=money(s.price);price.append(old);}
   const now=document.createElement('b');now.textContent=money(s.weekPrice);const per=document.createElement('small');per.textContent='por semana';price.append(now,per);
   const pick=document.createElement('span');pick.className='pick';pick.textContent=chosen===s.id?'✓ Elegido':'Elegir este lugar';
-  b.append(preview(s.id),h,p,tags,price,pick);
+  // Only the banner keeps its description; the pictures of the Lobby Virtual go without it.
+  b.append(preview(s.id),h,...(s.id==='lobby'?[p]:[]),tags,price,pick);
   b.onclick=()=>{chosen=s.id;renderSlots();renderTime();};
   list.append(b);
  }
@@ -304,35 +301,23 @@ async function loadMine(){
 }
 async function send(){
  if(!slots.some(x=>x.id===chosen)){say('Elegí un lugar en el paso 1.');$('slots').scrollIntoView({behavior:'smooth',block:'center'});return;}
- const request={business:$('business').value,contact:$('contact').value,slot:chosen,weeks,link:$('link').value,message:$('message').value,logo,mode:'contact'};
+ const request={business:$('business').value,contact:$('contact').value.trim()+' · Tel. '+$('phone').value.trim(),slot:chosen,weeks,link:$('link').value,message:$('message').value,logo,mode:'contact'};
  if(request.business.trim().length<2){say('Escribí el nombre de tu marca.');$('business').focus();return;}
- if(request.contact.trim().length<5){say('Dejanos un WhatsApp o un mail para escribirte.');$('contact').focus();return;}
+ if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test($('contact').value.trim())){say('Dejanos un mail para contactarte.');$('contact').focus();return;}
+ if($('phone').value.replace(/\D/g,'').length<6){say('Dejanos un teléfono para contactarte.');$('phone').focus();return;}
  $('send').disabled=true;$('send').textContent='Enviando…';
  try{
   await call('adsPlayer',{action:'request',request});
-  say('¡Listo! Recibimos tu pedido. Te vamos a escribir a '+request.contact.trim()+' para armar tu publicidad.',true);
+  say('¡Listo! Recibimos tu pedido. Te vamos a contactar para definir todo.',true);
   $('form').reset();logo='';$('logo-box').textContent='Tu logo';await loadMine().catch(()=>{});
  }catch(error){say(error?.message||'No se pudo enviar. Probá de nuevo.');}
  finally{$('send').disabled=false;$('send').textContent='Contactar';}
-}
-function renderStats(st){
- // Counted by the server per whole week (Monday to Sunday) since 16/11, the average of those weeks.
- const cards=[[st.registered,'Jugadores registrados','Todas las cuentas creadas en el juego.'],
-  [st.visitorsWeek,'Visitantes por semana','Cuántas veces se abre el juego en una semana. Cada celular o computadora cuenta una vez por día, y se suman los 7 días.'],
-  [st.playersWeek,'Jugadores únicos por semana','Personas distintas que jugaron con su cuenta en la semana. Cada una cuenta una sola vez, aunque juegue todos los días.'],
-  ];
- $('stats').replaceChildren(...cards.map(([n,t,why])=>{const d=document.createElement('div');d.className='stat';d.innerHTML='<b></b><strong></strong><p></p>';d.children[0].textContent=Number(n||0).toLocaleString('es-UY');d.children[1].textContent=t;d.children[2].textContent=why;return d;}));
-
 }
 async function start(){
  try{call=await connect();}catch{closed('No pudimos cargar la página. Probá de nuevo en un rato.');return;}
  if(!call){closed('Para ver esta página, primero <a href="/">iniciá sesión en el juego</a> y después volvé acá.');return;}
  let info;try{info=await call('adsPlayer',{action:'info'});}catch{closed();return;}
  slots=info.slots.map(s=>({...s,weekPrice:s.weekPrice??s.price,discount:s.discount||null}));if(!slots.some(s=>s.id===chosen))chosen=null;
- renderStats(info.stats||{});
- const at=new Date(info.now||Date.now()),zone={timeZone:'America/Montevideo'};
- const stamp=at.toLocaleDateString('es-UY',{...zone,day:'numeric',month:'long',year:'numeric'})+', '+at.toLocaleTimeString('es-UY',{...zone,hour:'2-digit',minute:'2-digit',hourCycle:'h23'})+' h';
- $('updated').innerHTML='Datos actualizados: <b></b>';$('updated').lastChild.textContent=stamp;
  renderSlots();renderTime();
  $('loading').classList.add('hidden');$('page').classList.remove('hidden');
  if(params.get('pedido'))say('¡Gracias! En unos minutos lo vas a ver en “Tus pedidos”.',true);

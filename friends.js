@@ -23,7 +23,11 @@ export function installFriends({$,api,services,getState,toast,tableToInvite,seat
  }
  function button(text,onClick,primary=false){
   const b=el('button','friend-button'+(primary?' primary':''),text);b.type='button';
-  b.onclick=async()=>{if(b.disabled)return;b.disabled=true;try{await onClick();}catch(error){toast(error?.message||'No se pudo completar.',true);}finally{b.disabled=false;}};
+  // While it waits the button shows "…"; if the answer takes long (weak signal), it says it is still trying.
+ b.onclick=async()=>{if(b.disabled)return;b.disabled=true;const label=b.textContent;b.textContent='…';b.setAttribute('aria-busy','true');
+  const slow=setTimeout(()=>toast('Tu conexión está lenta. Seguimos intentando…',true,4000),4000);
+  try{await onClick();}catch(error){toast(error?.message||'No se pudo completar.',true,5000);}
+  finally{clearTimeout(slow);b.textContent=label;b.removeAttribute('aria-busy');b.disabled=false;}};
   return b;
  }
  const tag=text=>el('span','friend-tag',text);

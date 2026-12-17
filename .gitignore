@@ -16,3 +16,13 @@ gha-creds-*.json
 .dev.vars
 cloudflare/node_modules/
 cloudflare/.wrangler/
+
+# Local tools, caches and logs (never in the repository)
+.claude/
+.firebase/
+*.log
+logs-*
+# Big working files: videos, music and Blender scenes stay on this PC (back them up apart)
+marketing/
+maqueta-personaje/*.blend
+maqueta-personaje/__pycache__/

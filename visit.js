@@ -23,6 +23,7 @@ export function visitPlatform(nav=globalThis.navigator,native=nativePlatform()){
 }
 export function visitPage(path=globalThis.location?.pathname||''){
  if(/descargar/.test(path))return 'descargar';
+ if(/publicidad/.test(path))return 'publicidad';
  if(/anotador/.test(path))return 'anotador';
  if(/aprender/.test(path))return 'aprender';
  if(/\/$|index\.html$/.test(path))return 'juego';

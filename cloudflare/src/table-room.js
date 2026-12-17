@@ -12,6 +12,7 @@ import {applyResult,divisionPlayers,DIVISION_LEVEL} from '../../divisions.js';
 import chatLog from '../../functions/chat-log.cjs';
 import {openRefusal,busyElsewhere} from './open-tourney.js';
 import botSeat from '../../functions/bot-seat.cjs';
+import {inviteRefusal,createCall,answerCall,endReason,voiceDeadline,callView,iceServers} from './voice-call.js';
 const {isHouseUid}=botSeat;
 
 const {passwordHash}=tableService;
@@ -37,6 +38,7 @@ export class TableRoom extends DurableObject{
   ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping','pong'));
   ctx.blockConcurrencyWhile(async()=>{
    const saved=await ctx.storage.get('state');
+   this.voice=(await ctx.storage.get('voice'))||null;
    if(saved?.code){this.setCode(saved.code);this.engine.load(saved);this.lastLobby=saved.lastLobby||'null';this.awarded=saved.awarded||null;this.tournament=saved.tournament||null;}
   });
  }
@@ -114,6 +116,7 @@ export class TableRoom extends DurableObject{
    if(!this.engine.playerFor(user.uid))this.identity(user.uid).catch(()=>{});
    if(this.engine.setOnline(user.uid,true))await this.commit();
    else this.sendState(ws,user.uid);
+   if(this.voice?.people.some(p=>p.uid===user.uid))send(ws,{t:'voice',call:callView(this.voice)});
    return {uid:user.uid};
   }
   const uid=attachment.uid;
@@ -194,7 +197,53 @@ export class TableRoom extends DurableObject{
    if(JSON.stringify(this.engine.snapshot())===before)return this.result(uid);
    await this.commit();return this.result(uid);
   }
+  if(message.t==='voice')return this.voiceMessage(ws,uid,message);
   throw new Error('Mensaje desconocido.');
+ }
+
+ // ---- Voice calls (voice-call.js): invitation, answers, hang up and the WebRTC messages between phones ----
+ voiceMessage(ws,uid,message){
+  const op=message.op,m=this.engine.match,call=this.voice;
+  if(op==='ready'){
+   // This socket can take calls (a page with microphone and WebRTC; the apps do not say so yet).
+   ws.serializeAttachment({...(ws.deserializeAttachment()||{}),voice:true});
+   return call?.people.some(p=>p.uid===uid)?this.voiceIce():{call:null};
+  }
+  if(op==='signal'){
+   this.rateLimit(uid,'voice-signal',900);
+   if(!call||call.status!=='active'||call.id!==message.callId)throw new Error('La llamada terminó.');
+   const to=String(message.to||'');
+   if(to===uid||!call.people.some(p=>p.uid===uid)||!call.people.some(p=>p.uid===to))throw new Error('Llamada inválida.');
+   const text=JSON.stringify(message.data??null);if(text.length>20000)throw new Error('Mensaje de llamada muy largo.');
+   for(const other of this.sockets())if(other.deserializeAttachment()?.uid===to)send(other,{t:'voice-signal',from:uid,callId:call.id,data:message.data});
+   return {ok:true};
+  }
+  if(op==='invite'){
+   this.rateLimit(uid,'voice-invite',6);
+   const capable=person=>this.sockets().some(other=>{const a=other.deserializeAttachment();return a?.uid===person&&a.voice===true;});
+   const refusal=inviteRefusal({match:m,finished:this.engine.isFinished(),uid,call:call?.status==='ended'?null:call,capable});
+   if(refusal)throw new Error(refusal);
+   return this.setVoice(createCall({match:m,uid,now:Date.now(),id:crypto.randomUUID()})).then(()=>this.voiceIce());
+  }
+  if(!call||call.id!==message.callId)throw new Error('Esa llamada ya terminó.');
+  if(!call.people.some(p=>p.uid===uid))throw new Error('Esta llamada no es para vos.');
+  if(op==='answer')return this.setVoice(answerCall(call,uid,message.accept===true,Date.now())).then(()=>message.accept===true?this.voiceIce():{ok:true});
+  if(op==='end')return this.setVoice({...call,status:'ended',reason:message.left===true?'left':'hangup',endedBy:uid,endedAt:Date.now()}).then(()=>({ok:true}));
+  throw new Error('Mensaje desconocido.');
+ }
+ async voiceIce(){return {call:callView(this.voice),iceServers:await iceServers(this.env)};}
+ // Saves the call, tells its people and re-arms the alarm (a ringing call times out). An ended call is told once and dropped.
+ async setVoice(call){
+  for(const ws of this.sockets()){const a=ws.deserializeAttachment();if(a?.uid&&call.people.some(p=>p.uid===a.uid))send(ws,{t:'voice',call:callView(call)});}
+  this.voice=call.status==='ended'?null:call;
+  if(this.voice)await this.ctx.storage.put('voice',this.voice);else await this.ctx.storage.delete('voice');
+  await this.arm();
+ }
+ // Ends the call when someone left the table, it closed, nobody answered or a connection stayed down.
+ async voiceCheck(){
+  const call=this.voice;if(!call)return;
+  const reason=endReason(call,{match:this.engine?.match,finished:!this.engine||this.engine.isFinished(),presence:this.engine?.presence,now:Date.now()});
+  if(reason)await this.setVoice({...call,status:'ended',reason,endedBy:null,endedAt:Date.now()});
  }
 
  // A typed chat message is copied for the admin panel; a failure there never touches the table.
@@ -283,6 +332,7 @@ export class TableRoom extends DurableObject{
   if(t?.result&&!t.reported)this.ctx.waitUntil(this.reportTournament());
   // If the lobby did not get it, the next commit tries again (lastLobby goes back to what the lobby has).
   if(lobbyChanged)this.ctx.waitUntil(lobbyStub(this.env).fetch('https://lobby/update',{method:'POST',body:JSON.stringify({code:this.code,room:lobbyRoom,live})}).then(r=>{if(!r.ok)throw new Error('status '+r.status);}).catch(error=>{console.error('lobby update failed',error);if(this.lastLobby===entry)this.lastLobby=previousLobby;}));
+  await this.voiceCheck();
   await this.arm();
  }
  // A finished game adds level points to each winning person (once per game, see levelAwards/{id}).
@@ -312,6 +362,7 @@ export class TableRoom extends DurableObject{
  }
  async arm(){
   let at=this.engine.nextDeadline();
+  const voiceAt=voiceDeadline(this.voice,this.engine.presence);if(voiceAt!=null)at=Math.min(at??Infinity,Math.max(voiceAt,Date.now()+50));
   const t=this.tournament;
   if(t&&!t.result&&!this.tournamentStarted())at=Math.min(at??Infinity,t.deadline);
   if(t?.result&&!t.reported)at=Math.min(at??Infinity,Date.now()+30000);
@@ -333,6 +384,7 @@ export class TableRoom extends DurableObject{
   this.alarmAt=undefined;
   await this.serial(async()=>{
    if(!this.engine)return;
+   await this.voiceCheck();
    if(await this.tournamentAlarm())return;
    const m=this.engine.match,staleSettled=m?.status==='settled'&&Number.isFinite(m.settledAt)&&Date.now()-m.settledAt>=SETTLED_CLEANUP_MS;
    if((this.engine.isFinished()||staleSettled)&&!this.sockets().some(ws=>ws.deserializeAttachment()?.uid)){

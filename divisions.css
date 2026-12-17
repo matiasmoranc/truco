@@ -127,3 +127,6 @@
 .dv-lock-bar{flex:1;height:5px;border-radius:5px;background:#ffffff14;overflow:hidden}
 .dv-lock-bar i{display:block;height:100%;background:linear-gradient(90deg,#c9a24a,#e8c983);border-radius:5px}
 .guest-mode #division-card.dv-lock{display:none}
+/* Staying in the divisional: a new season starts (no confetti). */
+.dv-tag.stay{color:#7fd6e8}
+.dv-event.stay .dv-arrow{justify-content:center}

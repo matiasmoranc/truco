@@ -12,6 +12,7 @@ import {HEIGHTS,U,SEAT_H,MAX_SPEED,lerp,smooth,clamp01,SKINS,HAIRS,SHIRT_COLORS,
 import {openFittingRoom} from './fitting-room.js?v=20261214-navidad';
 import {installDecor} from './decor.js?v=20261201-decor1';
 import {installAdWall} from './ad-wall.js?v=20261203-ads1';
+import {adViews,adTap} from '../ad-track.js?v=20261215-adstats';
 
 import {firebaseConfig} from '/firebase-config.js?v=20261016-auth-domain';
 
@@ -1887,7 +1888,10 @@ function openTourney(){
 }
 
 // Tapping a picture of the ad wall.
+// The id each picture counts under (admin → Publicidad): the paid ad, or the invitation of that place.
+const wallAdId=(slot,ad)=>ad?'req-'+(ad.requestId||slot):'invite-'+slot;
 function openAd({slot,ad}){
+ adTap(wallAdId(slot,ad));
  if(ad?.link){window.open(ad.link,'_blank','noopener');return;}
  location.href=(globalThis.Capacitor?.isNativePlatform?.()?'https://trucouruguayo.uy':'')+'/publicidad.html?lugar='+encodeURIComponent(slot);
 }
@@ -1928,7 +1932,7 @@ async function start(){
   if(!fb?.user){showStatus('Para entrar al bar, primero iniciá sesión en el juego con tu cuenta y después volvé a esta página.',[['Ir al juego',null,'/']]);return;}
   token=()=>fb.auth.currentUser.getIdToken();
   // Ads: adsBarLive is readable only by those the administrator lets see the bar's wall; refused, no wall.
-  fb.onValue(fb.ref(fb.db,'adsBarLive'),s=>{adWall.group.visible=true;adWall.set(s.val());},()=>{adWall.group.visible=false;});
+  fb.onValue(fb.ref(fb.db,'adsBarLive'),s=>{adWall.group.visible=true;const v=s.val(),now=Date.now();adWall.set(v);adViews(['bar1','bar2','bar3'].map(slot=>wallAdId(slot,v?.[slot]&&Number(v[slot].until)>now?v[slot]:null)));},()=>{adWall.group.visible=false;});
   openDecor();fb.onValue(fb.ref(fb.db,'barDecor'),s=>{const v=s.val()||{};decor.apply(Object.keys(v).filter(k=>v[k]===true));},()=>{});
  }
  let blocked=false,gotTables=false;

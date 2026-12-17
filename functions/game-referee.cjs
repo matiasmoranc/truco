@@ -3,6 +3,8 @@
 const crypto=require('node:crypto');
 // How long a flower waits before answering an envido on its own (so the envido is seen first).
 const FLOR_WAIT_MS=1000;
+// Cards stay on the table this long after the last card of a round (app.js TRICK_PAUSE_MS).
+const TRICK_PAUSE_MS=1500;
 function createReferee(session,{now=Date.now(),deckFactory=serverDeck}={}){
 const state={room:session.room,roomCode:session.code,localGame:true,playerId:'player1',localHands:session.hands||{},localOriginalHands:session.originals||{},localTruth:session.truth||{},hand:[]};
 const VALID_TARGET_POINTS=[10,20,30,40,50,60];
@@ -513,9 +515,9 @@ function localPlay(card,launchOrigin=null) {
     state.room.tricks=[...(state.room.tricks||[]),{winner,played:[...state.room.trickCards]}];
     const handWinner=settleHand(state.room.tricks,state.room);
     if(winner)state.room.feed.unshift({text:`${state.room.players[winner].name} se lleva la ronda.`,time:Date.now()});
-    state.room.resolvingTrick=true;state.room.resolutionId=crypto.randomUUID();state.room.resolutionEndsAt=gameTime()+(state.learning?PRACTICE_PAUSE_MS:3000);state.room.resolvedTrickWinner=winner;state.room.handComplete=!!handWinner;
+    state.room.resolvingTrick=true;state.room.resolutionId=crypto.randomUUID();state.room.resolutionEndsAt=gameTime()+(state.learning?PRACTICE_PAUSE_MS:TRICK_PAUSE_MS);state.room.resolvedTrickWinner=winner;state.room.handComplete=!!handWinner;
     const resolvingRoom=state.room;
-    scheduleLocalTransition(resolvingRoom,()=>{if(!state.localGame||state.room!==resolvingRoom)return;state.room.resolvingTrick=false;state.room.resolutionEndsAt=null;state.room.handComplete=false;state.room.trickCards=[];if(handWinner){localFinishHand(handWinner,state.room.trucoLevel||1);return;}else{state.room.turn=winner||state.room.mano;state.room.trickNo++;}state.hand=[...(state.localHands[state.playerId]||[])];renderGame();},state.learning?PRACTICE_PAUSE_MS:3000);
+    scheduleLocalTransition(resolvingRoom,()=>{if(!state.localGame||state.room!==resolvingRoom)return;state.room.resolvingTrick=false;state.room.resolutionEndsAt=null;state.room.handComplete=false;state.room.trickCards=[];if(handWinner){localFinishHand(handWinner,state.room.trucoLevel||1);return;}else{state.room.turn=winner||state.room.mano;state.room.trickNo++;}state.hand=[...(state.localHands[state.playerId]||[])];renderGame();},state.learning?PRACTICE_PAUSE_MS:TRICK_PAUSE_MS);
   }else state.room.turn=player==='player1'?'player2':'player1';
   renderGame();
 }

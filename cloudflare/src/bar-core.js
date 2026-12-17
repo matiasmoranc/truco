@@ -320,7 +320,7 @@ export function acceptOrder(person,item,now){
 
 // ---------- who gets in: open to everyone with an account, at most BAR_MAX people at once ----------
 // BAR_OPEN="1" opens it (set it to "0" to close it again at once); the allow list still works when closed.
-export const BAR_MAX=50;
+export const BAR_MAX=70;
 export const barOpen=(env,uid)=>env?.BAR_OPEN==='1'||allowListed(env,uid);
 // Full when BAR_MAX different people are inside; someone already inside (another tab) can always come back.
 export const barFull=(insideUids,uid,max=BAR_MAX)=>!insideUids.has(uid)&&insideUids.size>=max;

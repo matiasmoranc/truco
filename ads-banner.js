@@ -2,6 +2,7 @@
 // account, or everyone); adsLive is readable only by them, so a refused read means "not for you".
 // It runs the administrator's own ads (adsLive/lobbyAds, each with its colors, font, size, image and text) and the
 // paid ad of the lobby (adsLive/lobby), one after another. With none, it invites to advertise (publicidad.html).
+import {adViews,adTap} from './ad-track.js?v=20261215-adstats';
 // The fonts an ad can use. The ones not loaded by the game come from Google Fonts only when an ad uses them.
 export const AD_FONTS={dm:{css:"'DM Sans',sans-serif",google:null},
  museomoderno:{css:"'MuseoModerno',sans-serif",google:"MuseoModerno:wght@500;700"},
@@ -37,8 +38,8 @@ export function adItem(ad){
  return s;
 }
 export function liveLobbyAds(live,now=Date.now()){
- const own=Object.values(live?.lobbyAds||{}).filter(a=>a&&a.on!==false&&!(Number(a.until)>0&&Number(a.until)<=now)).sort((a,b)=>(a.createdAt||0)-(b.createdAt||0));
- const paid=live?.lobby&&Number(live.lobby.until)>now?[{title:live.lobby.name,logo:live.lobby.logo,link:live.lobby.link}]:[];
+ const own=Object.entries(live?.lobbyAds||{}).map(([id,a])=>a&&{...a,id}).filter(a=>a&&a.on!==false&&!(Number(a.until)>0&&Number(a.until)<=now)).sort((a,b)=>(a.createdAt||0)-(b.createdAt||0));
+ const paid=live?.lobby&&Number(live.lobby.until)>now?[{id:'req-'+(live.lobby.requestId||'lobby'),title:live.lobby.name,logo:live.lobby.logo,link:live.lobby.link}]:[];
  return [...own,...paid];
 }
 export function installAdsBanner({$,services,getState}){
@@ -55,13 +56,13 @@ export function installAdsBanner({$,services,getState}){
   const run=ads.length?ads:[null],per=Math.max(run.length,Math.ceil(3/run.length)*run.length);
   for(let k=0;k<2;k++){const half=document.createElement('span');half.className='ads-half';
    for(let i=0;i<per;i++){const ad=run[i%run.length],item=ad?adItem(ad):invite();
-    item.addEventListener('click',event=>{event.stopPropagation();if(ad?.link)window.open(ad.link,'_blank','noopener');else openInvite();});half.append(item);}
+    item.addEventListener('click',event=>{event.stopPropagation();adTap(ad?ad.id:'invite');if(ad?.link)window.open(ad.link,'_blank','noopener');else openInvite();});half.append(item);}
    track.append(half);}
   // Long runs go slower, so each ad stays readable.
   track.style.animationDuration=Math.max(24,per*8)+'s';
   banner.classList.toggle('has-ad',ads.length>0);banner.replaceChildren(track);
   banner.setAttribute('aria-label',ads.length?'Publicidad: '+ads.map(a=>a.title||a.text).join(', '):'Acá puede aparecer tu marca. Tocá acá para ver las opciones');
-  banner.onclick=()=>{const first=ads.find(a=>a.link);if(first)window.open(first.link,'_blank','noopener');else openInvite();};
+  banner.onclick=()=>{const first=ads.find(a=>a.link);adTap(first?first.id:'invite');if(first)window.open(first.link,'_blank','noopener');else openInvite();};
  }
  // Local only: ?ads (invitation) or ?ads=demo (two ads) to see the banner without the database.
  const demo=/^(localhost|127.0.0.1)$/.test(location.hostname)?new URLSearchParams(location.search).get('ads'):null;
@@ -76,5 +77,7 @@ export function installAdsBanner({$,services,getState}){
  // An ad that ends while the page is open leaves the run (only then, so the strip does not jump).
  let shown='';
  setInterval(()=>{const key=JSON.stringify(liveLobbyAds(live));if(allowed&&key!==shown)render();},60000);
+ // Views: the ads of the strip count once per page load, when the banner is really on screen.
+ setInterval(()=>{if(!allowed||demo!=null||document.visibilityState!=='visible'||!banner.getClientRects().length)return;const ads=liveLobbyAds(live);adViews(ads.length?ads.map(a=>a.id):['invite']);},3000);
  return {follow};
 }
