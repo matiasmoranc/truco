@@ -4,7 +4,7 @@ const crypto=require('node:crypto');
 // How long a flower waits before answering an envido on its own (so the envido is seen first).
 const FLOR_WAIT_MS=1000;
 // Cards stay on the table this long after the last card of a round (app.js TRICK_PAUSE_MS).
-const TRICK_PAUSE_MS=1500,REVEAL_PAUSE_MS=3000,NEXT_HAND_PAUSE_MS=2000,TURN_LIMIT_MS=40000;
+const TRICK_PAUSE_MS=1500,REVEAL_PAUSE_MS=4000,NEXT_HAND_PAUSE_MS=2000,TURN_LIMIT_MS=40000;
 function createReferee(session,{now=Date.now(),deckFactory=serverDeck}={}){
 const state={room:session.room,roomCode:session.code,localGame:true,playerId:'player1',localHands:session.hands||{},localOriginalHands:session.originals||{},localTruth:session.truth||{},hand:[]};
 const VALID_TARGET_POINTS=[10,20,30,40,50,60];

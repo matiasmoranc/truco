@@ -92,7 +92,7 @@ function createTeamReferee(s,{now=Date.now(),deckFactory=deck}={}){
   r.handScoreHistory=[...(r.handScoreHistory||[]),r.lastHandScore].slice(-60);
   r.turn=null;r.turnClock=null;r.pendingBet=null;r.pendingNextHand=null;r.resolvingTrick=false;r.resolutionEndsAt=null;
   const groups=evidence(),won=r.firstToTarget||['player1','player2'].find(t=>r.scores[t]>=r.targetPoints);
-  r.endReveal={groups,endsAt:now+3000,done:!groups.length};
+  r.endReveal={groups,endsAt:now+(groups.length?4000:3000),done:!groups.length};
   r.status=won?'complete':'revealing';if(won)r.matchResult={winner:won,reason};
  }
  function checkWin(){const t=['player1','player2'].find(t=>r.scores[t]>=r.targetPoints);if(t){finish(t,0,'Partida ganada.');return true;}return false;}

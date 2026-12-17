@@ -633,7 +633,7 @@ const PRACTICE_PAUSE_MS=5000;
 const TRICK_PAUSE_MS=1500;
 // End of a hand showing cards (envido, flor, a wrong declaration) and the pause before the next hand
 // after a fold, a "no quiero" or a side bet that ends the match.
-const REVEAL_PAUSE_MS=3000,NEXT_HAND_PAUSE_MS=2000;
+const REVEAL_PAUSE_MS=4000,NEXT_HAND_PAUSE_MS=2000;
 // A turn: 30 s, then 10 s of warning; after that the hand is lost.
 const TURN_LIMIT_MS=40000;
 let roundPauseTimer=null;
