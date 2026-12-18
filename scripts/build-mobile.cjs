@@ -40,6 +40,8 @@ const root = path.resolve(__dirname, '..');
   await fs.writeFile(path.join(root,'www/bar/index.html'),(await fs.readFile(path.join(root,'bar/index.html'),'utf8')).replace('viewport-fit=cover','viewport-fit=auto'));
   for(const file of ['bar3d.js','people.js','fitting-room.js','decor.js','decor-list.js','diamond-room.js','tournament-room.js','ad-wall.js','look-editor.js','look-editor.css'])await fs.copyFile(path.join(root,'bar3d',file),path.join(root,'www/bar3d',file));
   await fs.copyFile(path.join(root,'firebase-config.js'),path.join(root,'www/firebase-config.js'));
+  // bar3d.js imports ../ad-track.js by path (the ad wall counts views and taps).
+  await fs.copyFile(path.join(root,'ad-track.js'),path.join(root,'www/ad-track.js'));
   // Code and the static pages load some images and videos by path at runtime
   // (card sprites, tutorial videos, page logos). Copy only what the packaged
   // files mention, so source photos and unused art stay out of the app.
