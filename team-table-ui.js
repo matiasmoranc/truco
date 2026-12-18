@@ -77,7 +77,7 @@ export function renderTeamLobbySeats(code,room,safe,disabled=false){
 const toWin=r=>Math.max(1,(Number(r.targetPoints)||30)-Math.max(0,...Object.values(r.scores||{}).map(Number).filter(Number.isFinite)));
 const oneToWin=r=>toWin(r)===1,twoToWin=r=>toWin(r)===2;
 const envidoCallsFor=r=>oneToWin(r)?[['falta','FALTA']]:twoToWin(r)?[['envido','ENVIDO']]:[['envido','ENVIDO'],['real','REAL'],['falta','FALTA']];
-export function installTeamTable({$,getState,command,runAction,renderPlayerHand,orderedHand,cardImageStyle,cardAccessibleName,escapeHtml,renderTally,syncHeader,setTurnBadge,syncControls,gameTime,hasFlor,florPoints=()=>0,speakCall=()=>{},mountDeclarationWheel}){
+export function installTeamTable({$,getState,command,runAction,renderPlayerHand,orderedHand,cardImageStyle,cardAccessibleName,escapeHtml,renderTally,syncHeader,setTurnBadge,syncControls,gameTime,hasFlor,florPoints=()=>0,envidoPoints=()=>NaN,speakCall=()=>{},mountDeclarationWheel}){
  let scope='',known=new Set(),noticeKey='',partnerMatch='',partnerVisibleUntil=0,partnerTimer=null,noticeTimer=null,partnerFaceScope='',partnerWasFaceUp=false;
  function showPartner(){
   partnerVisibleUntil=Date.now()+3000;clearTimeout(partnerTimer);
@@ -196,7 +196,9 @@ export function installTeamTable({$,getState,command,runAction,renderPlayerHand,
    // (ties go to the earlier seat from the mano, for envido and flor alike).
    const flower=pending.type==='flor',reveals=pending.reveals||{},order=pending.order||[],best=Math.max(-1,...Object.values(reveals));
    const lead=order.find(q=>reveals[q]===best&&best>=0),min=best<0?0:best+(order.indexOf(p)<order.indexOf(lead)?0:1);
-   const own=flower&&s.hand.length===3?florPoints(s.hand,r.muestra):NaN;
+   // My real points from the three cards (in hand and already played): with fewer than the best, only son buenas or paso.
+   const mine=[...(s.hand||[]),...(r.trickNo===1?(r.trickCards||[]).filter(item=>item?.playerId===p&&item.card).map(item=>item.card):[])];
+   const own=mine.length!==3?NaN:flower?florPoints(mine,r.muestra):best<0?NaN:envidoPoints(mine,r.muestra);
    // The first to declare must say a number; after that, "paso" when my partner leads, otherwise "son buenas".
    const goodLabel=best<0?'':(teamLeadsDeclaration(pending,mineTeam)?'PASO':'SON BUENAS');
    mountDeclarationWheel(picker,{key:pending.id+':'+p+':'+JSON.stringify(reveals),flower,min,own,goodLabel,onDeclare:button=>send(button,{kind:'declare',value:Number(picker.dataset.value)}),onGood:button=>send(button,{kind:'declare',good:true})});

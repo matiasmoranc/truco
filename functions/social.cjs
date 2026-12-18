@@ -143,6 +143,19 @@ function createSocialFunctions({db,identity,rateLimit,options,readLedger,playerL
     await db.ref('pushTokens/'+user.uid+'/'+id).set({token:data.token,platform:data.platform==='ios'?'ios':'android',at:now});
     return {ok:true};
    }
+   // Mi cuenta: reminders and news by notification on (default) or off. {on} sets it; without it, only reads.
+   case 'push-prefs':{
+    if(typeof data.on==='boolean')await db.ref('notifyPrefs/'+user.uid+'/promo').set(data.on?null:false);
+    return {on:(await val('notifyPrefs/'+user.uid+'/promo'))!==false};
+   }
+   // A tap on a notification sent from the panel's Notificaciones tab, counted once per person.
+   case 'push-open':{
+    const campaign=data.campaign;
+    if(typeof campaign!=='string'||!/^[A-Za-z0-9_-]{1,128}$/.test(campaign)||campaign==='test')return {ok:true};
+    const first=await db.ref('pushCampaignOpens/'+user.uid+'/'+campaign).transaction(v=>v?undefined:now);
+    if(first.committed&&(await val('pushCampaigns/'+campaign+'/status'))==='sent')await db.ref('pushCampaigns/'+campaign+'/opens').transaction(n=>(Number(n)||0)+1);
+    return {ok:true};
+   }
    default:throw new HttpsError('invalid-argument','Acción inválida.');
   }
  });

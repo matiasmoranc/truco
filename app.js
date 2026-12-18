@@ -28,7 +28,7 @@ const appReview=installAppReview();
 const views = ['welcome-view', 'invite-view', 'setup-view', 'waiting-view', 'game-view', 'config-view', 'learn-view', 'scorer-view', 'friends-view', 'tournament-view'];
 const storageKey = 'truco-firebase-config';
 let state = { joining: false, config: null, firebase: null, roomCode: null, selectedRoom: null, uid: null, playerId: null, unsubscribe: null, privateUnsubscribe: null, lobbyUnsubscribe: null, room: null, hand: [], handOrder: [], handOrderKey: null, localGame: false, localHands: {}, nextAction: null, resolutionTimer: null, resolutionTimerKey: null, playActionInFlight: false, legacyRepairKey: null, emptyHandRepairKey: null };
-const teamTable=installTeamTable({$,getState:()=>state,command:creditCommand,runAction:runLiveAction,renderPlayerHand,orderedHand,cardImageStyle,cardAccessibleName,escapeHtml,renderTally:renderCompactTally,syncHeader:syncMobileGameHeader,setTurnBadge,syncControls:syncLiveControls,gameTime,hasFlor:roomHasFlor,florPoints:florValue,speakCall,mountDeclarationWheel});
+const teamTable=installTeamTable({$,getState:()=>state,command:creditCommand,runAction:runLiveAction,renderPlayerHand,orderedHand,cardImageStyle,cardAccessibleName,escapeHtml,renderTally:renderCompactTally,syncHeader:syncMobileGameHeader,setTurnBadge,syncControls:syncLiveControls,gameTime,hasFlor:roomHasFlor,florPoints:florValue,envidoPoints:handEnvido,speakCall,mountDeclarationWheel});
 function roomSeats(room=state.room){return room?.mode==='2v2'?TEAM_SEATS:['player1','player2'];}
 
 const opponentFlights=new Map();
@@ -781,9 +781,29 @@ let creditFunctionsPromise=null,creditTickPending=false;
 // friend request opens Amigos; a table invitation is shown by the live listener.
 async function registerPush(){
   const native=globalThis.trucoNative;if(!native?.registerPush||!state.uid)return;
-  const token=await native.registerPush(data=>{if(data?.type==='friend-request')friends.open();else if(data?.type==='tournament-turn')tournamentScreen?.open(data.tid||null);});
+  const token=await native.registerPush(data=>{if(data?.type==='friend-request')friends.open();else if(data?.type==='tournament-turn')tournamentScreen?.open(data.tid||null);else if(data?.type==='campaign')openCampaign(data);});
   if(token)await creditApi('playerSocial',{action:'register-push',token,platform:native.platform});
 }
+// A notification sent from the panel's Notificaciones tab: count the tap, then open what it says.
+function openCampaign(data){
+  if(data.campaign&&data.campaign!=='test')creditApi('playerSocial',{action:'push-open',campaign:String(data.campaign)}).catch(()=>{});
+  if(data.open==='friends')setTimeout(()=>friends.open(),300);
+  else if(data.open==='bar'&&!state.room)setTimeout(()=>$('virtual-lobby')?.click(),600);
+}
+// Mi cuenta, in the apps: reminders and news by notification on or off (they are on unless turned off).
+async function loadPushPref(){
+  const row=$('account-push-row'),input=$('account-push-promo');if(!row||!globalThis.trucoNative?.registerPush||!state.uid)return;
+  row.hidden=false;input.disabled=true;
+  try{input.checked=(await creditApi('playerSocial',{action:'push-prefs'}))?.on!==false;}catch{}
+  input.disabled=false;
+}
+$('account-push-promo')?.addEventListener('change',async event=>{
+  const input=event.currentTarget,on=input.checked;input.disabled=true;
+  try{input.checked=(await creditApi('playerSocial',{action:'push-prefs',on}))?.on!==false;toast(on?'Vas a recibir recordatorios y novedades.':'No vas a recibir más recordatorios ni novedades.',true,2600);}
+  catch{input.checked=!on;toast('No se pudo guardar. Probá de nuevo.',true,2600);}
+  finally{input.disabled=false;}
+});
+$('account-open')?.addEventListener('click',()=>{loadPushPref();});
 // Levels and profile pictures (profile-level.js); the lobby re-renders when a rival's level arrives.
 // Pictures at the table, player cards and the people on the result screen (table-people.js).
 let tablePeople=null;
@@ -3376,13 +3396,20 @@ function envidoPickerMinimum(room,player){
   const opponent=otherPlayer(player),points=room.pendingBet?.reveals?.[opponent];
   return points==null?0:Number(points)+(room.mano===player?0:1);
 }
+// My envido points from the three cards of this hand: the ones in my hand and the ones already played.
+// NaN when they cannot all be seen (then the wheel lets any number be declared, as before).
+function myEnvidoPoints(room,player){
+  const played=[...(room.tricks||[]).flatMap(trick=>trick.played||[]),...(room.trickCards||[])].filter(item=>item?.playerId===player&&item.card).map(item=>item.card);
+  const full=[...(state.hand||[]),...played];
+  return room.muestra&&full.length===3?handEnvido(full,room.muestra):NaN;
+}
 function renderEnvidoPicker(room){
   const el=$('envido-picker'),bet=room.pendingBet,active=bet?.revealMode&&bet.revealTurn===state.playerId;
   el.classList.toggle('hidden',!active);
   $('game-view').classList.toggle('declaring-envido',!!active);
   if(!active){el.stopWheelHint?.();el.dataset.key='';return;}
   const opponentPoints=bet.reveals?.[otherPlayer(state.playerId)],second=opponentPoints!=null,min=envidoPickerMinimum(room,state.playerId);
-  const flower=bet.type==='flor',own=flower?Number(room.flors?.[state.playerId]):NaN;
+  const flower=bet.type==='flor',own=flower?Number(room.flors?.[state.playerId]):second?myEnvidoPoints(room,state.playerId):NaN;
   mountDeclarationWheel(el,{key:`${room.handNumber}:${state.playerId}:${opponentPoints??'first'}`,flower,min,own,goodLabel:second?'SON BUENAS':'',
     onDeclare:button=>runLiveAction(button,()=>revealEnvido()),onGood:button=>runLiveAction(button,()=>revealEnvido(true))});
 }
@@ -3395,10 +3422,11 @@ function mountDeclarationWheel(el,{key:baseKey,flower=false,min=0,own=NaN,goodLa
   const initial=flower?Math.min(max,Math.max(20,min)):Number.isFinite(own)&&own>=min?own:Math.min(max,Math.max(20,min));el.dataset.value=String(initial);
   el.innerHTML=`<p>Arrastrá los números para seleccionar</p><div class="number-wheel" role="listbox" aria-label="Tantos del ${min} al ${max}">${Array.from({length:Math.max(0,max+1-min)},(_,index)=>{const number=min+index;return `<button role="option" aria-selected="${number===min}" ${''} data-number="${number}">${number}</button>`;}).join('')}</div><div class="declaration-buttons">${min<=max?'<button id="declare-points" class="call-button">DECLARAR <span id="selected-points">'+min+'</span></button>':''}${goodLabel?'<button id="good-points" class="pass-button">'+goodLabel+'</button>':''}</div>`;
   const good=()=>$('good-points')?.addEventListener('click',event=>onGood(event.currentTarget));
-  // Nothing left to declare: the best one is the maximum, or this flower cannot beat it. Only SON BUENAS.
-  const cannotBeatFlower=flower&&goodLabel&&Number.isFinite(own)&&own<min;
+  // Nothing left to declare: the best one is the maximum, or my real points (flower or envido) cannot beat
+  // it, so declaring would only be a lie that loses anyway. Only SON BUENAS (or PASO).
+  const cannotBeatFlower=!!goodLabel&&Number.isFinite(own)&&own<min;
   el.classList.toggle('only-good',min>max||!!cannotBeatFlower);
-  if(min>max||cannotBeatFlower){el.querySelector('.number-wheel').classList.add('hidden');$('declare-points')?.remove();el.querySelector('p').textContent=min>max?(flower?'El rival declaró la flor más alta.':'El rival declaró el máximo de tantos.'):'Tu flor no supera la del rival.';good();return;}
+  if(min>max||cannotBeatFlower){el.querySelector('.number-wheel').classList.add('hidden');$('declare-points')?.remove();el.querySelector('p').textContent=min>max?(flower?'El rival declaró la flor más alta.':'El rival declaró el máximo de tantos.'):flower?'Tu flor no supera la del rival.':goodLabel==='PASO'?'Tu compañero tiene más tantos.':'Tus tantos no superan los del rival.';good();return;}
   const wheel=el.querySelector('.number-wheel');
   const step=()=>wheel.querySelector('[data-number]').getBoundingClientRect().width;
   let hintRunning=false,hintFrame=null;

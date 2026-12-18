@@ -3002,3 +3002,13 @@ body.guest-mode #welcome-view .legal-links{margin-top:100px}
 .playing-pic{border:0;padding:0;margin:0;background:none;cursor:pointer;border-radius:50%;line-height:0;width:30px;height:30px}
 .player-card-division:not([hidden]){display:flex;align-items:center;gap:10px;margin-top:6px;padding:8px 14px;border:1px solid #d8b87544;border-radius:14px;background:#0f3326}
 .player-card-division b{font-size:16px;color:#f4eedc}
+/* Mi cuenta (apps): reminders and news by notification, on or off. */
+.account-push-pref{display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:58px;padding:10px 16px;border:1px solid #91b29e88;border-radius:13px;background:#06271e55;color:#e1e8e3;cursor:pointer;text-align:left}
+.account-push-pref[hidden]{display:none}
+.account-push-pref span{display:flex;flex-direction:column;gap:2px;min-width:0}
+.account-push-pref strong{font-size:15px;font-weight:600}.account-push-pref small{font-size:12px;color:#b5c5ba;line-height:1.3}
+.account-push-pref input{appearance:none;-webkit-appearance:none;position:relative;flex:0 0 42px;width:42px;height:24px;margin:0;border:1px solid #8d9f90;border-radius:14px;background:#0b2b20;cursor:pointer;transition:background .18s,border-color .18s}
+.account-push-pref input::after{content:'';position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#b4c1b6;transition:transform .18s,background .18s}
+.account-push-pref input:checked{background:#ead7a5;border-color:#ead7a5}
+.account-push-pref input:checked::after{transform:translateX(18px);background:#0c3428}
+.account-push-pref input:disabled{opacity:.6}

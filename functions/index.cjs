@@ -829,6 +829,14 @@ exports.adminAds=onCall(adsOptions,async request=>{
  }catch(error){throw asHttps(error);}
  throw new HttpsError('invalid-argument','Acción inválida.');
 });
+// The administrator panel's Notificaciones tab: audience by filters, count, test, send, history.
+const pushCampaigns=require('./push-campaigns.cjs').createPushCampaigns({db:sdkDb,getAuth,getMessaging:()=>require('firebase-admin/messaging').getMessaging(),
+ readLedger:()=>creditStore.recentLedger(),lastPlayed,finishedTables});
+exports.adminPush=onCall({region:'us-central1',maxInstances:2,timeoutSeconds:300,memory:'512MiB',secrets:[liveInternalSecret]},async request=>{
+ const uid=await adminIdentity(request);
+ try{return await pushCampaigns.handle(uid,request.data||{});}
+ catch(error){if(error instanceof HttpsError)throw error;throw new HttpsError('failed-precondition',error?.message||'No se pudo completar.');}
+});
 // The administrator panel's Torneos tab.
 exports.adminTournament=onCall(tournamentOptions,async request=>{
  await adminIdentity(request);

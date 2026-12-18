@@ -430,3 +430,22 @@ test('On the result screen a rival whose connection dropped counts as gone: no c
  room.connectionPresence={player2:{uid:'b',matchNumber:1,online:false,disconnectedAt:1}};assert.equal(c.offlinePeer(room),null);
  room.connectionPresence={player2:{uid:'b',matchNumber:2,online:true}};assert.equal(c.offlinePeer(room),null);
 });
+
+test('Envido: with fewer points than the rival only SON BUENAS shows (1v1 and 2v2)',()=>{
+ const c=harness();const wheelStart=source.indexOf('function mountDeclarationWheel('),wheelSrc=source.slice(wheelStart,source.indexOf('\n}\n',wheelStart)+2);
+ vm.runInContext(['handEnvido','envidoValue','pieceOrder','myEnvidoPoints'].map(extract).join('\n')+'\n'+wheelSrc,c);
+ // My hand: 7 and 6 of oro (33 points) with one card already played.
+ const r=room();r.muestra=card('♣',1);r.tricks=[];r.trickCards=[{playerId:'player1',card:card('♦',7)}];
+ c.state={hand:[card('♦',6),card('♠',4)],playerId:'player1'};
+ assert.equal(c.myEnvidoPoints(r,'player1'),33,'the played card counts');
+ c.state.hand=[card('♦',6)];assert.ok(Number.isNaN(c.myEnvidoPoints(r,'player1')),'unknown when a card is missing');
+ const nodes={};const p={textContent:''},wheel={classList:{add(){}}};
+ const el={dataset:{},classList:{list:new Set(),toggle(n,on){on?this.list.add(n):this.list.delete(n);}},set innerHTML(v){this.html=v;},querySelector:s=>s==='p'?p:wheel};
+ c.$=id=>nodes[id];c.setTimeout=()=>1;
+ c.mountDeclarationWheel(el,{key:'a',min:31,own:28,goodLabel:'SON BUENAS',onDeclare(){},onGood(){}});
+ assert.ok(el.classList.list.has('only-good'));assert.equal(p.textContent,'Tus tantos no superan los del rival.');
+ c.mountDeclarationWheel(el,{key:'b',min:31,own:28,goodLabel:'PASO',onDeclare(){},onGood(){}});
+ assert.equal(p.textContent,'Tu compañero tiene más tantos.');
+ const src=fs.readFileSync(path.join(__dirname,'../team-table-ui.js'),'utf8');
+ assert.match(src,/envidoPoints\(mine,r\.muestra\)/,'2v2 passes the real envido points too');
+});

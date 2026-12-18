@@ -44,7 +44,7 @@ function eraseLedger(ledger,{uid,anonymousId,name,now}){
  return clean;
 }
 // Branches keyed by the player's uid.
-const OWN_BRANCHES=['profiles','tournamentNudges','tournamentViewers','cups','administrators','creditRateLimits','avatars','pushTokens','presence','playerStatus','levels','adminMessages','adminThreads'];
+const OWN_BRANCHES=['profiles','tournamentNudges','tournamentViewers','cups','administrators','creditRateLimits','avatars','pushTokens','presence','playerStatus','levels','adminMessages','adminThreads','notifyPrefs','pushCampaignLog','pushCampaignOpens'];
 // Branches keyed by uid on both levels ({a}/{b}): the player's own list and their entry in everyone else's.
 const PAIR_BRANCHES=['userBlocks','friends','friendRequests','friendRequestsSent','tableInviteLog'];
 function erasePlayerData(root,{uid,anonymousId,now,name:knownName}){
