@@ -1,5 +1,60 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path');
+const MAIN_ACTIVITY=`package com.matiasmoranc.truco;
+
+import android.os.Bundle;
+import com.getcapacitor.BridgeActivity;
+
+public class MainActivity extends BridgeActivity {
+    @Override
+    public void onCreate(Bundle savedInstanceState) {
+        registerPlugin(TrucoAudioPlugin.class);
+        super.onCreate(savedInstanceState);
+    }
+}
+`;
+const AUDIO_PLUGIN=`package com.matiasmoranc.truco;
+
+import android.content.Context;
+import android.media.AudioDeviceInfo;
+import android.media.AudioManager;
+import android.os.Build;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
+
+// Voice calls: WebRTC audio goes to the earpiece, like a phone call. This moves it to the
+// loudspeaker while a call is on, unless headphones or Bluetooth are in use.
+@CapacitorPlugin(name = "TrucoAudio")
+public class TrucoAudioPlugin extends Plugin {
+    @PluginMethod
+    public void speaker(PluginCall call) {
+        boolean on = Boolean.TRUE.equals(call.getBoolean("on", false));
+        getActivity().runOnUiThread(() -> { route(on); call.resolve(); });
+    }
+
+    private void route(boolean on) {
+        AudioManager audio = (AudioManager) getContext().getSystemService(Context.AUDIO_SERVICE);
+        if (audio == null) return;
+        try {
+            if (Build.VERSION.SDK_INT >= 31) {
+                if (!on) { audio.clearCommunicationDevice(); return; }
+                AudioDeviceInfo current = audio.getCommunicationDevice();
+                if (current != null && current.getType() != AudioDeviceInfo.TYPE_BUILTIN_EARPIECE && current.getType() != AudioDeviceInfo.TYPE_BUILTIN_SPEAKER) return;
+                for (AudioDeviceInfo device : audio.getAvailableCommunicationDevices()) {
+                    if (device.getType() == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER) { audio.setCommunicationDevice(device); return; }
+                }
+            } else {
+                if (on && (audio.isWiredHeadsetOn() || audio.isBluetoothScoOn() || audio.isBluetoothA2dpOn())) return;
+                audio.setSpeakerphoneOn(on);
+            }
+        } catch (RuntimeException ignored) {
+            // Best effort: if the route cannot change, the call keeps working on the earpiece.
+        }
+    }
+}
+`;
 function prepareAndroidRelease(root,env=process.env){
  const app=path.join(root,'android/app'),gradle=path.join(app,'build.gradle');
  for(const key of ['CM_KEYSTORE_PATH','CM_KEYSTORE_PASSWORD','CM_KEY_ALIAS','CM_KEY_PASSWORD','ANDROID_VERSION_CODE'])if(!env[key])throw new Error('Falta '+key+' para preparar Android firmado.');
@@ -22,8 +77,16 @@ function prepareAndroidRelease(root,env=process.env){
  if(fs.existsSync(manifest)){
   let xml=fs.readFileSync(manifest,'utf8');
   for(const name of ['android.permission.RECORD_AUDIO','android.permission.MODIFY_AUDIO_SETTINGS'])if(!xml.includes('"'+name+'"'))xml=xml.replace(/\s*<\/manifest>/,'\n    <uses-permission android:name="'+name+'" />\n</manifest>');
+  // The microphone is optional: phones and tablets without one can still install the app.
+  if(!xml.includes('android.hardware.microphone'))xml=xml.replace(/\s*<\/manifest>/,'\n    <uses-feature android:name="android.hardware.microphone" android:required="false" />\n</manifest>');
   fs.writeFileSync(manifest,xml);
  }
+ // Voice calls: Android sends WebRTC audio to the earpiece, like a phone call. MainActivity registers a plugin that lets
+ // voice-call.js move it to the loudspeaker (the TrucoAudio plugin), unless headphones are in use.
+ const javaDir=path.join(app,'src/main/java/com/matiasmoranc/truco');
+ if(fs.existsSync(path.join(javaDir,'MainActivity.java'))){
+  fs.writeFileSync(path.join(javaDir,'MainActivity.java'),MAIN_ACTIVITY);fs.writeFileSync(path.join(javaDir,'TrucoAudioPlugin.java'),AUDIO_PLUGIN);
+ } else if(fs.existsSync(javaDir))throw new Error('No se encontró MainActivity.java para el altavoz de las llamadas.');
  fs.writeFileSync(path.join(app,'google-services.json'),JSON.stringify(firebase,null,2));
  fs.writeFileSync(path.join(app,'truco-release.gradle'),config);fs.writeFileSync(gradle,source);
  return code;

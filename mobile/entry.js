@@ -1,4 +1,4 @@
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import { App } from '@capacitor/app';
 import { FirebaseAuthentication } from '@capacitor-firebase/authentication';
 import * as appSdk from 'firebase/app';
@@ -57,8 +57,13 @@ const nativeVoice = Capacitor.getPlatform() === 'android' ? {
   stop() { voiceTurn++; TextToSpeech.stop().catch(() => {}); }
 } : null;
 
+// Voice calls on Android: the app's own plugin (MainActivity) moves call audio from the earpiece to the loudspeaker.
+const TrucoAudio = Capacitor.getPlatform() === 'android' ? registerPlugin('TrucoAudio') : null;
+
 // The same Firebase JS session drives database rules and callable Functions.
 globalThis.trucoNative = {
+  // true: call audio on the loudspeaker (unless headphones); false: back to normal. Never throws.
+  callSpeaker(on) { return TrucoAudio ? TrucoAudio.speaker({ on: !!on }).catch(() => {}) : Promise.resolve(); },
   isNative: Capacitor.isNativePlatform(),
   platform: Capacitor.getPlatform(),
   rewardedAds,

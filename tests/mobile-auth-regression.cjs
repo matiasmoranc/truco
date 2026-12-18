@@ -17,7 +17,7 @@ for (const provider of ['google.com','apple.com']) {
   });
 }
 test('Missing native token never creates a game session',async()=>{
-  const sandbox={Capacitor:{isNativePlatform:()=>true,getPlatform:()=> 'android'},FirebaseAuthentication:{signInWithGoogle:async()=>({})},appSdk:{},dbSdk:{},authSdk:{},functionsSdk:{},rewardedAds:{}};
+  const sandbox={Capacitor:{isNativePlatform:()=>true,getPlatform:()=> 'android'},registerPlugin:()=>({speaker:async()=>{}}),FirebaseAuthentication:{signInWithGoogle:async()=>({})},appSdk:{},dbSdk:{},authSdk:{},functionsSdk:{},rewardedAds:{}};
   vm.runInNewContext(source,sandbox);
   await assert.rejects(()=>sandbox.trucoNative.signIn({},'google.com'),/credencial/);
 });
@@ -30,4 +30,14 @@ for(const provider of ['apple.com','google.com'])test(`Deletion reauthenticates 
  assert.deepEqual(calls,provider==='apple.com'?[['reauthenticate'],['revoke','authorization']]:[['reauthenticate']]);
  calls.length=0;fb.authSdk.reauthenticateWithCredential=async()=>{throw Error('Different user');};
  await assert.rejects(()=>sandbox.trucoNative.reauthenticateForDeletion(fb,user,provider),/Different user/);assert.equal(calls.length,0);
+});
+test('Android call audio goes to the loudspeaker through the app plugin; iPhone needs nothing',async()=>{
+  const calls=[];
+  const android={Capacitor:{isNativePlatform:()=>true,getPlatform:()=>'android'},registerPlugin:name=>({speaker:async value=>calls.push([name,value.on])}),FirebaseAuthentication:{},appSdk:{},dbSdk:{},authSdk:{},functionsSdk:{},rewardedAds:{}};
+  vm.runInNewContext(source,android);
+  await android.trucoNative.callSpeaker(true);await android.trucoNative.callSpeaker(false);
+  assert.deepEqual(calls,[['TrucoAudio',true],['TrucoAudio',false]]);
+  const ios={Capacitor:{isNativePlatform:()=>true,getPlatform:()=>'ios'},registerPlugin:()=>{throw new Error('no plugin on iPhone');},FirebaseAuthentication:{},appSdk:{},dbSdk:{},authSdk:{},functionsSdk:{},rewardedAds:{}};
+  vm.runInNewContext(source,ios);
+  await ios.trucoNative.callSpeaker(true);
 });

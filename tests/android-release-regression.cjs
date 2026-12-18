@@ -34,3 +34,22 @@ test('Android release rejects Firebase projects/packages without a valid Google 
   assert.equal(fs.existsSync(path.join(h.root,'android/app/truco-release.gradle')),false);
  }finally{fs.rmSync(h.root,{recursive:true,force:true});}
 });
+test('Android release adds the loudspeaker plugin for voice calls and keeps the microphone optional',()=>{
+ const h=fixture();try{
+  const dir=path.join(h.root,'android/app/src/main/java/com/matiasmoranc/truco');fs.mkdirSync(dir,{recursive:true});
+  fs.writeFileSync(path.join(dir,'MainActivity.java'),'package com.matiasmoranc.truco;\n\nimport com.getcapacitor.BridgeActivity;\n\npublic class MainActivity extends BridgeActivity {}\n');
+  prepareAndroidRelease(h.root,h.env);prepareAndroidRelease(h.root,h.env);
+  const activity=fs.readFileSync(path.join(dir,'MainActivity.java'),'utf8'),plugin=fs.readFileSync(path.join(dir,'TrucoAudioPlugin.java'),'utf8');
+  assert.match(activity,/registerPlugin\(TrucoAudioPlugin\.class\);\s*super\.onCreate/);
+  assert.match(plugin,/@CapacitorPlugin\(name = "TrucoAudio"\)/);assert.match(plugin,/public void speaker\(PluginCall call\)/);
+  assert.match(plugin,/TYPE_BUILTIN_SPEAKER/);assert.match(plugin,/isWiredHeadsetOn/);
+  const manifest=fs.readFileSync(path.join(h.root,'android/app/src/main/AndroidManifest.xml'),'utf8');
+  assert.equal(manifest.match(/android\.hardware\.microphone" android:required="false"/g).length,1);
+ }finally{fs.rmSync(h.root,{recursive:true,force:true});}
+});
+test('Android release stops if the generated project has no MainActivity.java',()=>{
+ const h=fixture();try{
+  fs.mkdirSync(path.join(h.root,'android/app/src/main/java/com/matiasmoranc/truco'),{recursive:true});
+  assert.throws(()=>prepareAndroidRelease(h.root,h.env),/MainActivity/);
+ }finally{fs.rmSync(h.root,{recursive:true,force:true});}
+});

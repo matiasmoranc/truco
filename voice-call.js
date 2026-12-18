@@ -57,6 +57,15 @@ export function installVoiceCall({button,live,context,toast,setSound,onEnd=()=>{
     toast(denied?'Para la llamada tenés que permitir el micrófono.':'No pudimos usar el micrófono.',true,4000);
   }
 
+  // Android apps play call audio through the earpiece; the app's MainActivity moves it to the loudspeaker.
+  // Asked again a moment later, because the WebView may set its own route when the audio starts.
+  function loudspeaker(on){
+    const speaker=globalThis.trucoNative?.callSpeaker;
+    if(!speaker)return;
+    const set=()=>{try{speaker(on);}catch{}};
+    set();if(on)setTimeout(()=>{if(stream)set();},800);
+  }
+
   // ---- Peers (each pair: the smaller uid sends the offer) ----
   function closePeer(uid){
     const peer=peers.get(uid);if(!peer)return;
@@ -74,6 +83,7 @@ export function installVoiceCall({button,live,context,toast,setSound,onEnd=()=>{
       if(!peer.audio){peer.audio=document.createElement('audio');peer.audio.autoplay=true;peer.audio.setAttribute('playsinline','');peer.audio.className='voice-audio';document.body.append(peer.audio);}
       peer.audio.srcObject=event.streams[0]||new MediaStream([event.track]);
       peer.audio.play().catch(()=>{});
+      loudspeaker(true);
     };
     pc.onconnectionstatechange=()=>{
       if(peers.get(uid)!==peer)return;
@@ -138,6 +148,7 @@ export function installVoiceCall({button,live,context,toast,setSound,onEnd=()=>{
     for(const uid of [...peers.keys()])closePeer(uid);
     for(const track of stream?.getTracks()||[])track.stop();
     stream=null;
+    if(had)loudspeaker(false);
     // The phone leaves call mode: the game's own sounds start again from the next tap.
     if(had)onEnd();
   }
