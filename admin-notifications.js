@@ -23,8 +23,15 @@ const ago=ms=>{if(!ms)return 'nunca';const d=Math.floor((Date.now()-ms)/86400000
 const plural=(n,one,many)=>n.toLocaleString('es-UY')+' '+(n===1?one:many);
 function notice(text){let box=document.getElementById('push-toast');if(!box){box=el('div','','tourney-toast');box.id='push-toast';document.body.append(box);}box.textContent=text;box.hidden=false;clearTimeout(notice.timer);notice.timer=setTimeout(()=>box.hidden=true,3600);}
 
+// What went wrong, in words: the server's own message, or a plain one when it failed or took too long.
+function friendly(error,fallback){
+ const code=String(error?.code||'').replace('functions/','');
+ if(['internal','unavailable','deadline-exceeded','unknown'].includes(code)||!error?.message||error.message==='internal')return fallback+' El servidor tardó en responder; probá de nuevo.';
+ return error.message;
+}
+const spinner=()=>el('i','','push-spin');
 export function installNotifications({root,call,toast=notice}){
- let filters={...DEFAULTS},options=null,audience=null,history=[],timer=null,asked=0,busy=false,built=false,confirmTimer=null;
+ let filters={...DEFAULTS},options=null,audience=null,shown=null,first=true,counting=false,again=false,historyState='loading',history=[],timer=null,asked=0,busy=false,built=false,confirmTimer=null;
  const message={title:'',body:'',open:'lobby'};
  const ui={};
  const field=(label,control,hint)=>{const l=el('label','','push-field');l.append(el('span',label,'push-label'),control);if(hint)l.append(el('small',hint,'push-hint'));return l;};
@@ -127,18 +134,32 @@ export function installNotifications({root,call,toast=notice}){
   ui.versionBelow.value=filters.versionBelow;for(const k of ['played','seen','joined'])ui[k+'Sync']?.();syncSeg();
  }
  // The count follows the filters a moment after the last change.
- function changed(now){syncSeg();audience=null;renderCount(true);clearTimeout(timer);timer=setTimeout(count,now?0:600);}
+ function changed(now){syncSeg();audience=null;renderCount();renderMessage();clearTimeout(timer);timer=setTimeout(count,now?0:600);}
  async function count(){
-  const id=++asked;
-  try{const data=(await call({action:'preview',filters})).data;if(id!==asked)return;audience=data;}
-  catch(error){if(id!==asked)return;audience={error:error?.message||'No se pudo contar.'};}
+  if(counting){again=true;return;}
+  counting=true;again=false;renderCount();
+  const sent=JSON.stringify(filters);
+  try{const data=(await call({action:'preview',filters})).data;if(JSON.stringify(filters)===sent){audience=shown=data;first=false;}}
+  catch(error){if(JSON.stringify(filters)===sent)audience={error:friendly(error,'No se pudo contar el público.')};}
+  finally{counting=false;}
+  if(again||JSON.stringify(filters)!==sent&&!audience){again=false;return count();}
   renderCount();renderMessage();
  }
- function renderCount(loading){
+ function renderCount(){
   if(!ui.count)return;ui.count.replaceChildren();
   ui.count.append(el('span','Público elegido','push-count-label'));
-  if(loading||!audience){const big=el('div','','push-total loading');big.append(el('strong','…'),el('span','contando'));ui.count.append(big);return;}
-  if(audience.error){ui.count.append(el('p',audience.error,'note error'));return;}
+  ui.count.classList.toggle('updating',!audience&&!!shown);
+  if(!audience&&!shown){
+   const wait=el('div','','push-loading');wait.append(spinner(),el('strong',first?'Cargando jugadores…':'Contando…'),el('span',first?'Buscamos quiénes tienen la app y las notificaciones permitidas. La primera vez tarda unos segundos.':'Aplicando los filtros.'));
+   ui.count.append(wait);return;}
+  if(audience?.error){
+   const box=el('div','','push-failed');box.append(el('strong','No se pudo contar'),el('span',audience.error));
+   const retry=el('button','Reintentar','push-reset');retry.type='button';retry.onclick=()=>changed(true);box.append(retry);ui.count.append(box);return;}
+  const data=audience||shown;
+  if(!audience){const status=el('div','','push-status');status.append(spinner(),el('span','Actualizando con los filtros nuevos…'));ui.count.append(status);}
+  return paintCount(data);
+ }
+ function paintCount(audience){
   const big=el('div','','push-total');big.append(el('strong',audience.count.toLocaleString('es-UY')),el('span',audience.count===1?'persona':'personas'));
   const share=audience.reachable?Math.round(audience.count/audience.reachable*100):0;
   const bar=el('div','','push-share');const fill=el('i');fill.style.width=Math.min(100,share)+'%';bar.append(fill);
@@ -170,32 +191,34 @@ export function installNotifications({root,call,toast=notice}){
   const ready=t>0&&b>0&&t<=LIMITS.title&&b<=LIMITS.body,n=audience?.count||0;
   ui.test.disabled=!ready||busy;
   ui.send.disabled=!ready||busy||!n;
-  if(!ui.send.dataset.confirm)ui.send.textContent=n?'Enviar a '+plural(n,'persona','personas'):'Enviar';
+  if(!ui.send.dataset.confirm&&!busy)ui.send.textContent=!audience&&!audience?.error?'Esperando el conteo…':n?'Enviar a '+plural(n,'persona','personas'):'Enviar';
   ui.sendNote.textContent=!ready?(t>LIMITS.title||b>LIMITS.body?'Acortá el texto para poder enviarla.':'Escribí el título y el texto.'):!n?'Elegí un público con al menos una persona.':'Al tocarla abre '+OPEN_NAMES[message.open]+'.';
  }
  async function sendTest(){
-  if(busy)return;busy=true;renderMessage();
+  if(busy)return;busy=true;renderMessage();ui.test.replaceChildren(spinner(),document.createTextNode(' Mandando prueba…'));
   try{const r=(await call({action:'test',message})).data;toast(r.delivered?'Te llegó a '+plural(r.delivered,'teléfono','teléfonos')+'. Mirá tu celular.':'No se pudo entregar a tu teléfono.');}
-  catch(error){toast(error?.message||'No se pudo mandar la prueba.');}
-  finally{busy=false;renderMessage();}
+  catch(error){toast(friendly(error,'No se pudo mandar la prueba.'));}
+  finally{busy=false;ui.test.textContent='Mandarme una prueba';renderMessage();}
  }
  // Two taps: the first asks to confirm, the second sends.
  async function send(){
   if(busy||!audience?.count)return;
   if(ui.send.dataset.confirm!=='1'){ui.send.dataset.confirm='1';ui.send.textContent='¿Seguro? Tocá de nuevo para enviar a '+plural(audience.count,'persona','personas');clearTimeout(confirmTimer);confirmTimer=setTimeout(()=>{delete ui.send.dataset.confirm;renderMessage();},6000);return;}
-  delete ui.send.dataset.confirm;clearTimeout(confirmTimer);busy=true;ui.send.textContent='Enviando…';ui.send.disabled=ui.test.disabled=true;
+  delete ui.send.dataset.confirm;clearTimeout(confirmTimer);busy=true;ui.send.replaceChildren(spinner(),document.createTextNode(' Enviando a '+plural(audience.count,'persona','personas')+'…'));ui.send.disabled=ui.test.disabled=true;
   try{
    const requestId='p'+Date.now().toString(36)+Math.random().toString(36).slice(2,8);
    const r=(await call({action:'send',filters,message,expected:audience.count,requestId})).data;
    toast('Enviada a '+plural(r.recipients,'persona','personas')+' · '+plural(r.delivered||0,'teléfono la recibió','teléfonos la recibieron')+'.');
    message.title=message.body='';ui.title.value=ui.body.value='';
    await Promise.all([loadHistory(),count()]);
-  }catch(error){toast(error?.message||'No se pudo enviar.');}
+  }catch(error){toast(friendly(error,'No se pudo enviar.'));}
   finally{busy=false;renderMessage();}
  }
- async function loadHistory(){try{history=(await call({action:'history'})).data.campaigns||[];}catch{history=[];}renderHistory();}
+ async function loadHistory(){historyState='loading';renderHistory();try{history=(await call({action:'history'})).data.campaigns||[];historyState='ok';}catch{historyState='error';}renderHistory();}
  function renderHistory(){
   if(!ui.history)return;ui.history.replaceChildren();
+  if(historyState==='loading'&&!history.length){const w=el('div','','push-status');w.append(spinner(),el('span','Cargando las enviadas…'));ui.history.append(w);return;}
+  if(historyState==='error'){const b=el('div','','push-failed');const r=el('button','Reintentar','push-reset');r.type='button';r.onclick=loadHistory;b.append(el('span','No se pudieron cargar las enviadas.'),r);ui.history.append(b);return;}
   if(!history.length){ui.history.append(el('p','Todavía no mandaste ninguna.','note'));return;}
   const t=el('table','','data-table'),h=el('tr');for(const c of ['Fecha','Mensaje','Público','Personas','Recibida en','Abierta'])h.append(el('th',c));t.append(Object.assign(el('thead'),{}));t.firstChild.append(h);
   const body=el('tbody');
@@ -205,8 +228,9 @@ export function installNotifications({root,call,toast=notice}){
  }
  async function load(){
   if(!built)build();
-  try{options=(await call({action:'options'})).data;fillVersions();}catch(error){toast(error?.message||'No se pudieron cargar las opciones.');}
-  changed(true);loadHistory();
+  renderCount();loadHistory();
+  try{options=(await call({action:'options'})).data;fillVersions();}catch{}
+  changed(true);
  }
  return {load};
 }

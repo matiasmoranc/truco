@@ -41,6 +41,8 @@ function matches(p,f,now){
  if(f.platform!=='all'&&!p.platforms.includes(f.platform))return false;
  if(f.test==='exclude'&&p.test)return false;
  if(f.test==='only'&&!p.test)return false;
+ // Including test accounts: they always get it, whatever the other filters say.
+ if(f.test==='include'&&p.test)return true;
  const ago=at=>at?now-at:Infinity;
  if(f.played==='never'&&p.lastPlayedAt)return false;
  if(f.played==='over'&&(p.lastPlayedAt?ago(p.lastPlayedAt)<f.playedDays*DAY:!f.includeNever))return false;
@@ -63,7 +65,7 @@ function selectAudience(people,filters,now){
  for(const p of people){
   if(!matches(p,f,now))continue;
   if(p.optedOut){optedOut++;continue;}
-  if(f.cooldownHours&&p.lastCampaignAt&&now-p.lastCampaignAt<f.cooldownHours*3600000){recent++;continue;}
+  if(f.cooldownHours&&!(f.test==='include'&&p.test)&&p.lastCampaignAt&&now-p.lastCampaignAt<f.cooldownHours*3600000){recent++;continue;}
   chosen.push(p);
  }
  return {filters:f,chosen,optedOut,recent};
@@ -96,8 +98,18 @@ function describe(f){
 
 function createPushCampaigns({db,getAuth,getMessaging,readLedger,lastPlayed,finishedTables,clock=()=>Date.now()}){
  const val=async path=>(await db.ref(path).get()).val();
- // Everyone who can get a notification, with what the filters look at.
- async function people(){
+ // Everyone who can get a notification, with what the filters look at. Loading it reads the whole game
+ // history, so one load is shared by the requests that arrive together and reused for a minute while the
+ // administrator moves the filters (sending always loads it fresh).
+ let cached=null;
+ function people({fresh=false}={}){
+  const now=clock();
+  if(!fresh&&cached&&(cached.pending||now-cached.at<60000))return cached.promise;
+  const entry={at:now,pending:true};
+  entry.promise=loadPeople().then(list=>{entry.pending=false;entry.at=clock();return list;},error=>{if(cached===entry)cached=null;throw error;});
+  cached=entry;return entry.promise;
+ }
+ async function loadPeople(){
   const [tokens,tests,ledger,divisions,lastPlatform,prefs,log]=await Promise.all([val('pushTokens'),val('adminConfig/testUsers'),readLedger(),val('divisions'),val('adminMetrics/lastPlatform'),val('notifyPrefs'),val('pushCampaignLog')]);
   const played=lastPlayed(ledger||{}),games=finishedTables(ledger||{});
   const uids=Object.keys(tokens||{}).filter(uid=>validKey(uid)&&Object.values(tokens[uid]||{}).some(t=>typeof t?.token==='string'));
@@ -159,10 +171,10 @@ function createPushCampaigns({db,getAuth,getMessaging,readLedger,lastPlayed,fini
    const lock=await ref.transaction(current=>current?undefined:{status:'sending',at:now,by:adminUid});
    if(!lock.committed){const old=lock.snapshot.val()||{};return {id,already:true,recipients:old.recipients||0,delivered:old.delivered||0};}
    try{
-    const all=await people(),picked=selectAudience(all,data.filters,now);
+    const all=await people({fresh:true}),picked=selectAudience(all,data.filters,now);
     if(!picked.chosen.length)throw new Error('Ningún jugador cumple esos filtros.');
     if(Number.isFinite(data.expected)&&Math.abs(picked.chosen.length-data.expected)>Math.max(5,data.expected*0.2))throw new Error('El público cambió mientras tanto ('+picked.chosen.length+' personas). Revisalo y volvé a enviar.');
-    const result=await deliver(picked.chosen,message,id);
+    const result=await deliver(picked.chosen,message,id);cached=null;
     const log={};for(const p of picked.chosen)log['pushCampaignLog/'+p.uid]=now;
     await db.ref().update({...log,['pushCampaigns/'+id]:{status:'sent',at:now,by:adminUid,title:message.title,body:message.body,open:message.open,
      filters:picked.filters,description:describe(picked.filters),recipients:picked.chosen.length,devices:picked.chosen.reduce((n,p)=>n+p.devices.length,0),...result,opens:0}});

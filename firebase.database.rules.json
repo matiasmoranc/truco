@@ -107,6 +107,7 @@
         "photo": {".validate": "newData.isString() && newData.val().beginsWith('data:image/jpeg;base64,') && newData.val().length < 60000 && root.child('levels').child($uid).child('points').isNumber() && root.child('levels').child($uid).child('points').val() >= 150"},
         "badge": {".validate": "newData.isString() && (newData.val() == 'none' || newData.val() == 'bronce' && root.child('levels').child($uid).child('points').isNumber() && root.child('levels').child($uid).child('points').val() >= 120 || newData.val() == 'plata' && root.child('levels').child($uid).child('points').isNumber() && root.child('levels').child($uid).child('points').val() >= 350 || newData.val() == 'oro' && root.child('levels').child($uid).child('points').isNumber() && root.child('levels').child($uid).child('points').val() >= 1120 || newData.val() == 'diamante' && root.child('levels').child($uid).child('points').isNumber() && root.child('levels').child($uid).child('points').val() >= 2280)"},
         "use": {".validate": "newData.isString() && (newData.val() == 'icon' || newData.val() == 'photo')"},
+        "voice": {".validate": "newData.isString() && (newData.val() == 'ramon' || newData.val() == 'malena')"},
         "$other": {".validate": false}
       }
     },

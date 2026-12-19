@@ -42,6 +42,8 @@ test('Android release adds the loudspeaker plugin for voice calls and keeps the 
   const activity=fs.readFileSync(path.join(dir,'MainActivity.java'),'utf8'),plugin=fs.readFileSync(path.join(dir,'TrucoAudioPlugin.java'),'utf8');
   assert.match(activity,/registerPlugin\(TrucoAudioPlugin\.class\);\s*super\.onCreate/);
   assert.match(plugin,/@CapacitorPlugin\(name = "TrucoAudio"\)/);assert.match(plugin,/public void speaker\(PluginCall call\)/);
+  // Phones that move the audio back to the earpiece: the route is watched (Android 12+) and older ones use communication mode.
+  assert.match(plugin,/addOnCommunicationDeviceChangedListener/);assert.match(plugin,/removeOnCommunicationDeviceChangedListener/);assert.match(plugin,/setMode\(AudioManager\.MODE_IN_COMMUNICATION\)[^]*setSpeakerphoneOn\(on\)/);
   assert.match(plugin,/TYPE_BUILTIN_SPEAKER/);assert.match(plugin,/isWiredHeadsetOn/);
   const manifest=fs.readFileSync(path.join(h.root,'android/app/src/main/AndroidManifest.xml'),'utf8');
   assert.equal(manifest.match(/android\.hardware\.microphone" android:required="false"/g).length,1);

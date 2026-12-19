@@ -2,6 +2,8 @@
 // Shared by the table server (which writes divisions/{uid}) and the game (which shows it).
 // A season ends early when it is decided: reaching the wins to go up promotes right then,
 // and once the wins to stay can no longer be reached the player goes down right then.
+// It also ends once nothing is left to play for: the player already stays and can no longer
+// go up (or be champion). While any of that can still happen, the season goes on.
 // In Divisional 1, 9 wins make a champion: a cup, and a new season in Divisional 1.
 // Divisionales open at level 6: only games where both people are level 6 or more count, and only they see it.
 // Against the same person only the first RIVAL_GAMES games count in each divisional (rematches or not);
@@ -19,9 +21,16 @@ export function divisionState(raw){
  const games=typeof r.games==='string'?r.games.replace(/[^wl]/g,'').slice(0,SEASON_GAMES):'';
  const div=clampDiv(r.div);
  const rivals=r.rivals&&typeof r.rivals==='object'?r.rivals:{};
- return {div,games,rivals,cups:r.cups&&typeof r.cups==='object'?r.cups:{},best:Math.min(div,clampDiv(r.best??div)),season:Number(r.season)||1,event:r.event||null};
+ // A season saved before the early close that has nothing left to play for already starts the next one.
+ const settled=games.length>0&&games.length<SEASON_GAMES&&seasonSettled(div,games);
+ return {div,games:settled?'':games,rivals,cups:r.cups&&typeof r.cups==='object'?r.cups:{},best:Math.min(div,clampDiv(r.best??div)),season:(Number(r.season)||1)+(settled?1:0),event:r.event||null};
 }
 export const winsOf=games=>(String(games||'').match(/w/g)||[]).length;
+// Nothing left to play for in this season: it already stays and can no longer go up or be champion.
+export function seasonSettled(div,games){
+ const [stay,up]=DIVISIONS[clampDiv(div)],wins=winsOf(games),left=SEASON_GAMES-String(games||'').length;
+ return wins>=stay&&wins+left<up;
+}
 export const cupCount=state=>Object.keys(state?.cups||{}).length;
 // The person already counted RIVAL_GAMES games against that rival in this divisional.
 export const rivalFull=(raw,rival)=>!!rival&&(Number(divisionState(raw).rivals[rival])||0)>=RIVAL_GAMES;
@@ -48,7 +57,7 @@ export function applyResult(raw,won,now=Date.now(),rival=null){
   return next('up',s.div-1);
  }
  if(s.div<FIRST_DIVISION&&wins+(SEASON_GAMES-played)<stay)return next('down',s.div+1);
- if(played>=SEASON_GAMES)return next('end',s.div);
+ if(played>=SEASON_GAMES||seasonSettled(s.div,games))return next('end',s.div);
  return base;
 }
 

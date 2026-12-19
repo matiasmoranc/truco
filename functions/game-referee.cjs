@@ -6,7 +6,7 @@ const FLOR_WAIT_MS=1000;
 // Cards stay on the table this long after the last card of a round (app.js TRICK_PAUSE_MS).
 const TRICK_PAUSE_MS=1500,REVEAL_PAUSE_MS=4000,NEXT_HAND_PAUSE_MS=2000,TURN_LIMIT_MS=40000;
 function createReferee(session,{now=Date.now(),deckFactory=serverDeck}={}){
-const state={room:session.room,roomCode:session.code,localGame:true,playerId:'player1',localHands:session.hands||{},localOriginalHands:session.originals||{},localTruth:session.truth||{},hand:[]};
+const state={room:session.room,roomCode:session.code,localGame:true,playerId:'player1',localHands:session.hands||{},localOriginalHands:session.originals||{},localTruth:session.truth||{},localFlorCount:session.florCount||null,localFlorRun:session.florRun||null,hand:[]};
 const VALID_TARGET_POINTS=[10,20,30,40,50,60];
 const gameTime=()=>now;
 const noop=()=>{};
@@ -161,6 +161,26 @@ function makeCallNotice(text,bet=state.room?.pendingBet){
 }
 function canRaiseEnvido(bet){return envidoRaiseKinds(bet).length>0;}
 function roomHasFlor(room,hand){return room?.practiceRules?.flor!==false&&hasFlor(hand,room?.muestra);}
+function countHandFlowers(room){
+  // Counted from the first hand only, so a match is never shown half counted.
+  if(Number(room.handNumber)<=1){state.localFlorCount={};state.localFlorRun={};}
+  if(!state.localFlorCount)return;
+  state.localFlorRun||={};
+  for(const p of ['player1','player2']){
+    const had=roomHasFlor(room,state.localHands?.[p]||[]);
+    if(had)state.localFlorCount[p]=(state.localFlorCount[p]||0)+1;
+    state.localFlorRun[p]=had?(state.localFlorRun[p]||0)+1:0;
+  }
+}
+// Most flowers one player can be dealt in a match, by its points (a 10: 2, a 20: 3, 30 and 40: 4, 50: 5, 60: 6).
+function florLimit(room){const t=targetPoints(room);return {10:2,20:3,30:4,40:4,50:5,60:6}[t]||Math.max(2,Math.round(t/10));}
+// The deal stays random: it is dealt again only when it gives a flower to someone who already reached
+// the limit of the match or had a flower in each of the last two hands.
+function florDealAllowed(room,deck){
+  if(state.learning||!state.localFlorCount||!Number(room?.handNumber)||room?.practiceRules?.flor===false)return true;
+  const limit=florLimit(room);
+  return ['player1','player2'].every((p,i)=>!hasFlor(deck.slice(i*3,i*3+3),deck[6])||((state.localFlorCount[p]||0)<limit&&(state.localFlorRun?.[p]||0)<2));
+}
 function mustSingFlor(room,player,hand){
   if(!room||room.status!=='started'||room.flors?.[player]!=null||room.florSettled||hand?.length!==3||!roomHasFlor(room,hand))return false;
   return room.mode==='2v2'?!room.florClosed&&!(Number(room.playedBy?.[player])>0):true;
@@ -551,11 +571,14 @@ function localDealAfterHand(){
   if(finishLearningHand())return;
   const room=state.room;
   if(Math.max(...Object.values(room.scores))>=targetPoints(room)){room.status='complete';room.pendingBet=null;room.endReveal={done:true};renderGame();return;}
-  const deck=learningDeck(room),mano=otherPlayer(room.mano);
+  let deck=learningDeck(room);
+  for(let tries=0;tries<60&&!florDealAllowed(room,deck);tries++)deck=learningDeck(room);
+  const mano=otherPlayer(room.mano);
   state.localHands={player1:deck.slice(0,3),player2:deck.slice(3,6)};
   state.localOriginalHands=structuredClone(state.localHands);
   state.localTruth={player1:handEnvido(state.localHands.player1,deck[6]),player2:handEnvido(state.localHands.player2,deck[6])};
   Object.assign(room,{status:'started',resolutionEndsAt:null,resolvingTrick:false,endReveal:null,mano,dealer:otherPlayer(mano),turn:mano,handNumber:room.handNumber+1,tricks:[],trickCards:[],trickNo:1,muestra:deck[6],deckCount:33,playedCount:0,trucoLevel:1,pendingBet:null,lastTrucoCaller:null,flors:{},florCompared:false,florSettled:false,florDeferred:null,florWinner:null,florAudit:null,envidoClosed:false,callNotice:null});
+  countHandFlowers(room);
   state.hand=[...state.localHands[state.playerId]];
   localFeed(`${room.players[room.dealer].name} reparte. Empieza ${room.players[mano].name}.`);localAction('auto-flor');renderGame();
 }
@@ -626,7 +649,7 @@ function turnTimeoutChanges(room){
     resolvedWinner:null,resolvedTrickWinner:null,handComplete:false,trickCards:[],envidoAudit:null,
     endReveal:{done:true},feed:topFeed(room,message)};
 }
-function save(){session.hands=state.localHands;session.originals=state.localOriginalHands;session.truth=state.localTruth;return session;}
+function save(){session.hands=state.localHands;session.originals=state.localOriginalHands;session.truth=state.localTruth;if(state.localFlorCount){session.florCount=state.localFlorCount;session.florRun=state.localFlorRun;}return session;}
 function clock(){const key=turnClockKey();if(!key){state.room.turnClock=null;return;}if(state.room.turnClock?.key!==key)state.room.turnClock={key,startedAt:Math.max(now,Number(state.room.introUntil)||0)};}
 function advance(sing=true){const room=state.room;
  if(room.status==='drawing')start();

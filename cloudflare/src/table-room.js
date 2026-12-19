@@ -138,6 +138,8 @@ export class TableRoom extends DurableObject{
    const [user,initial]=await Promise.all([this.identity(uid),this.bank.prefetch()]);
    await this.engine.create(user,{id:crypto.randomUUID(),stake,targetPoints,mode,secret,via:message.via==='bar'?'bar':null,diamond,minLevel,initial});
    this.engine.setOnline(uid,true);
+   // "Contra un bot": the bot sits down in the same step, so the table is never open for someone else to join.
+   if(message.bot===true&&mode==='1v1'){await this.engine.act(uid,{command:{kind:'add-bot'},requestId:null});await this.botNotebook(uid);}
    await this.commit();return this.result(uid);
   }
   if(message.t==='join'){
@@ -230,6 +232,13 @@ export class TableRoom extends DurableObject{
   }
   if(!call||call.id!==message.callId)throw new Error('Esa llamada ya terminó.');
   if(!call.people.some(p=>p.uid===uid))throw new Error('Esta llamada no es para vos.');
+  if(op==='stats'){
+   // How a call's audio travels (voice-call.js report): written to the worker logs to look into delays.
+   this.rateLimit(uid,'voice-stats',4);
+   const d=message.data&&typeof message.data==='object'?message.data:{},num=v=>Number.isFinite(Number(v))?Number(v):null,word=v=>typeof v==='string'?v.slice(0,40):null;
+   console.log(JSON.stringify({voiceStats:{call:call.id,rtt:num(d.rtt),local:word(d.local),remote:word(d.remote),protocol:word(d.protocol),buffer:num(d.buffer),jitter:num(d.jitter),lost:num(d.lost),received:num(d.received),app:d.app===true,ua:typeof d.ua==='string'?d.ua.slice(0,160):null}}));
+   return {ok:true};
+  }
   if(op==='answer')return this.setVoice(answerCall(call,uid,message.accept===true,Date.now())).then(()=>message.accept===true?this.voiceIce():{ok:true});
   if(op==='end')return this.setVoice({...call,status:'ended',reason:message.left===true?'left':'hangup',endedBy:uid,endedAt:Date.now()}).then(()=>({ok:true}));
   throw new Error('Mensaje desconocido.');

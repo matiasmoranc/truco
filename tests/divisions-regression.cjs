@@ -11,7 +11,8 @@ test('Divisionales: everyone starts in Divisional 10 and 2 wins go up to 9 right
 });
 test('Divisional 10 never goes down; a season of 10 there ends and starts again',async()=>{
  const D=await load();
- const s=play(D,null,'llllllllll');assert.equal(s.div,10);assert.equal(s.games,'');assert.equal(s.event.kind,'end');
+ // Without wins after 9 games it can no longer go up (2): the season ends there.
+ const s=play(D,null,'lllllllll');assert.equal(s.div,10);assert.equal(s.games,'');assert.equal(s.event.kind,'end');assert.equal(s.event.games,9);
 });
 test('Divisional 7: 3 to stay, 4 to go up; going down happens once 3 can no longer be reached',async()=>{
  const D=await load();const at7={div:7,games:''};
@@ -87,4 +88,23 @@ test('No level congratulations after level 30, and both celebrations wait for an
  assert.match(level,/level>previous&&level<=DIAMOND_LEVEL\)celebrate/);
  assert.match(level,/if\(document\.querySelector\('dialog\[open\]'\)\)\{setTimeout\(show,1500\)/);
  assert.match(div,/if\(document\.querySelector\('dialog\[open\]'\)\)\{setTimeout\(open,1500\)/);
+});
+
+test('A season ends early only when nothing is left to play for',async()=>{
+ const D=await load();
+ // Divisional 1 (6 to stay, 9 champion): 6 of 9 already stays, and 3 more wins no longer fit in 1 game.
+ let s=play(D,{div:1},'llwwwwlww');assert.equal(s.div,1);assert.equal(s.games,'');assert.equal(s.event.kind,'end');assert.equal(s.event.games,9);assert.equal(s.event.wins,6);
+ // 7 of 7 can still reach 9: it goes on.
+ s=play(D,{div:1},'wwwwwww');assert.equal(s.games.length,7);
+ // Still a chance to go down or to stay: it goes on, even when going up is impossible.
+ s=play(D,{div:7},'lllllll');assert.equal(s.games.length,7);
+ // Stays already and can still go up: it goes on.
+ s=play(D,{div:7},'wwwlll');assert.equal(s.games.length,6);
+ // Divisional 5 (3 to stay, 5 to go up): 3 of 8 can still reach 5; 3 of 9 cannot, and it ends there.
+ s=play(D,{div:5},'wwwlllll');assert.equal(s.games.length,8);
+ s=play(D,s,'l');assert.equal(s.games,'');assert.equal(s.event.kind,'end');assert.equal(s.div,5);assert.equal(s.event.games,9);
+ // A season saved before this rule that is already decided starts the next one, and the game counts there.
+ const old={div:1,games:'llwwwwlww',season:4};
+ assert.equal(D.divisionState(old).games,'');assert.equal(D.divisionState(old).season,5);
+ s=D.applyResult(old,true,50);assert.equal(s.games,'w');assert.equal(s.div,1);
 });

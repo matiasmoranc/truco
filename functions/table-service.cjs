@@ -158,7 +158,9 @@ function tableOperation(ledger,{code,uid,command,requestId,expectedMatchId,prese
  if(requestId){m.requests[requestId]=true;const ids=Object.keys(m.requests);if(ids.length>100)delete m.requests[ids[0]];}
  next=finishAccounting(next,m,now);return next;
 }
-function publicTable(m){const room=publicTableOf(m);if(room&&m.diamond)room.diamond=true;if(room&&m.minLevel)room.minLevel=m.minLevel;return room;}
+function publicTable(m){const room=publicTableOf(m);if(room&&m.diamond)room.diamond=true;
+ // The flowers each one was dealt stay private until the match ends.
+ if(room?.status==='complete'&&m.session?.florCount)room.florCount={...m.session.florCount};if(room&&m.minLevel)room.minLevel=m.minLevel;return room;}
 function publicTableOf(m){
  if(m.mode==='2v2'){
   const room=m.session?structuredClone(m.session.room):{mode:'2v2',managedCredits:true,creditMatch:{id:m.id,stake:m.stake,pot:4*m.stake,hasPassword:!!m.secret},status:m.status==='waiting'?'waiting':'closed',matchNumber:m.matchNumber||1,deviceMode:'two',createdAt:m.createdAt,targetPoints:m.targetPoints,table:m.players.player1,players:m.players,scores:{player1:0,player2:0},handNumber:0,trickCards:[],feed:[],lobbyChat:m.lobbyChat||{}};

@@ -2,7 +2,7 @@ import './chat-moderation.js?v=20261013-moderation1';
 import { visitPlatform,takeVisit,markTestDevice,markGuestVisit,trackUsage,journeyStep } from './visit.js?v=20261115-time1';
 import { installFriends } from './friends.js?v=20261215-senal';
 import { installPlayerPanel } from './player-panel.js?v=20261211-div2';
-import { installDivisions } from './divisions-ui.js?v=20261217-ficha';
+import { installDivisions } from './divisions-ui.js?v=20261218-definida';
 import { createVersus,installMatchNotebook,installFriendCard } from './friend-notebook.js?v=20261214-nivbot';
 import { installTournamentScreen } from './tournament-ui.js?v=20261211-div3';
 import { installAdsBanner } from './ads-banner.js?v=20261215-adstats';
@@ -12,15 +12,17 @@ import { installActivity } from './activity.js?v=20261010-adminstats32';
 import { installCredits } from './credits.js?v=20261025-claim1';
 import { installAccount } from './account.js?v=20261118-mesas4';
 import { initializeGameAuth } from './auth-init.js?v=20261016-android-google';
-import {installTeamTable,TEAM_SEATS,playerTeam,positionDealerDeck,renderTeamLobbySeats,renderWaitingSeats} from './team-table-ui.js?v=20261217-tiempos';
+import {installTeamTable,TEAM_SEATS,playerTeam,positionDealerDeck,renderTeamLobbySeats,renderWaitingSeats} from './team-table-ui.js?v=20261219-voces';
 import {installTablePeople} from './table-people.js?v=20261112-qa1';
 import {createLiveTables,LiveError,LIVE_SERVER_URL} from './live-tables.js?v=20261215-llamada';
 import {installMatchPhoto} from './share-photo.js?v=20261027-photo2';
+import {installShareDesigns} from './share-designs.js?v=20261219-a';
 import {installProfiles,SOUND_MESSAGES} from './profile-level.js?v=20261214-nivbot';
 import {showHowTo,showFeatures,featureTour} from './howto-demos.js?v=20261205-func2';
 import {installIosPromo} from './ios-promo.js?v=20261211-descarga';
 import {CARD_SIGNS,signFaceSvg} from './card-signs.js?v=20261109-signs3';
-import {installVoiceCall} from './voice-call.js?v=20261217-apps';
+import {installVoiceCall} from './voice-call.js?v=20261219-altavoz';
+import {installSoundSettings} from './sound-settings.js?v=20261219-voces';
 import {TABLE_MIN_LEVEL} from './levels.js?v=20261217-nivel6';
 const FIREBASE_VERSION = '12.4.0';
 const $ = (id) => document.getElementById(id);
@@ -499,7 +501,8 @@ globalThis.trucoArea=()=>{
   return {'welcome-view':'inicio','setup-view':'lobby','friends-view':'lobby','invite-view':'lobby','waiting-view':'sala','learn-view':'aprender','scorer-view':'anotador'}[view]||'otra';
 };
 function unlockVoice(){
-  if(!chatSoundsMuted())unlockChatSounds();
+  // The calls play as clips through the same audio as the sound messages.
+  if(!chatSoundsMuted()||soundEnabled)unlockChatSounds();
   if(soundEnabled&&nativeVoice()){voiceUnlocked=true;return;}
   if(voiceUnlocked||!soundEnabled||!('speechSynthesis' in window))return;
   // Start a silent synthesis session directly inside the user's gesture on iOS.
@@ -554,6 +557,7 @@ function unlockChatSounds(){
     setTimeout(()=>{if(ctx===chatAudioContext&&ctx.state!=='running')chatStuck=true;},600);
   }
   for(const sound of Object.values(CHAT_SOUNDS))loadChatSound(sound.src).catch(()=>{});
+  preloadCallClips();
 }
 // iOS keeps web sounds quiet with the silent switch on; while a clip plays the page asks
 // for media playback (iOS 17+), and afterwards gives the sound back to the other apps.
@@ -681,8 +685,54 @@ function renderRoundPauseTimer(){
   roundPauseTimer=setTimeout(()=>renderRoundPauseTimer(),200);
 }
 
-function speakCall(text){
+// The calls are recorded clips (assets/voces/<voz>/<frase>.mp3) with the voice of whoever sings:
+// each player picks theirs ("Tu voz en la mesa", Ramón by default; bots are Ramón). "Voz que
+// escuchás" can force one voice for everybody. A phrase without a clip uses the device voice.
+const CALL_VOICES=['ramon','malena'];
+const VOICE_PHRASES=new Set(['truco','retruco','vale-cuatro','quiero','no-quiero','envido','real-envido','falta-envido','flor','con-flor-envido','contra-flor-al-resto','la-mia-es-flor','son-buenas','tiene','me-voy-al-mazo','paso','flor-y-me-voy-al-mazo',
+  ...[0,1,2,3,4,5,6,7,20,21,22,23,24,25,26,27,28,29,30,31,32,33].flatMap(n=>[n+(n===1?'-tanto':'-tantos'),n+'-son-mejores',n+'-son-iguales']),...Array.from({length:19},(_,i)=>(20+i)+'-de-flor')]);
+const voiceKey=text=>String(text||'').toLocaleLowerCase('es').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9 ]/g,' ').trim().replace(/\s+/g,'-');
+const storedVoice=key=>{try{return localStorage.getItem(key);}catch{return null;}};
+function listenVoice(){const v=storedVoice('truco-voz-escucha');return CALL_VOICES.includes(v)?v:'auto';}
+function myCallVoice(){const v=profiles?.mine?.()?.voice||storedVoice('truco-voz-propia');return CALL_VOICES.includes(v)?v:'ramon';}
+function callVoiceOf(seat){
+  const forced=listenVoice();if(forced!=='auto')return forced;
+  if(!seat||seat===state.playerId)return myCallVoice();
+  const person=state.room?.players?.[seat],uid=person?.uid;
+  if(!uid||person.bot||String(uid).startsWith('house_')||String(uid).startsWith('bot:'))return 'ramon';
+  const v=profiles?.profileOf?.(uid,person.name)?.voice;return CALL_VOICES.includes(v)?v:'ramon';
+}
+let callClip=null;
+function playCallClip(src){
+  const ctx=chatContext();
+  if(!ctx)return Promise.reject(new Error('no audio'));
+  return loadChatSound(src).then(async buffer=>{
+    if(ctx.state!=='running')await Promise.race([ctx.resume().catch(()=>{}),new Promise(done=>setTimeout(done,300))]);
+    if(ctx.state!=='running'){if(touchDevice())chatStuck=true;throw new Error('audio suspended');}
+    try{callClip?.stop();}catch{/* Already over. */}
+    mediaSession('playback');
+    const source=ctx.createBufferSource();source.buffer=buffer;source.connect(ctx.destination);callClip=source;
+    chatClipsPlaying++;source.onended=()=>{if(callClip===source)callClip=null;if(--chatClipsPlaying===0)mediaSession('auto');};
+    source.start(0);
+  });
+}
+// The clips of the calls are decoded ahead (both voices) once sound is unlocked.
+let callClipsLoaded=false;
+function preloadCallClips(){
+  if(callClipsLoaded||!chatContext())return;callClipsLoaded=true;
+  for(const v of CALL_VOICES)for(const key of ['truco','retruco','vale-cuatro','quiero','no-quiero','envido','real-envido','falta-envido','flor','son-buenas','tiene','me-voy-al-mazo'])loadChatSound(`./assets/voces/${v}/${key}.mp3`).catch(()=>{});
+}
+function speakCall(text,seat){
   if(!text||!soundEnabled||!voiceUnlocked)return;
+  const key=voiceKey(text);
+  if(VOICE_PHRASES.has(key)){
+    if(!nativeVoice())window.speechSynthesis?.cancel();
+    playCallClip(`./assets/voces/${callVoiceOf(seat)}/${key}.mp3`).catch(()=>speakDeviceVoice(text));
+    return;
+  }
+  speakDeviceVoice(text);
+}
+function speakDeviceVoice(text){
   if(nativeVoice()){nativeVoice().speak(text);return;}
   if(!('speechSynthesis' in window))return;
   window.speechSynthesis.cancel();
@@ -738,7 +788,7 @@ function renderCallNotice(){
   if(!awaitingResponse&&!helpOpen)callNoticeTimer=setTimeout(()=>{callNoticeTimer=null;renderCallNotice();},Math.max(0,remaining));
   if(callSeen.get(key)!==notice.id){
     callSeen.set(key,notice.id);
-    speakCall(notice.spoken);
+    speakCall(notice.spoken,notice.from);
   }
 }
 function cleanName(value, fallback) { return value.trim().slice(0,18) || fallback; }
@@ -808,6 +858,9 @@ $('account-open')?.addEventListener('click',()=>{loadPushPref();});
 // Pictures at the table, player cards and the people on the result screen (table-people.js).
 let tablePeople=null;
 const profiles=installProfiles({$,document,services:firebaseServices,getState:()=>state,toast:message=>toast(message,true,2600),onChange:()=>{try{divisions.refresh();}catch{}if(state.lobbyRooms&&$('welcome-view').classList.contains('active'))renderLobby(state.lobbyRooms);refreshFriends();tablePeople?.refresh();}});
+// Sonido (Mi cuenta): the ▶ button says "Truco" with that voice.
+const soundSettings=installSoundSettings({$,getState:()=>state,services:firebaseServices,profiles,toast:message=>toast(message,true,2600),preview:voice=>{unlockChatSounds();const src=`./assets/voces/${voice}/truco.mp3`;playCallClip(src).catch(()=>{const audio=new Audio(src);audio.play().catch(()=>{});});}});
+$('account-sound')?.addEventListener('click',()=>soundSettings.open());
 // Friends' avatars arrive after the list: redraw it then (friends is installed just below).
 function refreshFriends(){try{if($('friends-view').classList.contains('active'))friends.render();}catch{}}
 // Friends and table invitations (friends.js).
@@ -830,6 +883,49 @@ const friends=installFriends({$,api:creditApi,versus,openCard:f=>friendCard.open
 tablePeople=installTablePeople({$,document,getState:()=>state,profiles,friends,signedIn:()=>!!state.uid&&!account.isGuest(),escapeHtml,toast:message=>toast(message,true,2600),chat:{state:endChatState,send:sendEndChat}});
 // Share the final score on a photo (share-photo.js), read from the result panel.
 const matchPhoto=installMatchPhoto({$,document,toast:message=>toast(message,true,2600),score:()=>({target:normalizeTargetPoints(state.room?.targetPoints),sides:[...$('match-end-score').querySelectorAll(':scope>div')].map(d=>({name:(d.querySelector('.match-score-name')||d.querySelector('span'))?.textContent||'',points:Number(d.querySelector('strong')?.textContent)||0,winner:d.classList.contains('match-score-winner')}))})});
+// The new picker: your photo (the flow above) or a design, with a short film of the last hand in 1 vs 1.
+function shareAvatar(seat){
+  const room=state.room,p=room?.players?.[seat],own=seat===state.playerId&&state.uid;
+  const profile=(own?profiles.profileOf(state.uid,p?.name):p?.uid?profiles.profileOf(p.uid,p.name):null)||{};
+  const src=/<img[^>]+src="([^"]+)"/.exec(profiles.avatarHtml(profile)||'')?.[1];
+  return src?new URL(src.replace(/&amp;/g,'&'),document.baseURI).href:null;
+}
+// Points of the match split by kind, from the hand history; null when the history does not add up.
+function sharePointsBreakdown(room,final){
+  const out={player1:{truco:0,envido:0,flor:0},player2:{truco:0,envido:0,flor:0}};
+  for(const hand of Object.values(handScoreHistory(room)))for(const e of hand.entries||[]){
+    const pts=Number(e.points)||0;if(!pts||!out[e.player])continue;const d=String(e.detail||'');
+    out[e.player][/flor/i.test(d)?'flor':/envido|falta/i.test(d)?'envido':'truco']+=pts;
+  }
+  for(const seat of ['player1','player2']){const b=out[seat],sum=b.truco+b.envido+b.flor;if(sum<final[seat])b.truco+=final[seat]-sum;else if(sum>final[seat])return null;}
+  return out;
+}
+function shareData(){
+  const room=state.room;if(!room||!matchFinished(room))return null;
+  const target=normalizeTargetPoints(room.targetPoints),winner=matchWinner(room);
+  if(room.mode==='2v2'){
+    const panel=[...$('match-end-score').querySelectorAll(':scope>div')].map((d,i)=>({seat:'player'+(i+1),name:(d.querySelector('.match-score-name')||d.querySelector('span'))?.textContent||'',points:Number(d.querySelector('strong')?.textContent)||0,winner:d.classList.contains('match-score-winner'),flowers:null,breakdown:null,avatar:null}));
+    return panel.length===2?{target,sides:panel,winnerSeat:panel.find(s=>s.winner)?.seat||'player1',versus:null,hand:null}:null;
+  }
+  const me=['player1','player2'].includes(state.playerId)?state.playerId:'player1',rival=otherPlayer(me),final=capScores(room,room.scores);
+  const flowers=room.florCount||(state.localGame&&!room.managedCredits?state.localFlorCount:null),breakdown=sharePointsBreakdown(room,final);
+  const side=seat=>({seat,name:room.players?.[seat]?.name||'Jugador',points:Number(final[seat])||0,winner:seat===winner,flowers:flowers?Number(flowers[seat])||0:null,breakdown:breakdown?.[seat]||null,avatar:shareAvatar(seat)});
+  let hand=null;
+  const last=room.lastHandScore?.handNumber===room.handNumber?room.lastHandScore:null;
+  const rounds=(room.tricks||[]).map(t=>({winner:t.winner,played:(t.played||[]).filter(p=>p?.card).map(p=>({seat:p.playerId,card:p.card}))}));
+  if((room.trickCards||[]).length)rounds.push({winner:null,played:room.trickCards.filter(p=>p?.card).map(p=>({seat:p.playerId,card:p.card}))});
+  if(!room.matchResult?.reason&&last&&room.muestra&&rounds.some(r=>r.played.length)){
+    const gained={},before={};for(const seat of ['player1','player2']){before[seat]=Math.max(0,(Number(final[seat])||0)-(Number(last.totals?.[seat])||0));gained[seat]=(Number(final[seat])||0)-before[seat];}
+    hand={me,muestra:room.muestra,rounds,trucoLevel:room.trucoLevel,lastCaller:room.lastTrucoCaller,before,gained};
+  }
+  const rivalUid=room.players?.[rival]?.uid;
+  const versusPromise=state.uid&&!account.isGuest()&&rivalUid&&!state.localGame?versus.one(rivalUid).then(s=>{if(!s)return null;
+    const lastGames=(s.last||[]).filter(g=>!g.together&&g.result!=='tied').slice(0,8).reverse().map(g=>g.result==='won'?'w':'l');
+    return (s.won||s.lost)?{won:s.won,lost:s.lost,last:lastGames}:null;}):null;
+  return {target,sides:[side(me),side(rival)],winnerSeat:winner,versus:null,versusPromise,hand};
+}
+const shareDesigns=installShareDesigns({$,document,toast:(message,error=false)=>toast(message,true,2600),data:shareData,photo:()=>matchPhoto.start()});
+$('share-match').onclick=()=>shareDesigns.open();
 installIosPromo({document});
 // In the apps: when Google Play or the App Store has a newer version, offer it once per start.
 async function offerAppUpdate(){
@@ -1238,6 +1334,18 @@ async function enterRoom() {
       // Kept so the host can hand a private table's password to an invited friend.
       state.hostTablePassword=data.password?{code,password:data.password}:null;
       rememberPlayerName(name);
+      // Against a bot the server seats it while creating: wait for that answer and open the table
+      // already started, so the waiting screen never shows.
+      if(vsBot){
+        let receipt;
+        try{receipt=await liveTables().call(code,'create',{...data,bot:true});}
+        catch(error){state.pendingCreate=null;liveTables().closeTable(code);throw error;}
+        state.pendingCreate=null;
+        attachLiveRoom(code,'player1',provisionalTable(data,name),null);
+        applyActionReceipt(receipt,code);
+        void credits.sync().catch(error=>console.error('[truco:wallet-sync]',error));
+        return;
+      }
       attachLiveRoom(code,'player1',provisionalTable(data,name),null);
       void confirmCreatedTable(code,data);
       return;
@@ -1670,6 +1778,8 @@ async function fillWithBots(){
     // A table created a moment ago gets its match id when the server confirms it.
     for(let i=0;i<50&&!state.room?.creditMatch?.id;i++)await new Promise(resolve=>setTimeout(resolve,100));
     if(!searchActive())return;
+    // Not confirmed yet (a slow server): nothing was sent, so ask again in a moment instead of waiting forever.
+    if(!state.room?.creditMatch?.id){search.botSent=false;search.botAt=Date.now()+2000;renderSearchPanel();return;}
     if(state.room.mode==='2v2'){for(const seat of roomSeats(state.room).filter(p=>!state.room.players?.[p]))await creditCommand({kind:'add-bot',seat});}
     else await creditCommand({kind:'add-bot'});
   }catch(error){
@@ -3215,7 +3325,7 @@ async function respondRematch(action){
           const deck=shuffleDeck();state.localHands={player1:deck.slice(0,3),player2:deck.slice(3,6)};
           state.localOriginalHands=structuredClone(state.localHands);
           state.localTruth={player1:handEnvido(state.localHands.player1,deck[6]),player2:handEnvido(state.localHands.player2,deck[6])};
-          state.room.muestra=deck[6];state.room.status='started';state.room.dealer='player2';state.room.mano='player1';state.room.turn='player1';state.room.deckCount=33;state.room.openingDraw=null;state.hand=[...state.localHands[player]];state.finalEvidenceKey=null;state.verifiedEnvido=null;
+          state.room.muestra=deck[6];countHandFlowers({...state.room,handNumber:1});state.room.status='started';state.room.dealer='player2';state.room.mano='player1';state.room.turn='player1';state.room.deckCount=33;state.room.openingDraw=null;state.hand=[...state.localHands[player]];state.finalEvidenceKey=null;state.verifiedEnvido=null;
         }else Object.assign(state.room,changes);
       }
     }else{
@@ -3237,6 +3347,12 @@ function syncRematchCreditControls(){
     $(id).textContent=insufficient?'Créditos insuficientes':label;
     if(insufficient)$(id).disabled=true;
   }
+}
+// Flowers someone was dealt in the match: one icon each (the one used at the table).
+function matchFlowersHtml(count){
+  const n=Math.max(0,Math.floor(Number(count)||0)),icon=$('opponent-flor')?.innerHTML||'';
+  const label=n?n+(n===1?' flor':' flores'):'Sin flor';
+  return `<span class="match-flores" role="img" aria-label="${label}">${!n?'<em>Sin flor</em>':n>5?icon+'<em>× '+n+'</em>':icon.repeat(n)}</span>`;
 }
 function renderMatchEnd(){
   // The result never sits under a table tip or the hand history.
@@ -3268,7 +3384,8 @@ function renderMatchEnd(){
   sessionScore.textContent=totalMatches>=2?'Partidas ganadas: '+(room.players?.player1?.name||'Jugador 1')+' '+wins.player1+' – '+wins.player2+' '+(room.players?.player2?.name||'Jugador 2'):'';
   sessionScore.classList.toggle('hidden',totalMatches<2);
   const avatarOf=seat=>{const p=room.players?.[seat],own=seat===player&&state.uid;const profile=(own?profiles.profileOf(state.uid,p?.name):p?.uid?profiles.profileOf(p.uid,p.name):null)||{};return profiles.avatarHtml(profile,'player-avatar match-score-avatar');};
-  $('match-end-score').innerHTML=['player1','player2'].map(seat=>`<div class="${seat===winner?'match-score-winner':''}">${avatarOf(seat)}<strong>${capScores(room,room.scores)[seat]||0}</strong><span class="match-score-name">${escapeHtml(room.players?.[seat]?.name||'Jugador')}</span></div>`).join('<b aria-hidden="true">–</b>');
+  const flowers=room.florCount||(state.localGame&&!room.managedCredits?state.localFlorCount:null);
+  $('match-end-score').innerHTML=['player1','player2'].map(seat=>`<div class="${seat===winner?'match-score-winner':''}">${avatarOf(seat)}<strong>${capScores(room,room.scores)[seat]||0}</strong><span class="match-score-name">${escapeHtml(room.players?.[seat]?.name||'Jugador')}</span>${flowers?matchFlowersHtml(flowers[seat]):''}</div>`).join('<b aria-hidden="true">–</b>');
   const request=room.rematch;
   // A tournament match has no rematch: the winner goes on in the tournament.
   const tourney=!!room.tournament;
@@ -3684,7 +3801,7 @@ async function startLocalBotGame() {
   state.localGame=true;state.roomCode='BOT1';state.playerId=role;const deck=shuffleDeck();
   state.localHands={player1:deck.slice(0,3),player2:deck.slice(3,6)};state.localOriginalHands=structuredClone(state.localHands);state.hand=[...state.localHands[role]];
   state.room={deviceMode,status:'started',createdAt:Date.now(),targetPoints:30,muestra:deck[6],table:{name:'La mesa'},players:{player1:{name:cleanName($('player-name').value,'Jugador')},player2:{name:'Bot'}},scores:{player1:0,player2:0},handNumber:1,deckCount:34,turn:'player1',mano:'player1',trickNo:1,trickCards:[],tricks:[],feed:[],playedCount:0,trucoLevel:1,lastTrucoCaller:null,pendingBet:null,flors:{},envidoClosed:false};
-  state.room.dealer='player2';state.room.openingDraw=null;
+  state.room.dealer='player2';state.room.openingDraw=null;countHandFlowers(state.room);
   state.localTruth={player1:handEnvido(state.localHands.player1,deck[6]),player2:handEnvido(state.localHands.player2,deck[6])};
   $('game-room-code').textContent='CONTRA BOT';renderGame();showView('game-view');return true;
 }
@@ -3889,11 +4006,14 @@ function localDealAfterHand(){
   if(finishLearningHand())return;
   const room=state.room;
   if(Math.max(...Object.values(room.scores))>=targetPoints(room)){room.status='complete';room.pendingBet=null;room.endReveal={done:true};renderGame();return;}
-  const deck=learningDeck(room),mano=otherPlayer(room.mano);
+  let deck=learningDeck(room);
+  for(let tries=0;tries<60&&!florDealAllowed(room,deck);tries++)deck=learningDeck(room);
+  const mano=otherPlayer(room.mano);
   state.localHands={player1:deck.slice(0,3),player2:deck.slice(3,6)};
   state.localOriginalHands=structuredClone(state.localHands);
   state.localTruth={player1:handEnvido(state.localHands.player1,deck[6]),player2:handEnvido(state.localHands.player2,deck[6])};
   Object.assign(room,{status:'started',resolutionEndsAt:null,resolvingTrick:false,endReveal:null,mano,dealer:otherPlayer(mano),turn:mano,handNumber:room.handNumber+1,tricks:[],trickCards:[],trickNo:1,muestra:deck[6],deckCount:33,playedCount:0,trucoLevel:1,pendingBet:null,lastTrucoCaller:null,flors:{},florCompared:false,florSettled:false,florDeferred:null,florWinner:null,florAudit:null,envidoClosed:false,callNotice:null});
+  countHandFlowers(room);
   state.hand=[...state.localHands[state.playerId]];
   localFeed(`${room.players[room.dealer].name} reparte. Empieza ${room.players[mano].name}.`);localAction('auto-flor');renderGame();
 }
@@ -4634,6 +4754,27 @@ function learningDeck(room){
   return deck;
 }
 function roomHasFlor(room,hand){return room?.practiceRules?.flor!==false&&hasFlor(hand,room?.muestra);}
+// Flowers dealt to each player in this match (sung or not). They stay private and show when the match ends.
+function countHandFlowers(room){
+  // Counted from the first hand only, so a match is never shown half counted.
+  if(Number(room.handNumber)<=1){state.localFlorCount={};state.localFlorRun={};}
+  if(!state.localFlorCount)return;
+  state.localFlorRun||={};
+  for(const p of ['player1','player2']){
+    const had=roomHasFlor(room,state.localHands?.[p]||[]);
+    if(had)state.localFlorCount[p]=(state.localFlorCount[p]||0)+1;
+    state.localFlorRun[p]=had?(state.localFlorRun[p]||0)+1:0;
+  }
+}
+// Most flowers one player can be dealt in a match, by its points (a 10: 2, a 20: 3, 30 and 40: 4, 50: 5, 60: 6).
+function florLimit(room){const t=targetPoints(room);return {10:2,20:3,30:4,40:4,50:5,60:6}[t]||Math.max(2,Math.round(t/10));}
+// The deal stays random: it is dealt again only when it gives a flower to someone who already reached
+// the limit of the match or had a flower in each of the last two hands.
+function florDealAllowed(room,deck){
+  if(state.learning||!state.localFlorCount||!Number(room?.handNumber)||room?.practiceRules?.flor===false)return true;
+  const limit=florLimit(room);
+  return ['player1','player2'].every((p,i)=>!hasFlor(deck.slice(i*3,i*3+3),deck[6])||((state.localFlorCount[p]||0)<limit&&(state.localFlorRun?.[p]||0)<2));
+}
 // A player holding a flower that was not sung yet must sing it before throwing any card.
 function mustSingFlor(room,player,hand){
   if(!room||room.status!=='started'||room.flors?.[player]!=null||room.florSettled||hand?.length!==3||!roomHasFlor(room,hand))return false;

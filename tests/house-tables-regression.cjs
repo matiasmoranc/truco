@@ -6,12 +6,12 @@ const {houseUid,isBotUid}=require('../functions/bot-seat.cjs');
 
 // Plays a whole match with the house bot on both seats, the way the table does it:
 // commands best first, keeping the first one that changes the game.
-function playOut(target,seed){
+function playOut(target,seed,onStep=()=>{}){
  let s=Math.sin(seed)*10000,random=()=>{s=Math.sin(s+1)*10000;return s-Math.floor(s);};
  let now=1000;const players={player1:{uid:'house_a',name:'A'},player2:{uid:'u2',name:'B'}};
  let session=newSession('ABCDE',players,target,{id:'m',stake:1,pot:2,matchNumber:1},now);
  for(let step=0;step<4000;step++){
-  const r=session.room;if(r.status==='complete')return {session,step};
+  onStep(session);const r=session.room;if(r.status==='complete')return {session,step};
   const seat=['player1','player2'].find(p=>duel.mustAct(session,p));
   if(!seat){now+=1000;session=createReferee(session,{now}).advance();continue;}
   let moved=false;
@@ -68,4 +68,19 @@ test('The lobby keeps 12 to 16 house tables with 30 different house players, and
  assert.ok(gap<tick,'one table per check');assert.ok(600000/tick>=16,'10 minutes of checks reach 16 tables');
  const app=fs.readFileSync(path.join(__dirname,'..','app.js'),'utf8');
  assert.match(app,/\.sort\(\(a,b\) => houseTable\(a\[1\]\.public\)-houseTable\(b\[1\]\.public\)/);
+});
+
+test('End of match: each one sees how many flowers were dealt to everyone, only when it ends',()=>{
+ const {flower}=require('../functions/team-referee.cjs');
+ for(let seed=1;seed<=6;seed++){
+  const expected={player1:0,player2:0};let hand=0,hidden=true;
+  const {session}=playOut(30,seed,s=>{
+   const r=s.room;
+   if(r.handNumber!==hand&&r.muestra&&s.originals?.player1?.length===3){hand=r.handNumber;for(const p of ['player1','player2'])if(flower(s.originals[p],r.muestra))expected[p]++;}
+   if(r.status!=='complete'&&T.publicTable({status:'reserved',players:{},stake:1,revision:1,session:s}).florCount)hidden=false;
+  });
+  assert.equal(hidden,true,'the count must not show during the match');
+  assert.deepEqual({player1:session.florCount.player1||0,player2:session.florCount.player2||0},expected);
+  assert.deepEqual(T.publicTable({status:'settled',players:{},stake:1,revision:1,session}).florCount,session.florCount);
+ }
 });

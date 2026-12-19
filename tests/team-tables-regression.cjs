@@ -274,14 +274,13 @@ function seatSession(hands,extra={}){
  const s={code:'X',hands:structuredClone(hands),originals:structuredClone(hands),truth:{},room:{mode:'2v2',status:'started',targetPoints:30,players,scores:{player1:0,player2:0},handNumber:1,trickNo:1,playedCount:0,tricks:[],trickCards:[],feed:[],trucoLevel:1,flors:{},timeoutCounts:{},mano:'player1',dealer:'player4',turn:'player1',muestra,playedBy:{},folded:{},envidoClosed:false,...extra}};
  const {envido}=require('../functions/team-referee.cjs');for(const p of SEATS)s.truth[p]=envido(hands[p],muestra);return s;
 }
-test('2v2: the last of a trick going to the deck with a raise to answer closes the trick; nobody plays twice',()=>{
+test('2v2: the pie going to the deck with a raise to answer takes the partner too and ends the hand',()=>{
  const s=seatSession({player1:[card('♠',4),card('♥',5),card('♣',6)],player2:[card('♣',4),card('♥',7),card('♠',12)],player3:[card('♠',5),card('♣',5),card('♥',12)],player4:[card('♠',3),card('♥',3),card('♣',3)]});
  let now=1000;const act2=(p,c)=>createTeamReferee(s,{now:now+=10}).action(p,c);
  act2('player1',{kind:'play',cardId:'espada-4'});act2('player2',{kind:'play',cardId:'basto-4'});act2('player3',{kind:'play',cardId:'espada-5'});
  act2('player4',{kind:'call',value:'truco'});act2('player3',{kind:'call',value:'raise'});act2('player4',{kind:'fold'});
- assert.deepEqual(s.room.tricks[0].cards.map(c=>c.playerId),['player1','player2','player3']);
- createTeamReferee(s,{now:now+=3000}).advance();
- assert.equal(s.room.trickNo,2);assert.equal(s.room.pendingBet.responder,'player2');
+ assert.equal(s.room.folded.player4,true);assert.equal(s.room.folded.player2,true);
+ assert.equal(s.room.pendingNextHand.winner,'player1');assert.equal(s.room.pendingNextHand.foldPoints,2);
 });
 test('2v2: envido rules — no envido after an accepted truco, any number of envidos, then only real envidos, then falta',()=>{
  const hands={player1:[card('♠',4),card('♥',5),card('♣',6)],player2:[card('♣',4),card('♥',7),card('♠',12)],player3:[card('♠',5),card('♣',5),card('♥',12)],player4:[card('♠',3),card('♥',3),card('♣',3)]};
@@ -337,13 +336,13 @@ test('The flor raise goes back to the pie of the team that sang, when the pie ho
  l=act(l,'a',{kind:'tick'},1000);l=waitFlors(l);let r=l.matches.m1.session.room;assert.equal(r.flors.player3,true);assert.equal(r.flors.player2,undefined);
  l=act(l,'b',{kind:'call',value:'raise-conflor'},5000);assert.equal(l.matches.m1.session.room.pendingBet.responder,'player3');
 });
-test('When the pie goes to the deck, the partner who stays answers every call of that hand',()=>{
+test('When the pie goes to the deck the partner goes too; when the partner goes, the pie answers every call',()=>{
  let l=started();const s=l.matches.m1.session,R=()=>l.matches.m1.session.room;s.hands={player1:[card('♣',4),card('♥',5),card('♣',6)],player2:[card('♣',5),card('♥',6),card('♠',7)],player3:[card('♠',4),card('♥',4),card('♠',6)],player4:[card('♠',5),card('♥',7),card('♣',7)]};s.originals=structuredClone(s.hands);
  l=act(l,'a',{kind:'play',cardId:'basto-4'},1000);l=act(l,'b',{kind:'call',value:'truco'},1001);assert.equal(R().pendingBet.responder,'player3');
- l=act(l,'c',{kind:'fold'},1002);assert.equal(R().pendingBet.responder,'player1');l=act(l,'a',{kind:'call',value:'yes'},1003);assert.equal(R().trucoLevel,2);
- // A new call after the pie left also goes to the partner who stayed.
+ l=act(l,'c',{kind:'fold'},1002);assert.equal(R().folded.player1,true);assert.equal(R().folded.player3,true);assert.equal(R().pendingNextHand.winner,'player2');
+ // The partner (not the pie) going to the deck leaves the pie playing, and the pie answers the calls.
  l=started();Object.assign(l.matches.m1.session,{hands:structuredClone(s.hands),originals:structuredClone(s.hands)});
- l=act(l,'c',{kind:'fold'},1000);l=act(l,'a',{kind:'play',cardId:'basto-4'},1001);l=act(l,'b',{kind:'call',value:'truco'},1002);assert.equal(R().pendingBet.responder,'player1');
+ l=act(l,'a',{kind:'fold'},1000);assert.equal(R().folded.player3,undefined);l=act(l,'b',{kind:'call',value:'truco'},1001);assert.equal(R().pendingBet.responder,'player3');
 });
 test('A bot partner goes to the deck with the person who goes to the deck',()=>{
  let l=started();const r=l.matches.m1.session.room;r.players.player3={...r.players.player3,uid:'bot:player3',name:'Bot',bot:true};
@@ -430,4 +429,25 @@ test('2v2: with a partner holding an unsung flower there is no envido for that s
  s.hands.player3=[card('♣',4),card('♣',5),card('♣',7)];s.originals.player3=structuredClone(s.hands.player3);
  assert.throws(()=>act(l,'a',{kind:'call',value:'envido'},1000),/compañero tiene flor/);
  assert.throws(()=>act(l,'a',{kind:'call',value:'real'},1000),/compañero tiene flor/);
+});
+test('Both partners sing flor with no rival flower: the end of the hand shows both flowers',()=>{
+ let l=started(),s=l.matches.m1.session;s.room.envidoClosed=false;
+ Object.assign(s.hands,{player1:[card('♦',2),card('♠',7),card('♠',1)],player2:[card('♣',4),card('♥',5),card('♠',12)],player3:[card('♦',4),card('♥',7),card('♥',1)],player4:[card('♣',3),card('♥',6),card('♠',11)]});
+ s.originals=structuredClone(s.hands);
+ // Player 1's flower is sung on their turn and the partner's follows a moment later.
+ l=act(l,'a',{kind:'tick'},1000,'t0');l=waitFlors(l,1000);l=act(l,'a',{kind:'play',cardId:'espada-7'},3000);l=act(l,'b',{kind:'play',cardId:'basto-4'},3001);l=act(l,'c',{kind:'play',cardId:'copa-7'},3002);l=waitFlors(l,3002);
+ let r=l.matches.m1.session.room;assert.equal(r.flors.player1,true);assert.equal(r.flors.player3,true);assert.equal(r.scores.player1,6);
+ l=act(l,'d',{kind:'fold'},9000);l=act(l,'a',{kind:'tick'},12500,'end');r=l.matches.m1.session.room;
+ assert.deepEqual(r.endReveal.groups.filter(g=>/^FLOR/.test(g.label)).map(g=>g.player).sort(),['player1','player3']);
+});
+test('An envido answered at once by a flor keeps the envido to show it a second over its caller',()=>{
+ const deal=()=>{const l=started(),s=l.matches.m1.session;s.room.envidoClosed=false;
+  Object.assign(s.hands,{player1:[card('♣',4),card('♥',5),card('♠',12)],player2:[card('♦',2),card('♠',7),card('♠',1)],player3:[card('♣',3),card('♥',6),card('♠',11)],player4:[card('♣',5),card('♥',7),card('♠',10)]});
+  s.originals=structuredClone(s.hands);return act(l,'a',{kind:'call',value:'real'},1000);};
+ // The holder sings at once: the real envido is kept with the flor.
+ let l=act(deal(),'b',{kind:'call',value:'flor'},1300),r=l.matches.m1.session.room;
+ assert.equal(r.callNotice.text,'Flor');assert.equal(r.callNotice.from,'player2');assert.deepEqual(r.callNotice.before,{from:'player1',text:'Real envido',spoken:'Real envido'});
+ // Sung by itself a second later: the real envido was already shown, nothing is kept.
+ l=act(deal(),'a',{kind:'tick'},2100,'t2');r=l.matches.m1.session.room;
+ assert.equal(r.callNotice.text,'Flor');assert.equal(r.callNotice.before,undefined);
 });

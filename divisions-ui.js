@@ -6,7 +6,7 @@
 // - shields and cups of any player for the notebook, the friend card and Mis estadísticas.
 // The strip: square n is "if you win n": red goes down, yellow stays, green goes up, gold with a cup is champion.
 // The squares already won are framed in white.
-import {DIVISIONS,DIVISION_COLORS,SEASON_GAMES,DIVISION_LEVEL,RIVAL_GAMES,divisionState,winsOf,stripZone,cupCount,rivalFull} from './divisions.js?v=20261211-niv6';
+import {DIVISIONS,DIVISION_COLORS,SEASON_GAMES,DIVISION_LEVEL,RIVAL_GAMES,divisionState,winsOf,stripZone,cupCount,rivalFull} from './divisions.js?v=20261218-definida';
 import {levelFor} from './levels.js?v=20261211-niv6';
 
 const CUP_PATH='M18 6h28v6h8v6a10 10 0 0 1-10 10h-1a13 13 0 0 1-9 7v7h8v6H22v-6h8v-7a13 13 0 0 1-9-7h-1A10 10 0 0 1 10 18v-6h8Zm-2 12a4 4 0 0 0 2 3.5V18Zm30 0v3.5a4 4 0 0 0 2-3.5Z';
@@ -100,7 +100,7 @@ export function installDivisions({$,document,services,getState,myLevel=()=>0,pla
   const top=champ?`<div class="dv-tag gold">🏆 CAMPEÓN</div>${cupSvg('dv-cup big')}<h2>¡Campeón de la<br>Divisional 1!</h2><p>Ganaste ${ev.wins} de ${played} · tu ${cups}.ª copa</p>
     <div class="dv-share"><button type="button" data-share>📤 Compartir</button><button type="button" data-download>⬇ Descargar</button></div>`
    :kept?`<div class="dv-tag stay">● TE MANTENÉS</div><div class="dv-arrow">${shieldHtml(ev.to,'xl')}</div>
-    <h2>Seguís en la<br>Divisional ${ev.to}</h2><p>Ganaste ${ev.wins} de ${played}. ¡Arranca una nueva temporada!</p>`
+    <h2>Seguís en la<br>Divisional ${ev.to}</h2><p>Ganaste ${ev.wins} de ${played}.${ev.games<SEASON_GAMES?` Ya no podías ${ev.to===1?'salir campeón':'subir'}${ev.to===10?'':' ni bajar'}, así que la temporada terminó antes.`:''} ¡Arranca una nueva temporada!</p>`
    :`<div class="dv-tag ${up?'up':'down'}">${up?'▲ ASCENSO':'▼ DESCENSO'}</div><div class="dv-arrow">${up?`${shieldHtml(ev.from,'lg')}<span>→</span>${shieldHtml(ev.to,'xl')}`:`${shieldHtml(ev.to,'xl')}<span>←</span>${shieldHtml(ev.from,'lg')}`}</div>
     <h2>${up?`¡Subiste a la<br>Divisional ${ev.to}!`:`Bajaste a la<br>Divisional ${ev.to}`}</h2><p>Ganaste ${ev.wins} de ${played}.${up?'':' ¡A recuperarla!'}</p>`;
   const [stay,goUp]=DIVISIONS[ev.to];

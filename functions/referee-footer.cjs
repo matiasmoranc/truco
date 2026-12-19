@@ -1,4 +1,4 @@
-function save(){session.hands=state.localHands;session.originals=state.localOriginalHands;session.truth=state.localTruth;return session;}
+function save(){session.hands=state.localHands;session.originals=state.localOriginalHands;session.truth=state.localTruth;if(state.localFlorCount){session.florCount=state.localFlorCount;session.florRun=state.localFlorRun;}return session;}
 function clock(){const key=turnClockKey();if(!key){state.room.turnClock=null;return;}if(state.room.turnClock?.key!==key)state.room.turnClock={key,startedAt:Math.max(now,Number(state.room.introUntil)||0)};}
 function advance(sing=true){const room=state.room;
  if(room.status==='drawing')start();

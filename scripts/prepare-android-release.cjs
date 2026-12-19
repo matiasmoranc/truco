@@ -25,13 +25,24 @@ import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
 // Voice calls: WebRTC audio goes to the earpiece, like a phone call. This moves it to the
-// loudspeaker while a call is on, unless headphones or Bluetooth are in use.
+// loudspeaker while a call is on, unless headphones or Bluetooth are in use. Some phones move the
+// audio back to the earpiece when the call audio starts, so on Android 12+ the route is watched
+// and put back on the loudspeaker while the call lasts.
 @CapacitorPlugin(name = "TrucoAudio")
 public class TrucoAudioPlugin extends Plugin {
+    private boolean wanted = false;
+    private Object listener = null;
+
     @PluginMethod
     public void speaker(PluginCall call) {
         boolean on = Boolean.TRUE.equals(call.getBoolean("on", false));
-        getActivity().runOnUiThread(() -> { route(on); call.resolve(); });
+        getActivity().runOnUiThread(() -> { wanted = on; route(on); call.resolve(); });
+    }
+
+    private boolean external(int type) {
+        return type == AudioDeviceInfo.TYPE_WIRED_HEADSET || type == AudioDeviceInfo.TYPE_WIRED_HEADPHONES
+            || type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO || type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP
+            || type == AudioDeviceInfo.TYPE_USB_HEADSET || (Build.VERSION.SDK_INT >= 31 && type == AudioDeviceInfo.TYPE_BLE_HEADSET);
     }
 
     private void route(boolean on) {
@@ -39,14 +50,31 @@ public class TrucoAudioPlugin extends Plugin {
         if (audio == null) return;
         try {
             if (Build.VERSION.SDK_INT >= 31) {
-                if (!on) { audio.clearCommunicationDevice(); return; }
+                if (!on) {
+                    if (listener != null) { audio.removeOnCommunicationDeviceChangedListener((AudioManager.OnCommunicationDeviceChangedListener) listener); listener = null; }
+                    audio.clearCommunicationDevice();
+                    return;
+                }
+                if (audio.getMode() != AudioManager.MODE_IN_COMMUNICATION) audio.setMode(AudioManager.MODE_IN_COMMUNICATION);
+                if (listener == null) {
+                    AudioManager.OnCommunicationDeviceChangedListener watch = device -> {
+                        if (wanted && device != null && device.getType() == AudioDeviceInfo.TYPE_BUILTIN_EARPIECE) route(true);
+                    };
+                    audio.addOnCommunicationDeviceChangedListener(getContext().getMainExecutor(), watch);
+                    listener = watch;
+                }
                 AudioDeviceInfo current = audio.getCommunicationDevice();
-                if (current != null && current.getType() != AudioDeviceInfo.TYPE_BUILTIN_EARPIECE && current.getType() != AudioDeviceInfo.TYPE_BUILTIN_SPEAKER) return;
+                if (current != null && external(current.getType())) return;
+                for (AudioDeviceInfo device : audio.getAvailableCommunicationDevices()) {
+                    if (external(device.getType())) return;
+                }
                 for (AudioDeviceInfo device : audio.getAvailableCommunicationDevices()) {
                     if (device.getType() == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER) { audio.setCommunicationDevice(device); return; }
                 }
             } else {
                 if (on && (audio.isWiredHeadsetOn() || audio.isBluetoothScoOn() || audio.isBluetoothA2dpOn())) return;
+                // Older Android only moves call audio to the loudspeaker in communication mode.
+                if (on && audio.getMode() != AudioManager.MODE_IN_COMMUNICATION) audio.setMode(AudioManager.MODE_IN_COMMUNICATION);
                 audio.setSpeakerphoneOn(on);
             }
         } catch (RuntimeException ignored) {
@@ -71,7 +99,7 @@ function prepareAndroidRelease(root,env=process.env){
  if(!source.includes('com.matiasmoranc.truco'))throw new Error('El proyecto Android tiene otro identificador.');
  const marker="apply from: 'truco-release.gradle'";
  if(!source.includes(marker))source+='\n'+marker+'\n';
- const config=`// Generated without embedding signing secrets.\nandroid {\n    defaultConfig {\n        versionCode Integer.parseInt(System.getenv('ANDROID_VERSION_CODE'))\n        versionName '1.0.22'\n    }\n    signingConfigs {\n        release {\n            storeFile file(System.getenv('CM_KEYSTORE_PATH'))\n            storePassword System.getenv('CM_KEYSTORE_PASSWORD')\n            keyAlias System.getenv('CM_KEY_ALIAS')\n            keyPassword System.getenv('CM_KEY_PASSWORD')\n        }\n    }\n    buildTypes {\n        release {\n            signingConfig signingConfigs.release\n        }\n    }\n}\nif (rootProject.ext.targetSdkVersion < 36 || rootProject.ext.compileSdkVersion < 36) {\n    throw new GradleException('Google Play requiere target/compile SDK 36 o superior para esta version.')\n}\n`;
+ const config=`// Generated without embedding signing secrets.\nandroid {\n    defaultConfig {\n        versionCode Integer.parseInt(System.getenv('ANDROID_VERSION_CODE'))\n        versionName '1.0.23'\n    }\n    signingConfigs {\n        release {\n            storeFile file(System.getenv('CM_KEYSTORE_PATH'))\n            storePassword System.getenv('CM_KEYSTORE_PASSWORD')\n            keyAlias System.getenv('CM_KEY_ALIAS')\n            keyPassword System.getenv('CM_KEY_PASSWORD')\n        }\n    }\n    buildTypes {\n        release {\n            signingConfig signingConfigs.release\n        }\n    }\n}\nif (rootProject.ext.targetSdkVersion < 36 || rootProject.ext.compileSdkVersion < 36) {\n    throw new GradleException('Google Play requiere target/compile SDK 36 o superior para esta version.')\n}\n`;
  // Voice calls at a table: the microphone (the WebView asks for it only when a call starts).
  const manifest=path.join(app,'src/main/AndroidManifest.xml');
  if(fs.existsSync(manifest)){

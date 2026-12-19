@@ -130,7 +130,10 @@ export function installTeamTable({$,getState,command,runAction,renderPlayerHand,
  function renderEnd(){const s=getState(),r=s.room;if(r?.mode!=='2v2')return;const visible=r.status==='complete'&&r.endReveal?.done;$('match-end').classList.toggle('hidden',!visible);if(!visible)return;
   const names=t=>TEAM_SEATS.filter(p=>playerTeam(p)===t).map(p=>seatName(r,p,s.playerId)).join(' + '),won=r.matchResult.winner;
   $('match-end-title').textContent=playerTeam(s.playerId)===won?'¡Ganó tu equipo!':'Ganó el equipo rival';$('match-end').querySelector('.match-end-panel').classList.toggle('is-win',playerTeam(s.playerId)===won);$('match-end').querySelector('.match-end-panel').classList.toggle('is-loss',playerTeam(s.playerId)!==won);if($('match-end-kicker'))$('match-end-kicker').textContent='Partida terminada';
-  $('match-end-score').innerHTML=['player1','player2'].map(t=>`<div class="${won===t?'match-score-winner':''}"><strong>${r.scores[t]}</strong><span class="match-score-name">${safe(names(t))}</span></div>`).join('<b>–</b>');
+  // Flowers each team was dealt in the match (both partners together).
+  const flowers=t=>TEAM_SEATS.filter(p=>playerTeam(p)===t).reduce((n,p)=>n+(Number(r.florCount?.[p])||0),0);
+  const florRow=t=>{const n=flowers(t);return `<span class="match-flores" role="img" aria-label="${n?n+(n===1?' flor':' flores'):'Sin flor'}">${!n?'<em>Sin flor</em>':n>5?FLOR_ICON+'<em>× '+n+'</em>':FLOR_ICON.repeat(n)}</span>`;};
+  $('match-end-score').innerHTML=['player1','player2'].map(t=>`<div class="${won===t?'match-score-winner':''}"><strong>${r.scores[t]}</strong><span class="match-score-name">${safe(names(t))}</span>${r.florCount?florRow(t):''}</div>`).join('<b>–</b>');
   // Without stake there is nothing to pay: the winners add points to their level.
   const paid=Number(r.creditMatch?.stake)>0;$('match-session-score').textContent=paid?(r.creditResult?'Cada ganador recibe '+r.creditResult.payout+' créditos.':'Confirmando los créditos…'):'';$('match-session-score').classList.toggle('hidden',!paid);
   const votes=r.rematch?.status==='pending'?r.rematch.votes||{}:{};const voted=!!votes[s.playerId];
@@ -172,10 +175,13 @@ export function installTeamTable({$,getState,command,runAction,renderPlayerHand,
   }
   clearTimeout(noticeTimer);
   const notices=[r.callNotice,r.teamSignal].filter(n=>visibleTeamNotice(n,r,gameTime())&&n.text!=='Se reparte');
-  for(const n of notices){const speech=$('team-seat-'+n.from)?.querySelector('.team-speech');if(speech){speech.textContent=n.spoken||n.text;speech.classList.remove('hidden');}if(n===r.callNotice&&noticeKey!==n.id){noticeKey=n.id;speakCall(n.spoken||'');}}
+  // An envido answered at once by a flor: the envido stays a second over its caller and is said first.
+  const before=notices.includes(r.callNotice)&&r.callNotice.before&&gameTime()-r.callNotice.time<1000?r.callNotice.before:null;
+  for(const n of notices){const speech=$('team-seat-'+n.from)?.querySelector('.team-speech');if(speech){speech.textContent=n.spoken||n.text;speech.classList.remove('hidden');}if(n===r.callNotice&&noticeKey!==n.id){noticeKey=n.id;if(before){speakCall(before.spoken||before.text,before.from);const later=n.spoken||'',from=n.from;setTimeout(()=>speakCall(later,from),1000);}else speakCall(n.spoken||'',n.from);}}
   // All flowers are announced together: everyone who has one says "Flor", not only who sang it first.
   if(notices.some(n=>n===r.callNotice&&n.text==='Flor'))for(const q of Object.keys(r.flors||{})){const speech=$('team-seat-'+q)?.querySelector('.team-speech');if(speech){speech.textContent='Flor';speech.classList.remove('hidden');}}
-  if(notices.length)noticeTimer=setTimeout(()=>{if(getState().room?.mode==='2v2')render();},Math.max(1,Math.min(...notices.map(n=>n.time+5000-gameTime()))));
+  if(before){const speech=$('team-seat-'+before.from)?.querySelector('.team-speech');if(speech){speech.textContent=before.spoken||before.text;speech.classList.remove('hidden');}}
+  if(notices.length)noticeTimer=setTimeout(()=>{if(getState().room?.mode==='2v2')render();},Math.max(1,Math.min(...notices.map(n=>n.time+5000-gameTime()),...(before?[r.callNotice.time+1000-gameTime()]:[]))));
   const drawing=r.status==='drawing';game.classList.toggle('drawing-mode',drawing);game.classList.toggle('reveal-mode',r.status==='revealing');$('opening-draw').classList.add('hidden');
   // A partner's flower is about to be sung: nobody can play, call or answer until it is.
   const florWait=Number(r.florWaitUntil)-gameTime();clearTimeout(florWaitTimer);if(florWait>0)florWaitTimer=setTimeout(()=>{if(getState().room?.mode==='2v2')render();},florWait+50);

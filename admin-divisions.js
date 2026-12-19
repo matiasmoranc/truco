@@ -1,6 +1,6 @@
 // The administrator panel's Divisionales tab: how many players are in each divisional, how their seasons
 // are going and how the last seasons ended, to see if the wins each divisional asks for are right.
-import {DIVISIONS,SEASON_GAMES,divisionState,winsOf} from './divisions.js?v=20261211-niv6';
+import {DIVISIONS,SEASON_GAMES,divisionState,winsOf} from './divisions.js?v=20261218-definida';
 import {shieldHtml} from './divisions-ui.js?v=20261214-copas';
 import {levelFor} from './levels.js?v=20261211-niv6';
 
@@ -35,7 +35,8 @@ export function installDivisionsTab({root,call,hideTest=()=>true}){
   function outlook(p){
     const [stay,up]=DIVISIONS[p.div],w=winsOf(p.games),left=SEASON_GAMES-p.games.length;
     const zone=w<stay?'d':'s',needStay=Math.max(0,stay-w),needUp=up-w;
-    const text=(needStay?`Le faltan ${needStay} p/quedarse · `:'Ya se queda · ')+`${needUp} p/${p.div===1?'campeón':'subir'} (quedan ${left})`;
+    const games=n=>n+(n===1?' partido':' partidos');
+    const text=(needStay?`Le faltan ${needStay} para quedarse · `:'Ya se queda · ')+`${needUp} para ${p.div===1?'campeón':'subir'} en ${games(left)}`;
     return {zone,text};
   }
   function players(){

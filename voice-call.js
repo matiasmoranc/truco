@@ -63,14 +63,15 @@ export function installVoiceCall({button,live,context,toast,setSound,onEnd=()=>{
     const speaker=globalThis.trucoNative?.callSpeaker;
     if(!speaker)return;
     const set=()=>{try{speaker(on);}catch{}};
-    set();if(on)setTimeout(()=>{if(stream)set();},800);
+    // Asked again while the call settles: some phones move the audio back to the earpiece when it starts.
+    set();if(on)for(const ms of [800,2500,6000])setTimeout(()=>{if(stream&&inCall())set();},ms);
   }
 
   // ---- Peers (each pair: the smaller uid sends the offer) ----
   function closePeer(uid){
     const peer=peers.get(uid);if(!peer)return;
     clearTimeout(peer.retry);try{peer.pc.close();}catch{}
-    if(peer.audio){peer.audio.srcObject=null;peer.audio.remove();}
+    clearTimeout(peer.statsTimer);if(peer.audio){peer.audio.srcObject=null;peer.audio.remove();}
     peers.delete(uid);
   }
   function newPeer(uid,id){
@@ -83,14 +84,34 @@ export function installVoiceCall({button,live,context,toast,setSound,onEnd=()=>{
       if(!peer.audio){peer.audio=document.createElement('audio');peer.audio.autoplay=true;peer.audio.setAttribute('playsinline','');peer.audio.className='voice-audio';document.body.append(peer.audio);}
       peer.audio.srcObject=event.streams[0]||new MediaStream([event.track]);
       peer.audio.play().catch(()=>{});
+      // Play the voice as soon as it arrives: a small buffer instead of the browser growing it on bad networks.
+      try{if('jitterBufferTarget' in event.receiver)event.receiver.jitterBufferTarget=0;}catch{}
+      try{if('playoutDelayHint' in event.receiver)event.receiver.playoutDelayHint=0;}catch{}
       loudspeaker(true);
     };
     pc.onconnectionstatechange=()=>{
       if(peers.get(uid)!==peer)return;
-      if(pc.connectionState==='connected'){peer.tries=0;return;}
+      if(pc.connectionState==='connected'){peer.tries=0;loudspeaker(true);clearTimeout(peer.statsTimer);peer.statsTimer=setTimeout(()=>report(uid,peer),12000);return;}
       if(pc.connectionState==='failed')reconnect(uid,peer);
     };
     return peer;
+  }
+  // How the audio travels (direct or through the relay server), its round trip and the receive buffer,
+  // sent once per connection so delays can be looked into. No audio or personal data is sent.
+  async function report(uid,peer){
+    if(peers.get(uid)!==peer||!call)return;
+    try{
+      const stats=await peer.pc.getStats(),byId=new Map();stats.forEach(r=>byId.set(r.id,r));
+      let pair=null,inbound=null;
+      stats.forEach(r=>{if(r.type==='transport'&&r.selectedCandidatePairId)pair=byId.get(r.selectedCandidatePairId);if(r.type==='inbound-rtp'&&r.kind==='audio')inbound=r;});
+      if(!pair)stats.forEach(r=>{if(r.type==='candidate-pair'&&r.nominated&&r.state==='succeeded')pair=r;});
+      const local=pair&&byId.get(pair.localCandidateId),remote=pair&&byId.get(pair.remoteCandidateId);
+      const ms=v=>v==null?null:Math.round(v*1000);
+      const data={rtt:ms(pair?.currentRoundTripTime),local:local?.candidateType||null,remote:remote?.candidateType||null,protocol:local?.protocol||null,
+        buffer:inbound?.jitterBufferEmittedCount?Math.round(inbound.jitterBufferDelay/inbound.jitterBufferEmittedCount*1000):null,jitter:ms(inbound?.jitter),
+        lost:inbound?.packetsLost??null,received:inbound?.packetsReceived??null,app:!!globalThis.trucoNative,ua:navigator.userAgent.slice(0,160)};
+      await send({op:'stats',callId:call.id,data});
+    }catch{}
   }
   function reconnect(uid,peer){
     if(!inCall()||call.status!=='active')return;

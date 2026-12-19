@@ -50,3 +50,7 @@ new_sqlite_classes = ["Bank"]
 [[migrations]]
 tag = "v3"
 new_sqlite_classes = ["Bar"]
+
+# Worker logs kept in the Cloudflare dashboard (voice call stats, errors).
+[observability]
+enabled = true

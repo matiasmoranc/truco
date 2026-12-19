@@ -36,7 +36,9 @@ function createTeamReferee(s,{now=Date.now(),deckFactory=deck}={}){
  // Recount every envido from the dealt cards, so a hand saved with an older count cannot block the table.
  if(r.status==='started'&&r.muestra)for(const q of SEATS)if(s.originals[q])s.truth[q]=envido(s.originals[q],r.muestra);
  const feed=text=>{r.feed=[{text,time:now},...(r.feed||[])].slice(0,12);};
- const notice=(p,text)=>{r.callNotice={id:crypto.randomUUID(),from:p,text,spoken:text,time:now,handNumber:r.handNumber,trickNo:r.trickNo};};
+ // A flor sung right after an envido call (the same moment) keeps that call as "before": it is still shown a second over its caller.
+ const notice=(p,text)=>{const prev=r.callNotice,before=/flor/i.test(text)&&prev&&prev.from!==p&&/envido/i.test(prev.text||'')&&prev.handNumber===r.handNumber&&now-prev.time<1000?{from:prev.from,text:prev.text,spoken:prev.spoken}:null;
+  r.callNotice={id:crypto.randomUUID(),from:p,text,spoken:text,time:now,handNumber:r.handNumber,trickNo:r.trickNo,...(before?{before}:{})};};
  const active=p=>!r.folded?.[p];
  const members=t=>ordered(r.mano||'player1').filter(p=>team(p)===t&&active(p));
  // Once a flor is sung, the others who hold one sing it before the next card;
@@ -63,7 +65,8 @@ function createTeamReferee(s,{now=Date.now(),deckFactory=deck}={}){
  const pts=n=>Number(n)===1?'1 punto':n+' puntos',trucoName=l=>({1:'truco',2:'truco',3:'retruco',4:'vale cuatro'})[l]||'truco',envidoName=k=>({envido:'envido',real:'real envido',falta:'falta envido'})[k]||'envido';
  // The history records the points actually added (the score never passes the target), as in 1v1.
  function award(t,n,detail){const before=r.scores[t];r.scores[t]=Math.min(r.targetPoints,before+n);if(r.scores[t]>=r.targetPoints&&!r.firstToTarget)r.firstToTarget=t;r.handScoreEntries??=[];r.handScoreEntries.push({player:t,points:r.scores[t]-before,detail});feed(detail);}
- function evidence(){const groups=[];for(const p of r.florWinner?[r.florWinner]:Object.keys(r.flors||{}))groups.push({player:p,name:r.players[p].name,cards:s.originals[p],label:'FLOR'+(r.florCompared?' · '+florValue(s.originals[p],r.muestra):'')});
+ // The flowers whose points went to a team are all shown: the winner's and the sung ones of their partner.
+ function evidence(){const groups=[];for(const p of r.florWinner?ordered(r.mano||'player1').filter(q=>team(q)===team(r.florWinner)&&(q===r.florWinner||r.flors?.[q]!=null)):Object.keys(r.flors||{}))groups.push({player:p,name:r.players[p].name,cards:s.originals[p],label:'FLOR'+(r.florCompared?' · '+florValue(s.originals[p],r.muestra):'')});
   // Somebody who said wrong flor points: their flower and what they said.
   const fa=r.florAudit;if(fa?.liar&&r.players[fa.liar])groups.push({player:fa.liar,name:r.players[fa.liar].name,cards:s.originals[fa.liar],label:'DIJO MAL LOS PUNTOS DE LA FLOR: DIJO '+fa.reveals[fa.liar]+' Y TENÍA '+fa.liarTruth,liar:true});if(r.envidoAudit){const a=r.envidoAudit;
   // Somebody who lied: their cards and what they said, not the winner's (as in 1v1).
@@ -97,8 +100,16 @@ function createTeamReferee(s,{now=Date.now(),deckFactory=deck}={}){
  }
  function checkWin(){const t=['player1','player2'].find(t=>r.scores[t]>=r.targetPoints);if(t){finish(t,0,'Partida ganada.');return true;}return false;}
  function deal(dealer=r.dealer||'player4'){
-  const cards=deckFactory();r.dealer=dealer;r.mano=nextSeat(dealer);r.handNumber++;r.status='started';r.turn=r.mano;
+  // Same flower limits as 1 vs 1 (a 10: 2, a 20: 3, 30 and 40: 4, 50: 5, 60: 6; never 3 hands in a row):
+  // the deal stays random and is dealt again only when it breaks them.
+  const limit={10:2,20:3,30:4,40:4,50:5,60:6}[r.targetPoints]||Math.max(2,Math.round((Number(r.targetPoints)||30)/10));
+  const allowed=cards=>!s.florCount||!r.handNumber||SEATS.every((p,i)=>!flower(cards.slice(i*3,i*3+3),cards[12])||((s.florCount[p]||0)<limit&&(s.florRun?.[p]||0)<2));
+  let cards=deckFactory();for(let tries=0;tries<60&&!allowed(cards);tries++)cards=deckFactory();
+  r.dealer=dealer;r.mano=nextSeat(dealer);r.handNumber++;r.status='started';r.turn=r.mano;
   s.hands=Object.fromEntries(SEATS.map((p,i)=>[p,cards.slice(i*3,i*3+3)]));s.originals=structuredClone(s.hands);r.muestra=cards[12];s.truth=Object.fromEntries(SEATS.map(p=>[p,envido(s.hands[p],r.muestra)]));
+  // Flowers dealt to each seat in this match (sung or not): shown when it ends.
+  if(r.handNumber<=1){s.florCount={};s.florRun={};}
+  if(s.florCount){s.florRun??={};for(const p of SEATS){const had=flower(s.hands[p],r.muestra);if(had)s.florCount[p]=(s.florCount[p]||0)+1;s.florRun[p]=had?(s.florRun[p]||0)+1:0;}}
   Object.assign(r,{deckCount:27,trickNo:1,playedCount:0,tricks:[],trickCards:[],folded:{},playedBy:{},trucoLevel:1,lastTrucoTeam:null,pendingBet:null,pendingNextHand:null,resolvingTrick:false,resolutionEndsAt:null,florFollow:null,flors:{},florClosed:false,florSettled:false,florDeferred:null,florWinner:null,florCompared:false,florAudit:null,envidoClosed:false,envidoAudit:null,endReveal:null,handScoreEntries:[],resolvedTrickWinner:null});r.callNotice=null;r.teamSignal=null;feed('Nueva mano. Empieza '+r.players[r.mano].name+'.');
   // A flower is sung for its holder when their turn comes, as if they had pressed FLOR (never on another player's turn).
   autoFlor();
@@ -130,8 +141,10 @@ function createTeamReferee(s,{now=Date.now(),deckFactory=deck}={}){
   if(openTruco&&openTruco.callerTeam===t&&openTruco.stake>r.trucoLevel)r.trucoLevel=openTruco.stake;
   const points=florHolder?1:unopened?2:r.trucoLevel;
   r.pendingNextHand={id:'fold:'+crypto.randomUUID(),winner:w,foldPoints:points,endsAt:now+2000,reason:unopened&&!florHolder?'El otro equipo se fue al mazo antes de jugar o cantar: 2 puntos':'El otro equipo se fue al mazo: '+pts(points)+(r.trucoLevel>1?' del '+trucoName(r.trucoLevel):'')};r.pendingBet=null;r.turn=null;}else if(r.pendingBet?.revealTurn===p){declare(p,0,true);}else if(r.pendingBet?.responder===p){r.pendingBet.responder=responder(t,r.pendingBet.type==='flor');if(!r.pendingBet.responder)resolveSide(false);}else if(r.turn===p){r.turn=nextActive(p);completeTrick();}if(r.turn===p){r.turn=nextActive(p);completeTrick();}}
- // A bot whose partner, a person, goes to the deck goes too, right away.
- function followToDeck(p){const mate=SEATS.find(q=>q!==p&&team(q)===team(p));if(r.status==='started'&&!r.pendingNextHand&&active(mate)&&!isBot(p)&&isBot(mate))fold(mate);}
+ // When the pie (the last of the team to play this hand) goes to the deck, the partner goes too. A bot whose
+ // partner, a person, goes to the deck also goes, right away. A partner who is not the pie leaving changes nothing.
+ function followToDeck(p){const mate=SEATS.find(q=>q!==p&&team(q)===team(p));if(r.status!=='started'||r.pendingNextHand||!active(mate))return;
+  const pie=ordered(r.mano||'player1').filter(q=>team(q)===team(p)).at(-1);if(p===pie||(!isBot(p)&&isBot(mate)))fold(mate);}
  const isBot=q=>/^(bot:|house_)/.test(String(r.players?.[q]?.uid||''));
  function nextActive(p){for(let i=0;i<4;i++){p=nextSeat(p);if(active(p))return p;}return null;}
  function completeTrick(){const cards=r.trickCards||[];if(!SEATS.filter(active).every(p=>cards.some(c=>c.playerId===p)))return;

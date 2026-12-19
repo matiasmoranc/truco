@@ -36,6 +36,7 @@ test('Notificaciones: platform, level, games, divisional, version and test-accou
  assert.deepEqual(pick({}),[ios,android],'test accounts are left out by default');
  assert.deepEqual(pick({test:'only'}),[tester]);
  assert.equal(pick({test:'include'}).length,3);
+ assert.deepEqual(pick({test:'include',levelMin:6}),[ios,tester],'included test accounts skip the other filters');
 });
 
 test('Notificaciones: whoever turned reminders off, or got one lately, is left out and counted apart',()=>{
@@ -133,4 +134,15 @@ test('Notificaciones: the admin has the tab, wired to adminPush',()=>{
  assert.match(html,/data-tab="push"/);assert.match(html,/<section id="push" hidden><\/section>/);
  assert.match(js,/installNotifications\(\{root:\$\('push'\)/);assert.match(js,/'adminPush'/);
  assert.match(fs.readFileSync(path.join(__dirname,'../functions/index.cjs'),'utf8'),/exports\.adminPush=onCall/);
+});
+
+test('Notificaciones: requests that arrive together load the players once (the function ran out of memory)',async()=>{
+ let loads=0,now=NOW;
+ const db={ref:()=>({get:async()=>({val:()=>null})})};
+ const svc=P.createPushCampaigns({db,getAuth:()=>({getUsers:async()=>({users:[]})}),getMessaging:()=>({}),readLedger:async()=>{loads++;await new Promise(r=>setTimeout(r,20));return {};},lastPlayed:()=>({}),finishedTables:()=>({}),clock:()=>now});
+ await Promise.all([svc.handle('A',{action:'options'}),svc.handle('A',{action:'preview',filters:{}}),svc.handle('A',{action:'preview',filters:{platform:'ios'}})]);
+ assert.equal(loads,1);
+ await svc.handle('A',{action:'preview',filters:{}});assert.equal(loads,1,'reused within a minute');
+ now+=61000;await svc.handle('A',{action:'preview',filters:{}});assert.equal(loads,2,'reloaded after a minute');
+ assert.match(fs.readFileSync(path.join(__dirname,'../functions/index.cjs'),'utf8'),/exports\.adminPush=onCall\(\{[^}]*memory:'1GiB'/);
 });
