@@ -10,25 +10,35 @@
 // the count starts again when the player changes divisional.
 export const SEASON_GAMES=10,FIRST_DIVISION=10,DIVISION_LEVEL=6,RIVAL_GAMES=2;
 // [wins to stay, wins to go up] per divisional (Divisional 10 cannot go down; in 1, "up" is champion).
+// These are the rules from before the administrator could change them: DO NOT edit them. Changes are made in the panel
+// (Divisionales → Cambiar reglas) and live in the database (divisionRules). A season keeps the rules it began with
+// (need, written with its first game); the ones already going without need finish with these.
 export const DIVISIONS={10:[0,2],9:[2,3],8:[3,4],7:[3,4],6:[3,4],5:[3,5],4:[4,6],3:[4,7],2:[5,8],1:[6,9]};
 export const DIVISION_COLORS={10:'#8a8f8c',9:'#8a8f8c',8:'#b07a4a',7:'#b07a4a',6:'#c9ccd0',5:'#c9ccd0',4:'#e8c983',3:'#e8c983',2:'#7fd6e8',1:'#f0b4ff'};
 
 const clampDiv=n=>{const d=Math.round(Number(n));return d>=1&&d<=10?d:FIRST_DIVISION;};
+// The rules in use: what the administrator saved in divisionRules ({d1:[stay,up],…,d10:[0,up],at}), or DIVISIONS for whatever is missing.
+const validNeed=(div,n)=>!!n&&typeof n==='object'&&Number.isInteger(n[0])&&Number.isInteger(n[1])&&n[1]<=SEASON_GAMES&&(div===FIRST_DIVISION?n[0]===0:n[0]>=1)&&n[0]<n[1];
+export function cleanRules(raw){
+ return Object.fromEntries(Array.from({length:FIRST_DIVISION},(_,i)=>i+1).map(d=>[d,validNeed(d,raw?.['d'+d])?[raw['d'+d][0],raw['d'+d][1]]:[...DIVISIONS[d]]]));
+}
 // The stored record, with defaults: div, games ('w'/'l' of this season), cups ({at: {at,wins}}), best,
-// rivals ({uid: games counted against that person in this divisional}).
-export function divisionState(raw){
+// rivals ({uid: games counted against that person in this divisional}), need ([stay,up] of this season: the ones it
+// began with, or today's rules when it has no games yet).
+export function divisionState(raw,rules=DIVISIONS){
  const r=raw&&typeof raw==='object'?raw:{};
  const games=typeof r.games==='string'?r.games.replace(/[^wl]/g,'').slice(0,SEASON_GAMES):'';
  const div=clampDiv(r.div);
  const rivals=r.rivals&&typeof r.rivals==='object'?r.rivals:{};
  // A season saved before the early close that has nothing left to play for already starts the next one.
- const settled=games.length>0&&games.length<SEASON_GAMES&&seasonSettled(div,games);
- return {div,games:settled?'':games,rivals,cups:r.cups&&typeof r.cups==='object'?r.cups:{},best:Math.min(div,clampDiv(r.best??div)),season:(Number(r.season)||1)+(settled?1:0),event:r.event||null};
+ const own=validNeed(div,r.need)?[r.need[0],r.need[1]]:DIVISIONS[div];
+ const settled=games.length>0&&games.length<SEASON_GAMES&&seasonSettled(div,games,own);
+ return {div,games:settled?'':games,need:[...(games&&!settled?own:rules[div])],rivals,cups:r.cups&&typeof r.cups==='object'?r.cups:{},best:Math.min(div,clampDiv(r.best??div)),season:(Number(r.season)||1)+(settled?1:0),event:r.event||null};
 }
 export const winsOf=games=>(String(games||'').match(/w/g)||[]).length;
 // Nothing left to play for in this season: it already stays and can no longer go up or be champion.
-export function seasonSettled(div,games){
- const [stay,up]=DIVISIONS[clampDiv(div)],wins=winsOf(games),left=SEASON_GAMES-String(games||'').length;
+export function seasonSettled(div,games,need=DIVISIONS[clampDiv(div)]){
+ const [stay,up]=need,wins=winsOf(games),left=SEASON_GAMES-String(games||'').length;
  return wins>=stay&&wins+left<up;
 }
 export const cupCount=state=>Object.keys(state?.cups||{}).length;
@@ -36,28 +46,29 @@ export const cupCount=state=>Object.keys(state?.cups||{}).length;
 export const rivalFull=(raw,rival)=>!!rival&&(Number(divisionState(raw).rivals[rival])||0)>=RIVAL_GAMES;
 
 // Square n of the strip (1..10, "if you win n"): 'd' goes down, 's' stays, 'u' goes up, 'c' champion.
-export function stripZone(div,n){
- const [stay,up]=DIVISIONS[clampDiv(div)];
+export function stripZone(div,n,need=DIVISIONS[clampDiv(div)]){
+ const [stay,up]=need;
  return n<stay?'d':n<up?'s':div===1?'c':'u';
 }
 
 // One finished game against rival. Returns the new record (undefined: it does not count, the rival
 // already had its RIVAL_GAMES here); event says what happened at that game
-// ({kind:'up'|'down'|'champ'|'end', from, to, wins, games, at}) or stays the previous one.
-export function applyResult(raw,won,now=Date.now(),rival=null){
+// ({kind:'up'|'down'|'champ'|'end', from, to, wins, games, need, at}) or stays the previous one.
+// rules: today's (cleanRules); only a season that starts with this game takes them.
+export function applyResult(raw,won,now=Date.now(),rival=null,rules=DIVISIONS){
  if(rivalFull(raw,rival))return undefined;
- const s=divisionState(raw),games=s.games+(won?'w':'l'),wins=winsOf(games),played=games.length;
+ const s=divisionState(raw,rules),games=s.games+(won?'w':'l'),wins=winsOf(games),played=games.length;
  const rivals=rival?{...s.rivals,[rival]:(Number(s.rivals[rival])||0)+1}:s.rivals;
- const [stay,up]=DIVISIONS[s.div],base={...s,games,rivals,updatedAt:now};
- // A new divisional starts the count against each person again.
- const next=(kind,to,extra={})=>({...base,...extra,div:to,best:Math.min(s.best,to),games:'',season:s.season+1,...(to!==s.div?{rivals:{}}:{}),
-  event:{kind,from:s.div,to,wins,games:played,at:now}});
+ const [stay,up]=s.need,base={...s,games,rivals,updatedAt:now},{need,...closed}=base;
+ // A new divisional starts the count against each person again. The next season takes its rules with its first game.
+ const next=(kind,to,extra={})=>({...closed,...extra,div:to,best:Math.min(s.best,to),games:'',season:s.season+1,...(to!==s.div?{rivals:{}}:{}),
+  event:{kind,from:s.div,to,wins,games:played,need,at:now}});
  if(wins>=up){
   if(s.div===1)return next('champ',1,{cups:{...s.cups,[now]:{at:now,wins,games:played}}});
   return next('up',s.div-1);
  }
  if(s.div<FIRST_DIVISION&&wins+(SEASON_GAMES-played)<stay)return next('down',s.div+1);
- if(played>=SEASON_GAMES||seasonSettled(s.div,games))return next('end',s.div);
+ if(played>=SEASON_GAMES||seasonSettled(s.div,games,need))return next('end',s.div);
  return base;
 }
 

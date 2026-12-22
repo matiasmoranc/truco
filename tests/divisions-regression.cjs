@@ -7,7 +7,7 @@ test('Divisionales: everyone starts in Divisional 10 and 2 wins go up to 9 right
  const D=await load();
  assert.equal(D.divisionState(null).div,10);
  let s=play(D,null,'lw');assert.equal(s.div,10);assert.equal(s.games,'lw');assert.equal(s.event,null);
- s=play(D,s,'w');assert.equal(s.div,9);assert.equal(s.games,'');assert.deepEqual({...s.event,at:0},{kind:'up',from:10,to:9,wins:2,games:3,at:0});
+ s=play(D,s,'w');assert.equal(s.div,9);assert.equal(s.games,'');assert.deepEqual({...s.event,at:0},{kind:'up',from:10,to:9,wins:2,games:3,need:[0,2],at:0});
 });
 test('Divisional 10 never goes down; a season of 10 there ends and starts again',async()=>{
  const D=await load();
@@ -73,7 +73,7 @@ test('Against the same person only the first 2 games count in each divisional, a
  let e={div:9,games:'lllllll',rivals:{x:1}};e=D.applyResult(e,false,6,'y');e=D.applyResult(e,false,7,'z');
  assert.equal(e.event.kind,'down');assert.deepEqual(e.rivals,{});
  const room=fs.readFileSync(path.join(__dirname,'../cloudflare/src/table-room.js'),'utf8');
- assert.match(room,/applyResult\(current,won,now,rival\)/);
+ assert.match(room,/applyResult\(current,won,now,rival,rules\)/);
 });
 test('The admin panel has a Divisionales tab fed by adminConsole',()=>{
  const read=f=>fs.readFileSync(path.join(__dirname,'..',f),'utf8');

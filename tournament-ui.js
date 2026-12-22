@@ -11,6 +11,7 @@
 // (publicTournaments/{tid}), among them the open ones: no sign-up, open your table or sit at one that waits
 // (tournamentTables/{tid}), win winsNeeded in a row and you are a champion.
 import {leftText,cupPreview,qualifyLine,icon,iel,drawPreview,drawFor,pathView,pathNodes,asList,el,avatar,stepper,standing,groupBox,roundBox,currentRound,roundName,liveList,matchCard,planFor,formatBlurb,formatOf,FORMAT_NAMES,progress} from './tournament-view.js?v=20261208-mesa1';
+import {basesView} from './bases.js?v=1';
 const ZONE='America/Montevideo';
 const shortWhen=ms=>new Date(ms).toLocaleString('es-UY',{timeZone:ZONE,weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23'})+' h';
 const when=ms=>new Date(ms).toLocaleString('es-UY',{timeZone:ZONE,weekday:'long',day:'numeric',month:'long',hour:'2-digit',minute:'2-digit',hourCycle:'h23'})+' h';
@@ -112,7 +113,8 @@ export function installTournamentScreen({document,$,showView,services,getState,a
   const list=visible(),uid=getState().uid;
   const playing=list.some(tid=>data[tid]?.status==='playing');
   const myTurn=list.some(tid=>data[tid]?.status==='playing'&&data[tid]?.kind!=='open'&&standing(data[tid],uid).kind==='play');
-  button.hidden=!list.length&&!sectionOn;
+  // The owner retired this lobby button (20/12/2026): tournaments now show through the torneo relámpago card.
+  button.hidden=true;
   const title=button.querySelector('.vlobby-title');if(title)title.textContent=sectionOn?'Torneos':'Torneo';
   button.classList.toggle('live',playing);
   const label=button.querySelector('.vlobby-new');if(label){label.textContent=myTurn?'¡TE TOCA!':playing?'EN JUEGO':'';label.hidden=!label.textContent;}
@@ -320,7 +322,7 @@ export function installTournamentScreen({document,$,showView,services,getState,a
    box.append(grid);
    return box;
   }
-  if(tab==='rules'){box.append(el('p',t.rules,'tv-rules'));return box;}
+  if(tab==='rules'){box.append(basesView(t.rules,t));return box;}
   // The cruces while it fills up (each sign-up takes a seat at random): the groups with their fixture, or every round.
   if(tab==='draw'){
    const p=drawPreview(t);if(!p){box.append(el('p','Los cruces aparecen cuando se anota el primero.','tv-note'));return box;}
@@ -478,7 +480,7 @@ export function installTournamentScreen({document,$,showView,services,getState,a
   const champs=Object.entries(t.champions||{}).sort((a,b)=>(a[1].at||0)-(b[1].at||0));
   if(champs.length){const box=el('section','','tv-open-champs');box.append(iel('h3','trophy','Campeones ('+champs.length+')'));const faces=el('div','','tv-open-champ-list');for(const [id,c] of champs){const p=el('span','','tv-open-champ');p.append(avatar(c.name,id),el('b',c.name));faces.append(p);}box.append(faces);card.append(box);}
   if(t.prize)card.append(iel('p','medal','Premio: '+t.prize,'tv-note'));
-  if(t.showRules&&t.rules){const r=el('details','','tv-open-rules');r.append(el('summary','Bases'),el('p',t.rules));card.append(r);}
+  if(t.showRules&&t.rules){const r=el('details','','tv-open-rules');r.append(el('summary','Bases'),basesView(t.rules,t));card.append(r);}
   return card;
  }
  function fullCard(tid){

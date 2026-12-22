@@ -1,0 +1,5 @@
+Novedades de la versión 1.0.24
+
+• Mejoras en las voces de los cantos: Mi cuenta › Sonido.
+• Preparación para sumar torneos al juego.
+• Mejoras y arreglos, visuales y de jugabilidad.

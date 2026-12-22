@@ -535,3 +535,18 @@ textarea:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .push-failed strong{color:var(--red);font-size:14px}.push-failed span{font-size:12px;color:var(--muted);line-height:1.4}
 .push-actions button .push-spin{border-color:#13251d40;border-top-color:#13251d}
 .push-actions button:not(.primary) .push-spin{border-color:#e8c98340;border-top-color:var(--gold)}
+
+.kpi-check{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);cursor:pointer;margin-top:2px}.kpi-check input{margin:0;width:14px;height:14px;min-width:0;padding:0;flex:none;accent-color:var(--gold)}.kpi-check span{font-weight:400}
+
+/* Editor of a tournament's bases (admin-bases.js) */
+.tourney-form:has(.bases-field:not([hidden])){max-width:none}
+.tourney-form:has(.bases-field:not([hidden]))>:not(.bases-field){max-width:640px;width:100%;box-sizing:border-box}
+.bases-bar{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px}
+.bases-bar button,.bases-bar select{padding:7px 12px;font-size:13px;margin:0;width:auto;border-radius:8px}
+.bases-bar .big{font-family:'Playfair Display',Georgia,serif;font-size:16px;color:var(--gold)}.bases-bar .sub{color:var(--gold);font-weight:700}.bases-bar .bold{font-weight:800}
+.bases-bar .bases-sample{margin-left:auto}
+.bases-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;align-items:start}
+.bases-editor textarea{font:inherit;font-size:14px;line-height:1.5;width:100%;box-sizing:border-box;min-height:340px;margin:0;background:#0a1f18;color:var(--text);border:1px solid var(--line-2);border-radius:10px;padding:12px;resize:vertical}
+.bases-preview{background:linear-gradient(170deg,#1d4a36,#10301f);border:1px solid #e8c98355;border-radius:18px;padding:16px 18px;max-height:560px;overflow:auto;box-sizing:border-box}
+.bases-preview-label{display:block;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#9fb4a6;margin-bottom:12px}
+@media(max-width:760px){.bases-cols{grid-template-columns:1fr}.bases-bar .bases-sample{margin-left:0}}

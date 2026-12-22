@@ -4,10 +4,12 @@ import {getFunctions,httpsCallable} from 'https://www.gstatic.com/firebasejs/12.
 import {getDatabase,ref,get} from 'https://www.gstatic.com/firebasejs/12.4.0/firebase-database.js';
 import {levelFor,pointsToReach} from './levels.js?v=20261211-niv6';
 import {installHouseBot} from './admin-housebot.js?v=2';
-import {installTournaments} from './admin-tournaments.js?v=15';
+import {installTournaments} from './admin-tournaments.js?v=18';
 import {installAds} from './admin-ads.js?v=10';
 import {installNotifications} from './admin-notifications.js?v=3';
-import {installDivisionsTab} from './admin-divisions.js?v=7';
+import {installDivisionsTab} from './admin-divisions.js?v=14';
+import {installSocial} from './admin-social.js?v=3';
+import {installHandLog} from './admin-hands.js?v=1';
 import {BAR_DECOR} from './bar3d/decor-list.js?v=1';
 // The same panel also reads Truco Argentino: its adminConsole answers the same actions.
 const GAMES={
@@ -40,7 +42,7 @@ async function loadAvatars(list){
 function inLevel(u){const [from,to]=($('level-filter').value||'').split('-').map(Number);if(!from)return true;const level=levelFor(u.points||0).level;return level>=from&&level<=to;}
 // Users list order: a column and its direction (1 up, -1 down); newest sign-ups first.
 let sortBy={key:'joined',dir:-1};
-let houseBot=null,tournamentsTab=null,adsTab=null,pushTab=null,divisionsTab=null,auth,call,users=[],pageToken=null,selection=null,busy=false,epoch=0,metrics=null,metricsBusy=false,metricsTimer=null,pagesLoaded=1,fillFailedAt=0,userScope='all',tableData={tables:[],archivedTables:[]};
+let handLog=null,houseBot=null,tournamentsTab=null,adsTab=null,pushTab=null,socialTab=null,divisionsTab=null,auth,call,users=[],pageToken=null,selection=null,busy=false,epoch=0,metrics=null,metricsBusy=false,metricsTimer=null,pagesLoaded=1,fillFailedAt=0,userScope='all',tableData={tables:[],archivedTables:[]};
 function say(message){$('status').textContent=message;}
 // Test accounts and test devices stay out of every number unless this switch is off.
 function hideTest(){return $('hide-test').checked;}
@@ -53,7 +55,7 @@ async function setTestUser(u,test){
 const number=value=>new Intl.NumberFormat('es-UY').format(Number(value)||0);
 const PLATFORM_LABELS={'app-ios':'App iPhone','app-android':'App Android','web-ios':'Web iPhone','web-android':'Web Android','web-desktop':'Web computadora'};
 const PAGE_LABELS={juego:'Juego',anotador:'Anotador',aprender:'Aprender a jugar',descargar:'Descargar (link de los anuncios)',publicidad:'Publicidad (para marcas)',otra:'Reglas y otras'};
-const TAB_TITLES={push:'Notificaciones',divisions:'Divisionales',tournaments:'Torneos',ads:'Publicidad',metrics:'Resumen',tasks:'Tareas',visits:'Visitas',usage:'Anotador y Aprender',retention:'Retención',users:'Usuarios',tables:'Mesas y partidas',lobby:'Lobby Virtual',reports:'Problemas reportados',messages:'Mensajes a jugadores',chat:'Chat de las mesas',audit:'Historial de cambios'};
+const TAB_TITLES={push:'Notificaciones',social:'Redes',divisions:'Divisionales',tournaments:'Torneos',ads:'Publicidad',metrics:'Resumen',tasks:'Tareas',visits:'Visitas',usage:'Anotador y Aprender',retention:'Retención',users:'Usuarios',tables:'Mesas y partidas',lobby:'Lobby Virtual',reports:'Problemas reportados',messages:'Mensajes a jugadores',chat:'Chat de las mesas',audit:'Historial de cambios'};
 function errorText(e){return e.code==='functions/not-found'?'Falta publicar las funciones de administración en Firebase.':e.message||'No se pudo completar el cambio.';}
 const AUDIT_LABELS={level:'Cambio de nivel y puntos',rename:'Cambio de nombre',block:'Bloqueo',delete:'Eliminación de cuenta',credits:'Créditos','close-table':'Cierre de mesa','close-legacy-table':'Cierre de mesa','repair-reservation':'Reparación de reserva'};
 // The device a player used last, as the panel names it.
@@ -163,7 +165,7 @@ async function refresh(more=false,preservePages=false){
   $('reservation-alerts').replaceChildren();
   for(const a of data.alerts||[]){const card=node('article','','card');card.append(node('h3','Partida anterior sin cerrar: '+(users.find(u=>u.uid===a.uid)?.name||a.uid)),node('p','No puede crear mesas hasta liberarla. '+a.reason));if(a.repairable)card.append(button('Liberar',async()=>{try{await call({action:'repair-reservation',uid:a.uid});await refresh();}catch(e){say(errorText(e));}}));$('reservation-alerts').append(card);}
   $('reports-list').replaceChildren();
-  for(const r of data.reports||[]){const card=node('article','','card');card.append(node('h3',r.name),node('small',formatTableTime(r.at)),node('p',r.message),node('small',r.matchId?'Mesa '+r.code+' · ID '+r.matchId:r.localId?'Partida contra el bot · ID '+r.localId:r.mode==='bar'?'Reporte del lobby virtual':'Reporte general del juego'));card.append(node('small','Usuario: '+r.uid));if(r.matchId)card.append(button('Ver partida',()=>{showTab('tables');$('table-search').value=r.matchId;$('table-state').value='all';renderTables();}));$('reports-list').append(card);}
+  for(const r of data.reports||[]){const card=node('article','','card');card.append(node('h3',r.name),node('small',formatTableTime(r.at)),node('p',r.message),node('small',r.matchId?'Mesa '+r.code+' · ID '+r.matchId:r.localId?'Partida contra el bot · ID '+r.localId:r.mode==='bar'?'Reporte del lobby virtual':'Reporte general del juego'));card.append(node('small','Usuario: '+r.uid));card.append(button('Ver manos',()=>handLog?.open({uid:r.uid,name:r.name,near:r.at})));if(r.matchId)card.append(button('Ver partida',()=>{showTab('tables');$('table-search').value=r.matchId;$('table-state').value='all';renderTables();}));$('reports-list').append(card);}
   if(!data.reports?.length)$('reports-list').append(node('p','No hay problemas reportados.','empty'));
   $('reports-count').hidden=!data.reports?.length;$('reports-count').textContent=data.reports?.length||'';
   $('kpi-tables').textContent=number(data.tables?.length||0);$('kpi-tables-note').textContent=(data.alerts?.length?data.alerts.length+' reservas por revisar':'En curso o esperando rival');
@@ -311,7 +313,7 @@ $('search').addEventListener('input',renderUsers);
 // Tapping a column header orders by it; tapping it again flips the order.
 for(const button of document.querySelectorAll('[data-sort]'))button.onclick=()=>{const key=button.dataset.sort;sortBy=sortBy.key===key?{key,dir:-sortBy.dir}:{key,dir:key==='name'?1:-1};renderUsers();void loadAllUsers();};$('photo-filter').onchange=$('level-filter').onchange=()=>{renderUsers();void loadAllUsers();};$('more').onclick=()=>refresh(true);
 // A tab always opens at the top (not where the previous one was scrolled to).
-function showTab(name){const changed=$(name)?.hidden;if(name==='users'||name==='messages')setTimeout(completeUsers,0);for(const section of Object.keys(TAB_TITLES))$(section).hidden=section!==name;for(const tab of document.querySelectorAll('[data-tab]'))tab.classList.toggle('active',tab.dataset.tab===name);$('page-title').textContent=TAB_TITLES[name];if(name==='usage')refreshUsage();if(name==='chat')loadChat();if(name==='lobby'){loadBar();loadBarDecor();}if(name==='retention')loadRetention();if(name==='tasks')loadTasks();if(name==='tournaments')tournamentsTab?.load();if(name==='ads')adsTab?.load();if(name==='push')pushTab?.load();if(name==='divisions')divisionsTab?.load();if(name==='tables')houseBot?.load();if(name==='users')loadDevices();if(changed)window.scrollTo({top:0,left:0,behavior:'instant'});}
+function showTab(name){const changed=$(name)?.hidden;if(name==='users'||name==='messages')setTimeout(completeUsers,0);for(const section of Object.keys(TAB_TITLES))$(section).hidden=section!==name;for(const tab of document.querySelectorAll('[data-tab]'))tab.classList.toggle('active',tab.dataset.tab===name);$('page-title').textContent=TAB_TITLES[name];if(name==='usage')refreshUsage();if(name==='chat')loadChat();if(name==='lobby'){loadBar();loadBarDecor();}if(name==='retention')loadRetention();if(name==='tasks')loadTasks();if(name==='tournaments')tournamentsTab?.load();if(name==='ads')adsTab?.load();if(name==='push')pushTab?.load();if(name==='social')socialTab?.load();if(name==='divisions')divisionsTab?.load();if(name==='tables')houseBot?.load();if(name==='users')loadDevices();if(changed)window.scrollTo({top:0,left:0,behavior:'instant'});}
 $('refresh').onclick=()=>{refresh(false,true);if(!$('lobby').hidden)loadBar(barStats?.day);if(!$('usage').hidden)refreshUsage();if(!$('chat').hidden)loadChat();};
 for(const b of document.querySelectorAll('[data-tab]'))b.onclick=()=>showTab(b.dataset.tab);
 async function showUsers(scope){if(busy)return;userScope=scope;pagesLoaded=1;pageToken=null;users=[];$('search').value='';$('user-scope').value=scope;renderUsers();showTab('users');await refresh();}
@@ -587,9 +589,34 @@ $('go-visits').onclick=()=>goVisits({day:metrics?.today,measure:'visits'});
 $('go-guests').onclick=()=>goVisits({day:metrics?.today,measure:'visitors',guest:true});
 $('go-tables').onclick=()=>{showTab('tables');$('table-state').value='active';renderTables();};
 $('visit-detail-close').onclick=()=>{visitDetail=null;visitDetailRequest++;$('visit-detail').hidden=true;for(const k of $('visit-totals').children)k.classList.remove('selected');};
+// Share of registered players who played today; the switch leaves out (or keeps) the ones who signed up today.
+function renderShare(){
+ if(!metrics)return;
+ const withNew=$('kpi-share-new').checked,day=metrics.days.find(d=>d.day===metrics.today),played=day?.users||0,fresh=Math.min(played,day?.newUsers||0),signed=(metrics.registrations?.[metrics.today]||[]).length;
+ const top=withNew?played:played-fresh,bottom=Math.max(0,withNew?metrics.total:metrics.total-signed),share=bottom?Math.min(100,top*100/bottom):0;
+ $('kpi-share').textContent=share.toLocaleString('es-UY',{maximumFractionDigits:1})+'%';
+ $('kpi-share-note').textContent=number(top)+' de '+number(bottom)+(withNew?'':' (sin '+number(signed)+' nuevos)');
+ renderShareChart();
+}
+// Day by day: of the accounts registered by the end of the day, the share that played that day.
+function renderShareChart(){
+ if(!metrics)return;
+ const withNew=$('kpi-share-new').checked,toggle=$('legend-share-new');
+ toggle.classList.toggle('off',!withNew);toggle.setAttribute('aria-pressed',String(withNew));
+ const byDay=new Map(metrics.days.map(d=>[d.day,d])),reg=metrics.registeredByDay||{};
+ const fmt=v=>v.toLocaleString('es-UY',{maximumFractionDigits:1})+'%';
+ columns($('share-chart'),Array.from({length:30},(_,i)=>{
+  const day=new Date(Date.parse(metrics.today+'T12:00:00Z')-(29-i)*86400000).toISOString().slice(0,10),d=byDay.get(day),r=reg[day];
+  const played=d?.users||0,fresh=Math.min(played,d?.newUsers||0),top=withNew?played:played-fresh,bottom=r?Math.max(0,withNew?r.total:r.total-r.fresh):0,share=bottom?Math.min(100,top*100/bottom):0;
+  return {label:shortDay(day),value:Math.round(share*10),text:share?fmt(share):'',tooltip:shortDay(day)+' · '+fmt(share)+'\n'+number(top)+' jugaron de '+number(bottom)+' registrados'+(withNew?'':' (sin '+number(r?.fresh||0)+' nuevos)'),onClick:()=>goVisits({day})};
+ }),{labelEvery:3});
+}
+$('legend-share-new').onclick=()=>{const box=$('kpi-share-new');box.checked=!box.checked;box.onchange();};
+try{$('kpi-share-new').checked=localStorage.getItem('admin-share-new')!=='0';}catch{}
+$('kpi-share-new').onchange=()=>{try{localStorage.setItem('admin-share-new',$('kpi-share-new').checked?'1':'0');}catch{}renderShare();};
 function renderMetrics(){
  if(!metrics)return;
- $('metric-total').textContent=number(metrics.total);$('metric-active').textContent=number(metrics.active);$('metric-today').textContent=number(metrics.todayUsers);
+ $('metric-total').textContent=number(metrics.total);$('metric-active').textContent=number(metrics.active);$('metric-today').textContent=number(metrics.todayUsers);renderShare();
  const visitDays=metrics.visits?.days||[],today=visitDays[visitDays.length-1],yesterday=visitDays[visitDays.length-2];
  $('kpi-visitors').textContent=number(today?.totalVisitors||0);$('kpi-visits').textContent=number(today?.totalVisits||0);
  delta($('kpi-visitors-delta'),today?.totalVisitors||0,yesterday?.totalVisitors||0);delta($('kpi-visits-delta'),today?.totalVisits||0,yesterday?.totalVisits||0);
@@ -1122,7 +1149,7 @@ async function start(){
   let config=GAMES[GAME].config;
   if(!config)try{config=(await import('./firebase-config.js')).firebaseConfig;}catch{config=JSON.parse(localStorage.getItem('truco-firebase-config')||'null');}
   if(!config)throw new Error('Abrí el juego primero para cargar su configuración.');
-  auth=getAuth(initializeApp(config));call=httpsCallable(getFunctions(auth.app,'us-central1'),'adminConsole');houseBot=installHouseBot({root:$('house-bot-panel'),call:(...a)=>call(...a),columns,node,number});tournamentsTab=installTournaments({root:$('tournaments'),call:httpsCallable(getFunctions(auth.app,'us-central1'),'adminTournament')});divisionsTab=installDivisionsTab({root:$('divisions'),call:(...a)=>call(...a),hideTest});adsTab=installAds({root:$('ads'),badge:$('ads-count'),call:httpsCallable(getFunctions(auth.app,'us-central1'),'adminAds')});pushTab=installNotifications({root:$('push'),call:httpsCallable(getFunctions(auth.app,'us-central1'),'adminPush',{timeout:300000})});
+  auth=getAuth(initializeApp(config));call=httpsCallable(getFunctions(auth.app,'us-central1'),'adminConsole');houseBot=installHouseBot({root:$('house-bot-panel'),call:(...a)=>call(...a),columns,node,number});tournamentsTab=installTournaments({root:$('tournaments'),call:httpsCallable(getFunctions(auth.app,'us-central1'),'adminTournament')});divisionsTab=installDivisionsTab({root:$('divisions'),call:(...a)=>call(...a),hideTest});socialTab=installSocial({root:$('social'),call:(...a)=>call(...a)});handLog=installHandLog({call:(...a)=>call(...a),formatTime:formatTableTime});adsTab=installAds({root:$('ads'),badge:$('ads-count'),call:httpsCallable(getFunctions(auth.app,'us-central1'),'adminAds')});pushTab=installNotifications({root:$('push'),call:httpsCallable(getFunctions(auth.app,'us-central1'),'adminPush',{timeout:300000})});
   await setPersistence(auth,browserLocalPersistence);
   $('login').onclick=async()=>{try{await signInWithPopup(auth,new GoogleAuthProvider());}catch(e){$('access-status').textContent=errorText(e);}};
   $('logout').onclick=$('switch-account').onclick=()=>signOut(auth);

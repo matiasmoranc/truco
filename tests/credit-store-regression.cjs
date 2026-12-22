@@ -65,3 +65,22 @@ test('The admin panel reads the bank once a minute; an edit from here drops the 
  await store.patchBank(l=>{l.wallets.a.balance=4;return l;});const before=exports();
  assert.equal((await store.recentLedger()).wallets.a.balance,4);assert.equal(exports(),before+1);
 });
+
+test('A bank that fails for a moment is asked again instead of failing the call',async()=>{
+ let fails=2,asked=0;
+ const fetchImpl=async()=>{asked++;if(fails-->0)return {ok:false,status:503,json:async()=>({})};return {ok:true,status:200,json:async()=>({active:true})};};
+ const store=createCreditStore({db:fakeDb({}),secret:()=>'s',fetchImpl,retryDelayMs:1});
+ assert.equal(await store.isActive(),true);
+ assert.equal(asked,3);
+});
+
+test('A bank that keeps failing, or answers with its own error, still fails',async()=>{
+ let asked=0;
+ const down=createCreditStore({db:fakeDb({}),secret:()=>'s',fetchImpl:async()=>{asked++;throw new Error('network');},retryDelayMs:1});
+ await assert.rejects(down.isActive(),/network/);
+ assert.equal(asked,3);
+ asked=0;
+ const refused=createCreditStore({db:fakeDb({}),secret:()=>'s',fetchImpl:async()=>{asked++;return {ok:false,status:403,json:async()=>({error:'No autorizado.'})};},retryDelayMs:1});
+ await assert.rejects(refused.isActive(),/No autorizado/);
+ assert.equal(asked,1);
+});

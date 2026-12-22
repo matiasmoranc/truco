@@ -6,27 +6,71 @@
 const {LIVE_SERVER_URL}=require('./live-server.cjs');
 const {loadedTransaction}=require('./loaded-transaction.cjs');
 
-function createCreditStore({db,secret,fetchImpl=(...args)=>fetch(...args),baseUrl=LIVE_SERVER_URL,cacheMs=30000,recentMs=60000,clock=()=>Date.now()}){
+function createCreditStore({db,secret,fetchImpl=(...args)=>fetch(...args),baseUrl=LIVE_SERVER_URL,cacheMs=30000,recentMs=60000,clock=()=>Date.now(),retryDelayMs=400}){
  let active=null,checkedAt=0,recent=null;
+ // The bank sometimes fails for a moment (a Durable Object restarting, a network
+ // blip): those answers carry no error of the bank's own, so they are tried again.
+ // Patches are safe to retry: they only apply on the exact base they were sent with.
+ // Never again for the whole ledger: when it fails it is because it did not fit in the
+ // bank's memory, and each try restarts the bank (every player's live balance drops).
+ const tries=path=>path==='export'?1:3;
  async function call(path,{method='GET',body}={}){
-  const res=await fetchImpl(baseUrl+'/internal/bank/'+path,{method,headers:{'content-type':'application/json','x-internal-secret':secret()},body:body===undefined?undefined:JSON.stringify(body)});
-  const data=await res.json().catch(()=>({}));
-  if(!res.ok)throw Object.assign(new Error(data.error||'El banco de créditos no respondió.'),{code:data.code||null});
-  return data;
+  for(let attempt=1;;attempt++){
+   let res=null,data={};
+   try{res=await fetchImpl(baseUrl+'/internal/bank/'+path,{method,headers:{'content-type':'application/json','x-internal-secret':secret()},body:body===undefined?undefined:JSON.stringify(body)});data=await res.json().catch(()=>({}));}
+   catch(error){if(attempt>=tries(path))throw error;}
+   if(res?.ok)return data;
+   const transient=!res||(res.status>=500&&!data.error);
+   if(!transient||attempt>=tries(path)){
+    if(res&&!data.error)console.error('[credit-store] bank '+path+' answered '+res.status);
+    throw Object.assign(new Error(data.error||'El banco de créditos no respondió.'),{code:data.code||null});
+   }
+   await new Promise(done=>setTimeout(done,retryDelayMs*attempt));
+  }
  }
  async function isActive(){
   if(active!==null&&clock()-checkedAt<cacheMs)return active;
   active=(await call('status')).active===true;checkedAt=clock();return active;
  }
- async function bankLedger(){return (await call('export')).ledger||{};}
+ // The whole ledger, from the bank's backup copy in Firebase (creditBank, a couple of
+ // seconds behind). Asking the bank for it no longer fits in its memory (20/12/2026: the
+ // matches alone are ~30 MB) and restarting it drops every player's connection.
+ // The bank itself is asked only if there is no copy at all (tests, a fresh bank).
+ async function bankLedger(){
+  const copy=(await db.ref('creditBank').get()).val();
+  if(copy&&typeof copy==='object'){const {meta,...ledger}=copy;return ledger;}
+  return (await call('export')).ledger||{};
+ }
+ // A patch carries only the rows that change (each with its value before and after):
+ // sending the whole ledger twice did not fit either. The bank checks those rows
+ // against its own, so a copy a moment behind only means "changed, try again".
+ const ROW_BRANCHES=['wallets','matches','tables','history','peaks','adminAudit'];
+ const same=(a,b)=>JSON.stringify(a??null)===JSON.stringify(b??null);
+ function changedRows(base,next){
+  const before={},after={};
+  const put=(target,path,value)=>{let o=target;for(const k of path.slice(0,-1))o=o[k]??={};o[path.at(-1)]=value;};
+  const diff=path=>(a,b)=>{for(const id of new Set([...Object.keys(a||{}),...Object.keys(b||{})]))if(!same(a?.[id],b?.[id])){
+   if(a&&Object.hasOwn(a,id))put(before,[...path,id],a[id]);if(b&&Object.hasOwn(b,id))put(after,[...path,id],b[id]);}};
+  for(const branch of ROW_BRANCHES)diff([branch])(base[branch],next[branch]);
+  for(const uid of new Set([...Object.keys(base.walletMovements||{}),...Object.keys(next.walletMovements||{})]))diff(['walletMovements',uid])(base.walletMovements?.[uid],next.walletMovements?.[uid]);
+  for(const branch of new Set([...Object.keys(base),...Object.keys(next)]))if(!ROW_BRANCHES.includes(branch)&&branch!=='walletMovements'&&!same(base[branch],next[branch])){
+   if(Object.hasOwn(base,branch))before[branch]=base[branch];if(Object.hasOwn(next,branch))after[branch]=next[branch];}
+  // A changed wallet's record high travels with it (the bank keeps it for the wallet's trail).
+  for(const uid of Object.keys({...before.wallets,...after.wallets})){
+   if(!before.peaks?.[uid]&&base.peaks?.[uid]!==undefined)put(before,['peaks',uid],base.peaks[uid]);
+   if(!after.peaks?.[uid]&&next.peaks?.[uid]!==undefined)put(after,['peaks',uid],next.peaks[uid]);
+  }
+  return {base:before,next:after};
+ }
+ async function sendPatch(base,next){const rows=changedRows(base,next);if(!Object.keys(rows.base).length&&!Object.keys(rows.next).length)return;await call('patch',{method:'POST',body:rows});}
  // Writes only the rows that changed; retried when another writer touched them.
  async function patchBank(update){
   recent=null;
   for(let attempt=0;attempt<5;attempt++){
    const base=await bankLedger(),next=update(structuredClone(base));
    if(next===undefined)return {committed:false,value:base};
-   try{await call('patch',{method:'POST',body:{base,next}});return {committed:true,value:next};}
-   catch(error){if(error.code!=='conflict')throw error;}
+   try{await sendPatch(base,next);return {committed:true,value:next};}
+   catch(error){if(error.code!=='conflict')throw error;await new Promise(done=>setTimeout(done,retryDelayMs*3*(attempt+1)));}
   }
   throw new Error('Los créditos cambiaron. Volvé a intentar.');
  }
@@ -70,7 +114,7 @@ function createCreditStore({db,secret,fetchImpl=(...args)=>fetch(...args),baseUr
     if(next===undefined)return undefined;
     credit=next.creditEconomy;return {...next,creditEconomy:root.creditEconomy??null};
    });
-   if(result.committed&&credit)await call('patch',{method:'POST',body:{base,next:credit}});
+   if(result.committed&&credit)await sendPatch(base,credit);
    const value=result.snapshot.val();
    return {committed:result.committed,snapshot:{val:()=>value&&{...value,creditEconomy:credit??base},exists:()=>value!=null}};
   }

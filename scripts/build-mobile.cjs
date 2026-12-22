@@ -7,7 +7,7 @@ const root = path.resolve(__dirname, '..');
   const stage = path.join(root, '.mobile-web');
   await fs.rm(stage, { recursive: true, force: true });
   await fs.mkdir(stage, { recursive: true });
-  for (const file of ['index.html','style.css','app.js','team-table-ui.js','account.js','auth-init.js','activity.js','credits.js','scorer.js','player-panel.js','firebase-config.js','live-tables.js','chat-moderation.js','visit.js','friends.js','friend-notebook.js','share-photo.js','share-designs.js','sound-settings.js','levels.js','profile-level.js','card-signs.js','ios-promo.js','table-people.js','tournament-ui.js','tournament-view.js','tournament-view.css','divisions.js','divisions-ui.js','divisions.css','game-icons.js','ads-banner.js','ad-track.js','voice-call.js','app-review.js','howto-demos.js','favicon.svg']) {
+  for (const file of ['index.html','style.css','app.js','team-table-ui.js','account.js','auth-init.js','activity.js','credits.js','scorer.js','player-panel.js','firebase-config.js','live-tables.js','chat-moderation.js','visit.js','friends.js','friend-notebook.js','share-photo.js','share-designs.js','sound-settings.js','levels.js','profile-level.js','card-signs.js','ios-promo.js','table-people.js','tournament-ui.js','flash-tourney.js','bases.js','tournament-view.js','tournament-view.css','divisions.js','divisions-ui.js','divisions.css','game-icons.js','ads-banner.js','ad-track.js','voice-call.js','app-review.js','howto-demos.js','favicon.svg']) {
     let content = await fs.readFile(path.join(root, file), 'utf8');
     if (file === 'index.html') {
       content = content.replace(/src="\.\/app\.js[^" ]*"/, 'src="./mobile/entry.js"');
@@ -58,5 +58,7 @@ const root = path.resolve(__dirname, '..');
     await fs.cp(source, path.join(www,'assets',ref), { recursive: true });
     copied++;
   }
+  // Ramón's clips stay on the web for open old pages; the apps only carry the voices in use.
+  await fs.rm(path.join(www,'assets/voces/ramon'),{recursive:true,force:true});
   console.log('Recursos copiados por ruta: '+copied);
 })().catch(error => { console.error(error); process.exitCode = 1; });

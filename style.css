@@ -3083,3 +3083,236 @@ body.guest-mode #welcome-view .legal-links{margin-top:100px}
 .end-chat-form input{border-color:#ffffff1c;background:#0a2219}
 .end-chat-form button{background:#2f6b50;color:#f4eedc}
 .match-end p.match-end-status.is-asking{background:#ffffff10;border:1px solid #e8c98366;color:#f7e3b0}
+
+/* ---- Torneo relámpago (flash-tourney.js) ---- */
+.flash-entry:not([hidden]){display:flex;align-items:center;gap:10px;width:100%;margin-top:8px;padding:12px;box-sizing:border-box;border-radius:16px;border:1px solid #e8c98366;background:linear-gradient(135deg,#1d4a36,#10301f);color:#f4eedc;font:inherit;text-align:left;box-shadow:0 8px 22px #0004;position:relative;overflow:hidden;cursor:pointer}
+.flash-entry::after{content:"";position:absolute;inset:0;background:radial-gradient(120% 90% at 100% 0,#e8c98322,transparent 60%);pointer-events:none}
+.flash-entry.is-live{border-color:#ff8a8a66}
+.flash-cup{flex:none;width:38px;height:38px;border-radius:12px;display:grid;place-items:center;background:#e8c98322;border:1px solid #e8c98355;font-size:22px}
+.flash-text{flex:1;min-width:0;display:flex;flex-direction:column}
+.flash-when{display:flex;align-items:center;gap:6px;font-size:10.5px;letter-spacing:.06em;white-space:nowrap;text-transform:uppercase;color:#e8c983;font-weight:700}
+.flash-name{font-size:15px;font-weight:700;margin-top:2px;line-height:1.2;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.flash-sub{font-size:12px;color:#bfd0c4;margin-top:3px;line-height:1.25}
+.flash-count{flex:none;text-align:center;padding:6px 7px;border-radius:12px;background:#0a2219;border:1px solid #ffffff14;display:flex;flex-direction:column}
+.flash-count span{font-size:10px;color:#9fb4a6;text-transform:uppercase;letter-spacing:.08em}
+.flash-count b{font-size:15px;font-variant-numeric:tabular-nums;color:#f7e3b0;letter-spacing:.02em}
+.flash-live{width:7px;height:7px;border-radius:50%;background:#ff5d5d;box-shadow:0 0 0 3px #ff5d5d33;display:inline-block}
+.flash-view.active{display:flex;flex-direction:column;min-height:100dvh}
+.flash-view{padding:max(16px,env(safe-area-inset-top)) 16px 28px;max-width:520px;margin:0 auto;width:100%;box-sizing:border-box;gap:14px}
+.flash-top{display:flex;align-items:center;gap:12px}
+.flash-top h1{font-size:20px;margin:0;font-weight:800;color:#f4eedc}
+.flash-top p{margin:2px 0 0;font-size:12.5px;color:#9fb4a6}
+.flash-live-tag{display:inline-flex;align-items:center;gap:6px;color:#ff8a8a;font-weight:700;letter-spacing:.08em;text-transform:uppercase;font-size:11px}
+.flash-live-tag::before{content:"";width:7px;height:7px;border-radius:50%;background:#ff5d5d;box-shadow:0 0 0 3px #ff5d5d33}
+.flash-body{display:flex;flex-direction:column;gap:14px}
+.flash-hero{border-radius:20px;padding:18px;text-align:center;background:linear-gradient(160deg,#245a40,#123726);border:1px solid #e8c98355}
+.flash-k{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:#e8c983;font-weight:700}
+.flash-big{font-size:44px;font-weight:800;font-variant-numeric:tabular-nums;color:#f7e3b0;margin:4px 0 2px}
+.flash-hours{font-size:13px;color:#cfdcd2}
+.flash-chips{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:12px}
+.flash-chips span{font-size:12px;padding:6px 10px;border-radius:999px;background:#0a221999;border:1px solid #ffffff1a;color:#e6ece6}
+.flash-chips b{color:#f7e3b0}
+.flash-box{border-radius:16px;padding:14px;background:#0d2b20cc;border:1px solid #ffffff14}
+.flash-box h3{font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:#9fb4a6;margin:0 0 10px}
+.flash-rule{display:flex;gap:10px;font-size:13.5px;line-height:1.35;color:#dfe7e1;margin-top:9px}
+.flash-rule:first-of-type{margin-top:0}
+.flash-rule i{flex:none;font-style:normal;width:22px;height:22px;border-radius:8px;background:#e8c98322;color:#e8c983;display:grid;place-items:center;font-size:12px;font-weight:800}
+.flash-rule b{color:#f7e3b0}
+.flash-people{display:flex;align-items:center;gap:10px;font-size:13px;color:#bfd0c4}
+.flash-people b{color:#f4eedc}
+.flash-stack{display:flex}
+.flash-av{width:28px;height:28px;border-radius:50%;border:2px solid #0f3424;display:inline-grid;place-items:center;font-size:12px;font-weight:800;color:#14301f;margin-left:-8px;flex:none}
+.flash-stack .flash-av:first-child{margin-left:0}
+.flash-actions{display:flex;flex-direction:column;gap:8px;margin-top:6px}
+.flash-btn{height:56px;width:100%;border-radius:16px;border:0;background:linear-gradient(180deg,#f0d596,#dcb565);color:#14301f;font:inherit;font-size:18px;font-weight:800;box-shadow:0 8px 22px #e8c98333;display:flex;align-items:center;justify-content:center;gap:10px;cursor:pointer}
+.flash-btn:disabled{cursor:default;opacity:.85}
+.flash-btn.is-seeking{background:#1d4a36;color:#f7e3b0;border:1px solid #e8c98366;box-shadow:none}
+.flash-spin{width:18px;height:18px;border-radius:50%;border:2px solid #e8c98355;border-top-color:#f7e3b0;animation:flash-spin .8s linear infinite}
+@keyframes flash-spin{to{transform:rotate(360deg)}}
+.flash-link{background:none;border:0;color:#bfd0c4;font:inherit;font-size:13px;text-decoration:underline;cursor:pointer;align-self:center;padding:6px}
+.flash-signed{margin:0;text-align:center;color:#9fd8b5;font-weight:700;font-size:14px}
+.flash-hint{margin:-6px 0 0;font-size:12.5px;text-align:center;color:#bfd0c4}
+.flash-hint b{color:#f7e3b0}
+.flash-note{margin:0;font-size:13px;color:#bfd0c4;text-align:center}
+.flash-me{display:flex;align-items:center;gap:12px;border-radius:16px;padding:12px 14px;background:linear-gradient(135deg,#2f6b50,#1d4a36);border:1px solid #9fd8b555}
+.flash-pos{font-size:26px;font-weight:800;color:#f7e3b0;width:44px;text-align:center}
+.flash-me-text{flex:1;min-width:0;display:flex;flex-direction:column}
+.flash-me-text b{font-size:15px;color:#f4eedc}
+.flash-me-text span{font-size:12.5px;color:#cfe6d8;margin-top:2px}
+.flash-me-text em{font-style:normal;color:#ffb36b}
+.flash-pts{font-size:22px;font-weight:800;text-align:right;color:#f4eedc;display:flex;flex-direction:column}
+.flash-pts span{font-size:10px;color:#cfe6d8;letter-spacing:.08em;text-transform:uppercase;font-weight:700}
+.flash-champ{display:flex;align-items:center;gap:14px;border-radius:16px;padding:14px;background:linear-gradient(135deg,#e8c98333,#e8c9830d);border:1px solid #e8c98366}
+.flash-champ>span{font-size:34px}
+.flash-champ div{display:flex;flex-direction:column}
+.flash-champ small{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:#e8c983;font-weight:700}
+.flash-champ b{font-size:19px;color:#f7e3b0}
+.flash-champ em{font-style:normal;font-size:12.5px;color:#cfdcd2}
+.flash-table{border-radius:16px;background:#0d2b20cc;border:1px solid #ffffff14;overflow:hidden}
+.flash-thead,.flash-row{display:grid;grid-template-columns:30px minmax(0,1fr) 34px 34px 44px;align-items:center;gap:6px;padding:0 12px}
+.flash-thead{height:34px;font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:#9fb4a6;border-bottom:1px solid #ffffff12}
+.flash-thead span:nth-child(n+3),.flash-row>span:nth-child(n+3){text-align:center}
+.flash-row{min-height:41px;font-size:13.5px;color:#e6ece6;border-bottom:1px solid #ffffff0a}
+.flash-row:last-child{border-bottom:0}
+.flash-p{font-weight:800;color:#9fb4a6;text-align:center}
+.flash-row.gold .flash-p{color:#f7e3b0}
+.flash-row.mine{background:#2f6b5055}
+.flash-who{display:flex;align-items:center;gap:8px;min-width:0}
+.flash-who .flash-av{margin:0;width:24px;height:24px;font-size:11px;border:0}
+.flash-who em{font-style:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.flash-pt{font-weight:800;color:#f7e3b0}
+.flash-tag{font-size:10px;padding:2px 6px;border-radius:999px;background:#ffffff12;color:#bfd0c4;white-space:nowrap;flex:none}
+.flash-fire{font-size:11px;color:#ffb36b;white-space:nowrap;flex:none}
+/* Torneo relámpago screen, roomier (20/12/2026) */
+.flash-view{padding:max(18px,env(safe-area-inset-top)) 18px max(32px,env(safe-area-inset-bottom));gap:20px;background:radial-gradient(120% 50% at 50% 0,#22603f66,transparent 70%)}
+.flash-top{gap:14px;padding-top:4px}
+.flash-top h1{font-size:24px;line-height:1.15}
+.flash-top p{font-size:13px;margin-top:4px}
+.flash-body{gap:20px}
+.flash-hero{padding:26px 20px 22px;border-radius:24px;background:linear-gradient(165deg,#2a6648,#123726 70%);border:1px solid #e8c98366;box-shadow:0 14px 34px #0005;display:flex;flex-direction:column;align-items:center;gap:8px}
+.flash-hero.live{border-color:#ff8a8a55}
+.flash-k{display:flex;align-items:center;gap:8px;font-size:12px;letter-spacing:.16em}
+.flash-hero.live .flash-k{color:#ffb0b0}
+.flash-big{font-size:58px;line-height:1;margin:6px 0 4px;letter-spacing:.01em}
+.flash-big.small{font-size:38px}
+.flash-hours{font-size:14px;line-height:1.4;max-width:30ch}
+.flash-bar{width:100%;height:8px;border-radius:999px;background:#0a2219;overflow:hidden;margin:6px 0 2px;border:1px solid #ffffff12}
+.flash-bar i{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,#9fd8b5,#f0d596);transition:width 1s linear}
+.flash-chips{margin-top:10px;gap:8px}
+.flash-chips span{font-size:13px;padding:8px 12px}
+.flash-hero.done{background:linear-gradient(165deg,#5a4a1e,#2a2a14 55%,#123726);border-color:#e8c98399}
+.flash-trophy{font-size:64px;line-height:1;filter:drop-shadow(0 10px 22px #e8c98366)}
+.flash-champ-name{font-size:32px;font-weight:800;color:#f7e3b0;text-align:center;line-height:1.1;word-break:break-word}
+.flash-actions{gap:10px;margin:0}
+.flash-btn{height:60px;font-size:19px;border-radius:18px}
+.flash-hint{margin:0}
+.flash-notice,.flash-signed{display:flex;align-items:center;gap:14px;padding:16px;border-radius:18px;background:#0d2b20cc;border:1px solid #ffffff1c;text-align:left}
+.flash-notice>span,.flash-signed>span{flex:none;width:42px;height:42px;border-radius:14px;display:grid;place-items:center;font-size:20px;background:#ffffff10}
+.flash-signed{border-color:#9fd8b566;background:#1d4a36cc;color:#f4eedc}
+.flash-signed>span{background:#9fd8b533;color:#9fd8b5;font-weight:800}
+.flash-notice div,.flash-signed div{display:flex;flex-direction:column;gap:3px}
+.flash-notice b,.flash-signed b{font-size:15px;color:#f4eedc}
+.flash-notice small,.flash-signed small{font-size:13px;color:#bfd0c4;line-height:1.35;font-weight:400}
+.flash-people{justify-content:center;font-size:14px}
+.flash-av{width:32px;height:32px;font-size:13px}
+.flash-me{padding:16px;border-radius:18px}
+.flash-pos{font-size:32px}
+.flash-h{margin:4px 2px -8px;font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:#9fb4a6;font-weight:700}
+.flash-table{border-radius:18px}
+.flash-thead,.flash-row{grid-template-columns:30px minmax(0,1fr) 36px 36px 48px;gap:8px;padding:0 14px}
+.flash-thead{height:40px;font-size:11px}
+.flash-row{min-height:58px;font-size:15px}
+.flash-row.mine{background:#2f6b5066;box-shadow:inset 3px 0 0 #9fd8b5}
+.flash-row.gold .flash-p{font-size:16px}
+.flash-who{gap:10px}
+.flash-who .flash-av{width:32px;height:32px;font-size:13px}
+.flash-nm{display:flex;flex-direction:column;min-width:0;gap:3px}
+.flash-nm em{font-weight:600}
+.flash-nm small{display:flex;gap:6px;align-items:center}
+.flash-pt{font-size:17px}
+.flash-tag{font-size:10.5px;padding:2px 8px}
+.flash-tag.on{background:#9fd8b52a;color:#9fd8b5}
+.flash-empty{display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px;padding:34px 20px;border-radius:18px;border:1px dashed #ffffff26;background:#0d2b2066}
+.flash-empty>span{font-size:40px;opacity:.85}
+.flash-empty b{font-size:16px;color:#f4eedc}
+.flash-empty small{font-size:13px;color:#9fb4a6;max-width:28ch;line-height:1.4}
+.flash-podium{display:grid;grid-template-columns:1fr 1fr 1fr;align-items:end;gap:10px}
+.flash-step{display:flex;flex-direction:column;align-items:center;gap:5px;text-align:center;min-width:0}
+.flash-step b{font-size:14px;color:#f4eedc;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.flash-step em{font-style:normal;font-size:13px;color:#f7e3b0;font-weight:800}
+.flash-step i{display:block;width:100%;border-radius:14px 14px 6px 6px;background:linear-gradient(180deg,#e8c98340,#e8c98312);border:1px solid #e8c98344;margin-top:4px}
+.flash-step.first i{height:74px;background:linear-gradient(180deg,#f0d59666,#e8c98318)}
+.flash-step.second i{height:52px}
+.flash-step.third i{height:38px}
+.flash-medal{font-size:26px;line-height:1}
+.flash-av.big{width:46px;height:46px;font-size:18px;margin:0;border:2px solid #f7e3b0}
+.flash-step.first .flash-av.big{width:56px;height:56px;font-size:22px}
+.flash-rules summary{cursor:pointer;font-size:13px;letter-spacing:.1em;text-transform:uppercase;color:#9fb4a6;font-weight:700;list-style:none;display:flex;justify-content:space-between;align-items:center}
+.flash-rules summary::-webkit-details-marker{display:none}
+.flash-rules summary::after{content:"+";font-size:20px;color:#e8c983;letter-spacing:0}
+.flash-rules[open] summary::after{content:"–"}
+.flash-rules[open] summary{margin-bottom:12px}
+.flash-box{padding:16px 18px;border-radius:18px}
+.flash-rule{font-size:14px;margin-top:12px}
+.flash-btn.is-locked{background:#0d2b20;color:#9fb4a6;border:1px dashed #ffffff2e;box-shadow:none;font-size:16px;opacity:1}
+.flash-box h3{font-size:13px;letter-spacing:.12em;margin-bottom:14px}
+.flash-steps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:14px;position:relative}
+.flash-step-row{display:flex;gap:12px;align-items:flex-start;position:relative}
+.flash-step-row:not(:last-child)::before{content:"";position:absolute;left:14px;top:32px;bottom:-12px;width:2px;background:#ffffff1a}
+.flash-step-row>i{flex:none;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-weight:800;font-size:14px;background:#e8c98322;color:#e8c983;border:1px solid #e8c98355}
+.flash-step-row.done>i{background:#9fd8b5;color:#123726;border-color:#9fd8b5}
+.flash-step-row div{display:flex;flex-direction:column;gap:2px;padding-top:4px}
+.flash-step-row b{font-size:15px;color:#f4eedc}
+.flash-step-row small{font-size:13px;color:#bfd0c4;line-height:1.4}
+.flash-step-row.done b{color:#9fd8b5}
+.flash-points{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px}
+.flash-points span{border-radius:14px;padding:12px;text-align:center;background:#ffffff0a;border:1px solid #ffffff14;font-size:12.5px;color:#bfd0c4;line-height:1.35}
+.flash-points b{display:block;font-size:26px;color:#f7e3b0;line-height:1.1}
+.flash-points .hot{border-color:#ffb36b55;background:#ffb36b14}
+.flash-points .hot b{color:#ffb36b}
+.flash-signed small b{font-size:inherit;color:#f7e3b0}
+/* Torneo relámpago, pantalla previa (20/12/2026, segunda vuelta) */
+.flash-when-list{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:15px;color:#cfdcd2;line-height:1.35}
+.flash-when-list>b{font-size:16px;color:#f4eedc}
+.flash-when-list span b{color:#f7e3b0}
+.flash-rule i{font-size:12px}
+.flash-signed-line{margin:0;text-align:center;color:#9fd8b5;font-weight:700;font-size:15px;line-height:1.4}
+.flash-signed-line b{color:#f7e3b0}
+.flash-ghost{height:50px;width:100%;border-radius:16px;border:1px solid #e8c98366;background:#0d2b20cc;color:#f7e3b0;font:inherit;font-size:16px;font-weight:700;cursor:pointer}
+.flash-bases{border:0;padding:0;background:transparent;max-width:min(520px,calc(100vw - 24px));width:100%;max-height:calc(100dvh - 32px);color:#f4eedc}
+.flash-bases::backdrop{background:#000b}
+.flash-bases-in{background:linear-gradient(170deg,#1d4a36,#10301f);border:1px solid #e8c98355;border-radius:22px;padding:18px 18px 16px;display:flex;flex-direction:column;gap:12px;max-height:calc(100dvh - 32px);box-sizing:border-box}
+.flash-bases-in header{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.flash-bases-in h3{margin:0;font-size:18px;color:#f7e3b0}
+.flash-bases-in header button{flex:none;width:36px;height:36px;border-radius:50%;border:1px solid #ffffff22;background:#ffffff10;color:#f4eedc;font-size:16px;cursor:pointer}
+.flash-bases-text{overflow:auto;padding-right:4px}
+.flash-ok{display:flex;align-items:center;gap:14px;padding:14px 16px;border-radius:18px;background:#1d4a36;border:1px solid #9fd8b566}
+.flash-ok>span{flex:none;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:#9fd8b5;color:#123726;font-weight:900;font-size:20px}
+.flash-ok div{display:flex;flex-direction:column;gap:2px}
+.flash-ok b{font-size:17px;color:#f4eedc}
+.flash-ok small{font-size:14px;color:#cfe6d8}
+.flash-ok em{font-style:normal;font-weight:800;color:#f7e3b0}
+.flash-facts{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.flash-facts>div{display:flex;flex-direction:column;align-items:center;text-align:center;gap:2px;padding:14px 6px;border-radius:16px;background:#0d2b20cc;border:1px solid #ffffff14}
+.flash-facts span{font-size:24px;line-height:1;margin-bottom:6px}
+.flash-facts b{font-size:15px;color:#f7e3b0}
+.flash-facts small{font-size:12px;color:#bfd0c4;line-height:1.3}
+.flash-sched{width:100%;display:flex;flex-direction:column;align-items:center;gap:8px;margin-top:4px}
+.flash-day{font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:#cfdcd2;font-weight:700}
+.flash-times{width:100%;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px}
+.flash-times>div{display:flex;flex-direction:column;align-items:center;gap:2px;padding:10px 6px;border-radius:14px;background:#0a2219aa;border:1px solid #ffffff17}
+.flash-times small,.flash-info small{font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:#9fb4a6;font-weight:700}
+.flash-times b{font-size:24px;color:#f7e3b0;font-variant-numeric:tabular-nums;line-height:1.1}
+.flash-arrow{color:#e8c983;font-size:20px}
+.flash-info{width:100%;display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:6px;padding-top:14px;border-top:1px solid #ffffff14}
+.flash-info>div{display:flex;flex-direction:column;align-items:center;gap:3px;text-align:center;min-width:0}
+.flash-info b{font-size:16px;color:#f4eedc;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.flash-hero{background:linear-gradient(170deg,#10291e,#071711);border-color:#e8c98355}
+.flash-hero .flash-times>div{background:#ffffff08}
+.flash-facts>button{display:flex;flex-direction:column;align-items:center;text-align:center;gap:2px;padding:14px 6px;border-radius:16px;background:#0d2b20cc;border:1px solid #e8c98366;font:inherit;color:inherit;cursor:pointer}
+.flash-h-live{display:flex;align-items:center;justify-content:space-between;margin-bottom:-10px}
+.flash-h-live span{display:flex;align-items:center;gap:8px;color:#ffb0b0}
+.flash-h-live small{font-size:12px;letter-spacing:.04em;text-transform:none;color:#9fb4a6;font-weight:600}
+/* Torneo relámpago: lobby card states and the computer layout */
+.flash-count-cta{display:block;padding:6px 4px;font-size:15px;color:#14301f!important;background:linear-gradient(180deg,#f0d596,#dcb565);border-radius:9px;letter-spacing:0}
+.flash-entry.is-signup .flash-count{padding:5px;background:transparent;border:0}
+.flash-count-ok{color:#9fd8b5!important;font-weight:800;text-transform:none!important;letter-spacing:0!important;font-size:11px!important;white-space:nowrap}
+.flash-entry.is-signed .flash-count{border-color:#9fd8b555}
+.flash-cols{display:flex;flex-direction:column;gap:20px}
+.flash-col{display:flex;flex-direction:column;gap:20px;min-width:0}
+@media (min-width:900px){
+ .flash-view{max-width:1120px;padding:28px 32px 40px}
+ .flash-top h1{font-size:30px}
+ .flash-top p{font-size:14px}
+ .flash-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:28px;align-items:start}
+ .flash-col:last-child{position:sticky;top:20px}
+ .flash-big{font-size:72px}
+ .flash-row{min-height:54px}
+ .flash-facts>div,.flash-facts>button{padding:18px 8px}
+}
+.flash-entry.is-signup .flash-count{padding:6px 7px;background:#0a2219;border:1px solid #e8c98344;gap:2px}
+.flash-entry.is-signup .flash-count-cta{margin-bottom:3px}
+.flash-entry.is-signup .flash-count,.flash-entry.is-signed .flash-count{padding:5px 7px;gap:3px;justify-content:center}
+.flash-entry.is-signup .flash-count-cta{display:block;margin:0;padding:3px 10px;font-size:13.5px;line-height:1.3;border-radius:8px}
+.flash-count .flash-count-in{font-size:10px;white-space:nowrap}
+.flash-count .flash-count-in b{display:inline;font-size:13px}

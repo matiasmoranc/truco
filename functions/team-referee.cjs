@@ -116,17 +116,24 @@ function createTeamReferee(s,{now=Date.now(),deckFactory=deck}={}){
  }
  function clock(){const p=r.pendingBet?.revealMode?r.pendingBet.revealTurn:r.pendingBet?.responder||r.turn;const key=r.status==='started'&&!r.resolvingTrick&&!r.pendingNextHand&&p?`${r.handNumber}:${r.trickNo}:${r.playedCount}:${p}:${r.pendingBet?.id||''}:${r.pendingBet?.revealTurn||''}`:null;if(!key)r.turnClock=null;else if(r.turnClock?.key!==key)r.turnClock={key,player:p,startedAt:now};}
  // A flower already sung counts even if its holder goes to the deck (it is compared and shown when the hand ends);
- // an unsung one does not count.
+ // an unsung one does not count. When a whole team leaves, the flowers the other team had not sung yet are sung, scored
+ // (3 each) and shown, whatever was played or called before.
  function fold(p){const sings=false;if(r.florFollow?.seat===p)r.florFollow=null;
   r.folded??={};r.folded[p]=true;notice(p,sings?'Flor y me voy al mazo':'Me voy al mazo');if(sings)feed(r.players[p].name+' cantó flor.');feed(r.players[p].name+' se fue al mazo.');const t=team(p);if(!members(t).length){const b=r.pendingBet,w=opponent(t);
   // As in 1v1: the whole team goes to the deck before any card, call or flor: 2 points, or 4 when a
   // rival holds a flower (it is sung: 3 of flor and 1 of the hand).
   const unopened=!r.playedCount&&(Number(r.trucoLevel)||1)===1&&!b&&!r.envidoClosed&&!r.envidoAudit&&!Object.keys(r.flors||{}).length;
-  const florHolder=unopened?ordered(r.mano).find(q=>team(q)===w&&canSing(q)):null;
-  if(florHolder){r.flors[florHolder]=true;r.florWinner=florHolder;r.florSettled=true;r.envidoClosed=true;notice(florHolder,'Flor');award(w,3,'3 puntos por flor');}
+  const unsung=members(w).filter(canSing);let side=b;
+  if(unsung.length&&b?.type!=='flor'){
+   // The flower annuls the envido, as when it is sung in time.
+   if(b?.type==='envido'){side=null;feed('La flor anula el envido.');}
+   if(r.envidoAudit&&!r.envidoAudit.settled)r.envidoAudit=null;
+   for(const q of unsung){r.flors[q]=true;notice(q,'Flor');award(w,3,'3 puntos por flor');}
+   r.florFollow=null;r.florWinner=bestFlor(w);r.florSettled=true;r.envidoClosed=true;
+  }
   // A plain flor against sung flowers of the team that leaves is compared as "la mía es flor".
   if(b?.type==='flor'&&b.called==='flor'&&!b.revealMode&&Object.keys(r.flors||{}).some(q=>team(q)===t)&&Object.keys(r.flors||{}).some(q=>team(q)===w)){r.florDeferred=b.stake||3;r.envidoClosed=true;}
-  else if(b&&b.type!=='truco'){
+  else if(side&&side.type!=='truco'){
    // The flowers of a team that went to the deck no longer count: an accepted flor is won whole by the
    // team that stays (not as a "no quiero"); an open one pays the flowers of the team that stays.
    const wFlors=members(w).filter(holdsFlor).length;
@@ -134,13 +141,13 @@ function createTeamReferee(s,{now=Date.now(),deckFactory=deck}={}){
    const callerLeft=b.type==='envido'&&!b.revealMode&&b.callerTeam===t;
    const n=b.type==='flor'?(b.revealMode?florStake(b,w):b.callerTeam===w?(b.accepted||wFlors*3||3):wFlors*3):(b.revealMode||callerLeft?b.stake:b.accepted)||1;
    if(n)award(w,n,b.type==='flor'?(b.revealMode?florDetail(b,w,n):pts(n)+' por flor')+' (el otro equipo se fue al mazo)':pts(n)+' por '+envidoName(b.called)+(callerLeft?' (el otro equipo se fue al mazo sin esperar la respuesta)':' (el otro equipo se fue al mazo)'));
-   if(b.type==='flor'){r.florSettled=true;r.florWinner=bestFlor(w)||null;}r.envidoClosed=true;
+   if(b.type==='flor'){for(const q of unsung){r.flors[q]=true;notice(q,'Flor');}r.florFollow=null;r.florSettled=true;r.florWinner=bestFlor(w)||null;}r.envidoClosed=true;
   }
   // A truco, retruco or vale cuatro still unanswered that the team leaving called (also under an envido) is won as if accepted.
   const openTruco=b?.type==='truco'?b:b?.suspendedBet?.type==='truco'?b.suspendedBet:null;
   if(openTruco&&openTruco.callerTeam===t&&openTruco.stake>r.trucoLevel)r.trucoLevel=openTruco.stake;
-  const points=florHolder?1:unopened?2:r.trucoLevel;
-  r.pendingNextHand={id:'fold:'+crypto.randomUUID(),winner:w,foldPoints:points,endsAt:now+2000,reason:unopened&&!florHolder?'El otro equipo se fue al mazo antes de jugar o cantar: 2 puntos':'El otro equipo se fue al mazo: '+pts(points)+(r.trucoLevel>1?' del '+trucoName(r.trucoLevel):'')};r.pendingBet=null;r.turn=null;}else if(r.pendingBet?.revealTurn===p){declare(p,0,true);}else if(r.pendingBet?.responder===p){r.pendingBet.responder=responder(t,r.pendingBet.type==='flor');if(!r.pendingBet.responder)resolveSide(false);}else if(r.turn===p){r.turn=nextActive(p);completeTrick();}if(r.turn===p){r.turn=nextActive(p);completeTrick();}}
+  const points=unopened&&!unsung.length?2:r.trucoLevel;
+  r.pendingNextHand={id:'fold:'+crypto.randomUUID(),winner:w,foldPoints:points,endsAt:now+2000,reason:unopened&&!unsung.length?'El otro equipo se fue al mazo antes de jugar o cantar: 2 puntos':'El otro equipo se fue al mazo: '+pts(points)+(r.trucoLevel>1?' del '+trucoName(r.trucoLevel):'')};r.pendingBet=null;r.turn=null;}else if(r.pendingBet?.revealTurn===p){declare(p,0,true);}else if(r.pendingBet?.responder===p){r.pendingBet.responder=responder(t,r.pendingBet.type==='flor');if(!r.pendingBet.responder)resolveSide(false);}else if(r.turn===p){r.turn=nextActive(p);completeTrick();}if(r.turn===p){r.turn=nextActive(p);completeTrick();}}
  // When the pie (the last of the team to play this hand) goes to the deck, the partner goes too. A bot whose
  // partner, a person, goes to the deck also goes, right away. A partner who is not the pie leaving changes nothing.
  function followToDeck(p){const mate=SEATS.find(q=>q!==p&&team(q)===team(p));if(r.status!=='started'||r.pendingNextHand||!active(mate))return;

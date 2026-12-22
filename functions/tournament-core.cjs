@@ -35,6 +35,9 @@ const DAY_MS=86400000;
 function fail(message){const error=new Error(message);error.code='invalid-argument';throw error;}
 function newCode(random=Math.random){let code='';for(let i=0;i<5;i++)code+=CODE_CHARS[Math.floor(random()*CODE_CHARS.length)];return code;}
 const text=(value,max)=>String(value??'').replace(/\r\n/g,'\n').trim().slice(0,max);
+// The «Bases»: text with a few marks (drawn by bases.js in the game).
+const RULES_MAX=8000;
+function cleanRules(input={}){const showRules=input.showRules===true,rules=text(input.rules,RULES_MAX);if(showRules&&!rules)fail('Escribí las bases del torneo.');return {rules,showRules};}
 
 // What the administrator typed, checked. startsAt: milliseconds.
 // kind 'signup' (the people sign up, then a bracket) or 'open' (no sign-up, win winsNeeded in a row).
@@ -44,7 +47,7 @@ function cleanTournament(input={}){
  const name=text(input.name,60);if(name.length<3)fail('Poné un nombre de al menos 3 letras.');
  const daily=input.daily===true;
  if(input.kind==='open'){
-  const showRules=input.showRules===true,rules=text(input.rules,4000);if(showRules&&!rules)fail('Escribí las bases del torneo.');
+  const {rules,showRules}=cleanRules(input);
   const prize=text(input.prize,200);
   const targetPoints=Number(input.targetPoints);if(!POINTS.includes(targetPoints))fail('Los puntos deben ser 10, 20, 30, 40, 50 o 60.');
   const startsAt=Number(input.startsAt);if(!Number.isFinite(startsAt)||startsAt<Date.UTC(2026,0,1))fail('Elegí el día y la hora.');
@@ -53,8 +56,7 @@ function cleanTournament(input={}){
   return {kind:'open',name,rules,showRules,prize,price:0,size:null,targetPoints,startsAt,duration,closesAt:startsAt+duration*60000,winsNeeded,daily,public:true,format:null,groupCount:null,groupSize:null,qualify:null};
  }
  // The «Bases» button is optional: off unless the administrator turns it on; the text is needed only then.
- const showRules=input.showRules===true;
- const rules=text(input.rules,4000);if(showRules&&!rules)fail('Escribí las bases del torneo.');
+ const {rules,showRules}=cleanRules(input);
  // Both optional: price 0 is a free tournament (people just sign up) and an empty prize means no prize.
  const prize=text(input.prize,200);
  const price=Number(input.price);if(!Number.isInteger(price)||price<0||price>100000)fail('La inscripción debe ser un monto entero en pesos (0 si es gratis).');
@@ -355,4 +357,4 @@ function parseReference(value){const match=/^([A-Za-z0-9_-]{1,40}):([A-Za-z0-9_-
 // A payment that counts: approved, in pesos and for at least the price of the tournament.
 function paymentCounts(payment,price){return payment?.status==='approved'&&payment.currency_id==='UYU'&&Number(payment.transaction_amount)>=price;}
 
-module.exports={OPEN_DURATIONS,OPEN_WINS,DAY_MS,isOpen,nextEdition,applyOpenResult,drawKey,makeDraw,drawNow,assignSeats,seatList,seatDraw,groupCountOf,MIN_GROUP,MAX_GROUP,MAX_GROUPS,championLine,BOT_NAMES,isBot,botUid,NO_SHOW_MS,MIN_SIZE,MAX_SIZE,POINTS,FORMATS,GROUP_SIZES,MATCH_KEY,newCode,cleanTournament,seedOrder,bracket,buildRounds,groupCount,buildGroups,standings,advance,allMatches,findMatch,winnerOf,reference,parseReference,paymentCounts,asList};
+module.exports={cleanRules,OPEN_DURATIONS,OPEN_WINS,DAY_MS,isOpen,nextEdition,applyOpenResult,drawKey,makeDraw,drawNow,assignSeats,seatList,seatDraw,groupCountOf,MIN_GROUP,MAX_GROUP,MAX_GROUPS,championLine,BOT_NAMES,isBot,botUid,NO_SHOW_MS,MIN_SIZE,MAX_SIZE,POINTS,FORMATS,GROUP_SIZES,MATCH_KEY,newCode,cleanTournament,seedOrder,bracket,buildRounds,groupCount,buildGroups,standings,advance,allMatches,findMatch,winnerOf,reference,parseReference,paymentCounts,asList};

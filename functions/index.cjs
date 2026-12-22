@@ -22,6 +22,8 @@ const db=new Proxy(sdkDb,{get(target,key){const selected=gameDatabase.getStore()
 const {defineSecret}=require('firebase-functions/params');
 const liveInternalSecret=defineSecret('LIVE_INTERNAL_SECRET');
 // Every callable can reach the Cloudflare credit bank through the table server.
+const instagramToken=defineSecret('INSTAGRAM_TOKEN');
+const storyEnv=()=>({token:instagramToken.value(),imageUrl:key=>'https://us-central1-'+process.env.GCLOUD_PROJECT+'.cloudfunctions.net/divisionPostImage/'+key+'.jpg'});
 const options={region:'us-central1',maxInstances:5,timeoutSeconds:30,secrets:[liveInternalSecret]};
 const creditStore=require('./credit-store.cjs').createCreditStore({db:sdkDb,secret:()=>liveInternalSecret.value()});
 const {closeLiveTable}=require('./live-server.cjs');
@@ -224,7 +226,7 @@ exports.finishAccountDeletions=onSchedule({schedule:'every 5 minutes',region:'us
   try{await completeSelfDeletion(uid,job);}catch(e){console.error('Account deletion retry failed',{uid,error:e.message});}
  }
 });
-exports.adminConsole=onCall({...options,memory:'1GiB',timeoutSeconds:60,secrets:[liveInternalSecret]},async request=>{
+exports.adminConsole=onCall({...options,memory:'1GiB',timeoutSeconds:120,secrets:[liveInternalSecret,instagramToken]},async request=>{
  const actor=await adminIdentity(request),data=request.data||{},action=data.action;
  if(action==='tasks'||action==='task-change'){
   // The admin's own task list (adminTasks): read all, or change one task and answer with the new list.
@@ -297,11 +299,79 @@ exports.adminConsole=onCall({...options,memory:'1GiB',timeoutSeconds:60,secrets:
  }
  if(action==='divisions'){
   // The Divisionales tab: every player's divisional record, with their name and level points (the panel does the numbers).
-  const [divs,tests]=await Promise.all([db.ref('divisions').get(),db.ref('adminConfig/testUsers').get()]);
+  const [divs,tests,rules]=await Promise.all([db.ref('divisions').get(),db.ref('adminConfig/testUsers').get(),db.ref('divisionRules').get()]);
   const all=divs.val()||{},test=tests.val()||{},uids=Object.keys(all).filter(validKey).slice(0,3000);
   const info=await Promise.all(uids.map(uid=>Promise.all([db.ref('profiles/'+uid+'/name').get(),db.ref('levels/'+uid+'/points').get()])));
-  return {now:Date.now(),players:uids.map((uid,i)=>{const r=all[uid]||{};return {uid,name:info[i][0].val()||'',points:Number(info[i][1].val())||0,test:!!test[uid],
-   div:r.div,games:typeof r.games==='string'?r.games:'',best:r.best,season:r.season,cups:Object.keys(r.cups||{}).length,event:r.event||null,updatedAt:r.updatedAt||0};})};
+  return {now:Date.now(),rules:rules.val()||null,players:uids.map((uid,i)=>{const r=all[uid]||{};return {uid,name:info[i][0].val()||'',points:Number(info[i][1].val())||0,test:!!test[uid],
+   div:r.div,games:typeof r.games==='string'?r.games:'',need:r.need||null,best:r.best,season:r.season,cups:Object.keys(r.cups||{}).length,event:r.event||null,updatedAt:r.updatedAt||0};})};
+ }
+ // The daily images (functions/division-post.cjs: divisionales; wins-post.cjs: who won the most yesterday): see one,
+ // choose its hour, hide someone, and publish it as an Instagram story (functions/division-publish.cjs), by itself every
+ // day or right now.
+ const post=/^(division|wins)-post(-config|-publish)?$/.exec(action);
+ if(post){
+  const posts=require('./division-post.cjs'),kind=post[1]==='wins'?require('./wins-post.cjs').WINS:posts.DIVISION;
+  if(post[2]==='-config'){
+   if(data.hour!==undefined){if(!posts.validHour(data.hour))throw new HttpsError('invalid-argument','Hora inválida.');await db.ref(kind.config+'/hour').set(data.hour);}
+   if(data.uid!==undefined){if(!validKey(data.uid))throw new HttpsError('invalid-argument','Usuario inválido.');await db.ref(kind.config+'/hidden/'+data.uid).set(data.hide===true?true:null);}
+   if(data.publish!==undefined){if(typeof data.publish!=='boolean')throw new HttpsError('invalid-argument','Valor inválido.');await db.ref(kind.config+'/publish').set(data.publish);}
+  }
+  if(post[2]==='-publish'){
+   const {publishNow,StoryError}=require('./division-publish.cjs');
+   try{await publishNow(db,storyEnv(),Date.now(),kind);}catch(e){if(e instanceof StoryError)throw new HttpsError('failed-precondition',e.message);throw e;}
+  }
+  return posts.panelData(db,Date.now(),kind);
+ }
+ // A person's games of the last days, hand by hand (functions/hand-log.cjs), for the problem reports.
+ if(action==='hand-games'){
+  if(!validKey(data.uid))throw new HttpsError('invalid-argument','Usuario inválido.');
+  const {HAND_LOG_DAYS}=require('./hand-log.cjs'),now=Date.now(),days=Array.from({length:HAND_LOG_DAYS},(_,i)=>uruguayDate(now-i*86400000).day);
+  const found=await Promise.all(days.map(day=>db.ref('handIndex/'+day+'/'+data.uid).get()));
+  const games=[];days.forEach((day,i)=>{for(const [id,g] of Object.entries(found[i].val()||{}))games.push({day,id,...g});});
+  return {games:games.sort((a,b)=>b.at-a.at).slice(0,200)};
+ }
+ if(action==='hand-log'){
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(String(data.day||''))||!validKey(data.id))throw new HttpsError('invalid-argument','Partida inválida.');
+  const game=(await db.ref('handLog/'+data.day+'/'+data.id).get()).val();
+  if(!game)throw new HttpsError('not-found','No hay registro de esa partida (se guardan 7 días).');
+  return {game};
+ }
+ if(action==='division-rules'){
+  // The wins each divisional asks for (see division-admin.cjs). Everyone at once; a season already going keeps the rules
+  // it began with. Each change is kept in divisionRulesLog.
+  if(!validKey(data.requestId))throw new HttpsError('invalid-argument','Solicitud inválida.');
+  const log=db.ref('divisionRulesLog/'+data.requestId),done=(await log.get()).val();
+  if(done){if(done.actor!==actor)throw new HttpsError('failed-precondition','Solicitud reutilizada.');return {ok:true,rules:done.after};}
+  const {rulesRecord}=require('./division-admin.cjs');
+  let next,before=null,stale=false;
+  try{next=rulesRecord(data.rules);}catch(error){throw new HttpsError('invalid-argument',error.message);}
+  const r=await db.ref('divisionRules').transaction(current=>{
+   before=current;stale=(Number(current?.at)||0)!==(Number(data.expectedAt)||0);
+   return stale?(current===null?null:undefined):next;
+  });
+  if(!r.committed||stale)throw new HttpsError('failed-precondition','Las reglas cambiaron mientras las mirabas. Actualizá y probá de nuevo.');
+  await log.set({actor,before,after:next,at:next.at});
+  return {ok:true,rules:next};
+ }
+ if(action==='division-edit'){
+  // Fix a player's divisional season after a game failure (see division-admin.cjs); kept in adminUserAudit.
+  if(!validKey(data.uid)||!validKey(data.requestId))throw new HttpsError('invalid-argument','Usuario inválido.');
+  const receipt=(await db.ref('adminUserAudit/'+data.requestId).get()).val();
+  if(receipt){if(receipt.actor!==actor||receipt.uid!==data.uid||receipt.action!=='division')throw new HttpsError('failed-precondition','Solicitud reutilizada.');return {ok:true};}
+  const {cleanRules,editDivision,divisionState}=require('./division-admin.cjs'),rules=cleanRules((await db.ref('divisionRules').get()).val());
+  let failure,record;
+  const r=await db.ref('divisions/'+data.uid).transaction(current=>{
+   failure=null;record=null;
+   try{
+    const now=Date.now(),before=divisionState(current),next=editDivision(current,{op:data.op,index:data.index,expected:data.expected,now,rules});
+    record={actor,uid:data.uid,action:'division',op:String(data.op),index:Number.isInteger(data.index)?data.index:null,div:before.div,before:before.games,after:next.div===before.div&&next.season===before.season?next.games:'(temporada cerrada: '+(next.event?.kind||'')+')',at:now};
+    return next;
+   }catch(error){failure=error.message;return current===null?null:undefined;}
+  });
+  if(!r.committed||!record)throw new HttpsError('failed-precondition',failure||'No se pudo cambiar la divisional.');
+  await db.ref('adminUserAudit/'+data.requestId).set(record);
+  const saved=r.snapshot.val()||{};
+  return {ok:true,div:saved.div,games:saved.games||'',need:saved.need||null,season:saved.season,event:saved.event||null};
  }
  if(action==='bar-stats'){
   const dayOf=at=>new Date(at-3*3600000).toISOString().slice(0,10),now=Date.now();
@@ -342,7 +412,11 @@ exports.adminConsole=onCall({...options,memory:'1GiB',timeoutSeconds:60,secrets:
   const registrations={};recent.forEach((s,i)=>{const day=uruguayDate(s.at).day;(registrations[day]??=[]).push({uid:s.uid,name:signupNames[i].val()||'',email:s.email,at:s.at,platform:signupPlatform(s.uid,s.at)});});
   for(const list of Object.values(registrations))list.sort((a,b)=>a.at-b.at);
   const record=(await db.ref('adminMetrics/concurrentRecord/'+(include?'all':'real')).get()).val()||null;
-  return {registrations,concurrentRecord:record,...activitySummary({registeredUids:counted,now,concurrentKey:include?'all':'real',signupDays:Object.fromEntries(signups.map(s=>[s.uid,uruguayDate(s.at).day])),metrics:{...activity,startedAt:start.val()}}),visits:visitSummary({visits:visitCounters,guests:guestDays(guestLog,{includeTest:include}),users:userDays(guestLog,{exclude:include?null:new Set(testUids)}),now,days:VISIT_DAYS}),testUids,includeTest:include};
+  // Accounts that existed at the end of each of the last 30 days (total) and how many of them were created that day (fresh),
+  // for the share of registered players who played each day. Deleted accounts are not counted on any day.
+  const keep=new Set(counted),signupDay=signups.filter(s=>keep.has(s.uid)).map(s=>uruguayDate(s.at).day).sort(),registeredByDay={};
+  for(let i=29,k=0;i>=0;i--){const day=uruguayDate(now-i*86400000).day;let fresh=0;while(k<signupDay.length&&signupDay[k]<=day){if(signupDay[k]===day)fresh++;k++;}registeredByDay[day]={total:k,fresh};}
+  return {registrations,registeredByDay,concurrentRecord:record,...activitySummary({registeredUids:counted,now,concurrentKey:include?'all':'real',signupDays:Object.fromEntries(signups.map(s=>[s.uid,uruguayDate(s.at).day])),metrics:{...activity,startedAt:start.val()}}),visits:visitSummary({visits:visitCounters,guests:guestDays(guestLog,{includeTest:include}),users:userDays(guestLog,{exclude:include?null:new Set(testUids)}),now,days:VISIT_DAYS}),testUids,includeTest:include};
  }
  if(action==='visitors'){
   let range;try{range=visitRange({...data,now:Date.now()});}catch(e){throw new HttpsError('invalid-argument',e.message);}
@@ -664,6 +738,16 @@ exports.adEvent=onCall({region:'us-central1',maxInstances:3,timeoutSeconds:10,co
  await db.ref(test?'adsStatsTest/daily':'adsStats/daily').update(updates);
  return {ok:true};
 });
+// The images of each day (divisionales and who won the most yesterday), kept at the hour chosen in the panel and, only
+// when the panel says so, published as Instagram stories. One failing does not stop the other.
+exports.divisionPostDaily=onSchedule({schedule:'0,30 * * * *',timeZone:'America/Montevideo',region:'us-central1',maxInstances:1,memory:'1GiB',timeoutSeconds:300,secrets:[instagramToken]},async()=>{
+ const {DIVISION,dailyTick}=require('./division-post.cjs'),{storyTick}=require('./division-publish.cjs'),now=Date.now();
+ for(const kind of [DIVISION,require('./wins-post.cjs').WINS]){
+  try{await dailyTick(db,now,kind);}catch(e){console.error('Daily post not kept',kind.store,e.message);}
+  try{await storyTick(db,storyEnv(),now,kind);}catch(e){console.error('Daily story failed',kind.store,e.message);}
+ }
+});
+exports.divisionPostImage=require('firebase-functions/v2/https').onRequest({region:'us-central1',maxInstances:2,timeoutSeconds:20},(req,res)=>require('./division-publish.cjs').serveImage(db,req,res));
 exports.activityCleanup=onSchedule({schedule:'every day 04:00',timeZone:'America/Montevideo',region:'us-central1',maxInstances:1},async()=>{
  const now=Date.now();
  // Table invitations and their answers older than a day are not useful anymore.
@@ -672,6 +756,9 @@ exports.activityCleanup=onSchedule({schedule:'every day 04:00',timeZone:'America
  {const {SESSION_DAYS}=require('./session-service.cjs'),cut=uruguayDate(now-(SESSION_DAYS-1)*86400000).day;for(const root of ['sessionLog','sessionLogTest']){const old=(await db.ref(root).orderByKey().endBefore(cut).get()).val()||{},gone={};for(const day of Object.keys(old))gone[root+'/'+day]=null;if(Object.keys(gone).length)await db.ref().update(gone);}}
  // Ad views and taps are kept for STATS_DAYS.
  {const {STATS_DAYS}=require('./ad-stats.cjs'),cut=uruguayDate(now-(STATS_DAYS-1)*86400000).day;for(const root of ['adsStats/daily','adsStatsTest/daily']){const old=(await db.ref(root).orderByKey().endBefore(cut).get()).val()||{},gone={};for(const day of Object.keys(old))gone[root+'/'+day]=null;if(Object.keys(gone).length)await db.ref().update(gone);}}
+ // Hand-by-hand game records are kept for HAND_LOG_DAYS. The days are removed by name (no need to download them):
+ // the 30 days before the oldest one kept.
+ {const {HAND_LOG_DAYS}=require('./hand-log.cjs'),gone={};for(let i=HAND_LOG_DAYS;i<HAND_LOG_DAYS+30;i++){const day=uruguayDate(now-i*86400000).day;gone['handLog/'+day]=null;gone['handIndex/'+day]=null;}await db.ref().update(gone);}
  // Chat copies are kept for CHAT_LOG_DAYS.
  {const old=(await db.ref('chatLog').orderByKey().endBefore(chatDay(now-(CHAT_LOG_DAYS-1)*86400000)).get()).val()||{},gone={};for(const day of Object.keys(old))gone['chatLog/'+day]=null;if(Object.keys(gone).length)await db.ref().update(gone);}
  await db.ref('adminMetrics').transaction(metrics=>{
@@ -772,6 +859,11 @@ const asHttps=error=>error instanceof HttpsError?error:new HttpsError(error?.cod
 // The player: sign up (free) or start the payment of the entry; leave a free tournament.
 exports.tournamentPlayer=onCall(tournamentOptions,async request=>{
  const user=await identity(request),data=request.data||{};
+ // «Jugar» in a torneo relámpago: look for a game (repeated every 20 s while looking) or stop looking.
+ if(data.action==='seek'||data.action==='stop-seek'){
+  await rateLimit(user.uid,20,'flash');
+  try{return data.action==='seek'?await tournaments.seekFlash(user,data.tid):await tournaments.stopSeeking(user,data.tid);}catch(error){throw asHttps(error);}
+ }
  await rateLimit(user.uid,10,'tournament');
  if(data.action==='pay'){try{return await tournaments.startPayment(user,{tid:data.tid});}catch(error){throw asHttps(error);}}
  if(data.action==='leave'){try{return await tournaments.leave(user,data.tid);}catch(error){throw asHttps(error);}}
@@ -857,6 +949,7 @@ exports.adminTournament=onCall(tournamentOptions,async request=>{
   if(data.action==='remove'){await tournaments.remove(tid);return {ok:true};}
   if(data.action==='decide'){await tournaments.decide(tid,data.key,typeof data.winner==='string'?data.winner:null);return {ok:true};}
   if(data.action==='step'){await tournaments.step(tid);return {ok:true};}
+  if(data.action==='rules'){await tournaments.setRules(tid,{rules:data.rules,showRules:data.showRules===true});return {ok:true};}
   if(data.action==='daily'){await tournaments.setDaily(tid,data.on===true);return {ok:true};}
  }catch(error){throw asHttps(error);}
  throw new HttpsError('invalid-argument','Acción inválida.');

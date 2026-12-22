@@ -6,7 +6,7 @@
 // - shields and cups of any player for the notebook, the friend card and Mis estadísticas.
 // The strip: square n is "if you win n": red goes down, yellow stays, green goes up, gold with a cup is champion.
 // The squares already won are framed in white.
-import {DIVISIONS,DIVISION_COLORS,SEASON_GAMES,DIVISION_LEVEL,RIVAL_GAMES,divisionState,winsOf,stripZone,cupCount,rivalFull} from './divisions.js?v=20261218-definida';
+import {DIVISIONS,DIVISION_COLORS,cleanRules,SEASON_GAMES,DIVISION_LEVEL,RIVAL_GAMES,divisionState,winsOf,stripZone,cupCount,rivalFull} from './divisions.js?v=20261222-reglas';
 import {levelFor} from './levels.js?v=20261211-niv6';
 
 const CUP_PATH='M18 6h28v6h8v6a10 10 0 0 1-10 10h-1a13 13 0 0 1-9 7v7h8v6H22v-6h8v-7a13 13 0 0 1-9-7h-1A10 10 0 0 1 10 18v-6h8Zm-2 12a4 4 0 0 0 2 3.5V18Zm30 0v3.5a4 4 0 0 0 2-3.5Z';
@@ -24,9 +24,9 @@ export function shieldHtml(div,size='md'){
  const n=Number(div)||10,c=DIVISION_COLORS[n]||DIVISION_COLORS[10];
  return `<span class="dv-shield dv-${size}" aria-label="Divisional ${n}"><svg viewBox="0 0 46 54" aria-hidden="true"><path d="M23 2 43 9v17c0 13-9 22-20 26C12 48 3 39 3 26V9Z" fill="${c}" stroke="#fff8" stroke-width="2"/><path d="M23 7 38 12v14c0 10-7 17-15 20" fill="none" stroke="#fff5" stroke-width="2"/></svg><b>${n}</b></span>`;
 }
-export function stripHtml(div,wins=0,big=false){
+export function stripHtml(div,wins=0,big=false,need=DIVISIONS[div]){
  let out='';
- for(let n=1;n<=SEASON_GAMES;n++){const z=stripZone(div,n);out+=`<i class="${z}${n<=wins?' won':''}">${z==='c'?SMALL_CUP:''}</i>`;}
+ for(let n=1;n<=SEASON_GAMES;n++){const z=stripZone(div,n,need);out+=`<i class="${z}${n<=wins?' won':''}">${z==='c'?SMALL_CUP:''}</i>`;}
  return `<div class="dv-strip${big?' big':''}" aria-label="${wins} ganados">${out}</div>`;
 }
 export function dotsHtml(games){
@@ -43,7 +43,8 @@ const escapeHtml=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;'
 
 // myLevel: the player's level; below 10 nothing of the divisionales shows.
 export function installDivisions({$,document,services,getState,myLevel=()=>0,playerName=()=>'',toast=()=>{}}){
- let mine=null,raw=null,off=null,listening=null;const cache=new Map();
+ // rules: today's (divisionRules, set in the admin panel); a season already going keeps its own (mine.need).
+ let mine=null,raw=null,off=null,listening=null,rules=cleanRules(null);const cache=new Map();
  const unlocked=()=>Number(myLevel())>=DIVISION_LEVEL;
  const card=$('division-card');
 
@@ -64,7 +65,7 @@ export function installDivisions({$,document,services,getState,myLevel=()=>0,pla
   const s=mine;card.hidden=false;
   card.innerHTML=`<span class="dv-card-t"><b>Divisional</b><i aria-hidden="true">›</i></span><span class="dv-card-l">${shieldHtml(s.div,'lg')}</span>
    <span class="dv-card-r"><span class="dv-lbl"><span>Partidos</span><span>${gameLine(s)}</span></span>${dotsHtml(s.games)}
-   <span class="dv-lbl"><span>Ganados</span></span>${stripHtml(s.div,winsOf(s.games))}</span>
+   <span class="dv-lbl"><span>Ganados</span></span>${stripHtml(s.div,winsOf(s.games),false,s.need)}</span>
    <span class="dv-note">Solo cuentan partidas contra usuarios nivel ${DIVISION_LEVEL} o superior</span>`;
   card.setAttribute('aria-label','Divisional '+s.div+', partido '+nextGame(s)+' de '+SEASON_GAMES+'. Ver divisionales');
  }
@@ -73,12 +74,13 @@ export function installDivisions({$,document,services,getState,myLevel=()=>0,pla
  const screen=document.createElement('dialog');screen.className='dv-dialog';document.body.append(screen);
  screen.addEventListener('click',e=>{if(e.target===screen)screen.close();});
  function openScreen(){
-  const s=mine||divisionState(null),w=winsOf(s.games);
-  const ladder=[1,2,3,4,5,6,7,8,9,10].map(n=>`<div class="dv-row${n===s.div?' me':''}">${shieldHtml(n,'sm')}${stripHtml(n,n===s.div?w:0)}</div>`).join('');
+  const s=mine||divisionState(null,rules),w=winsOf(s.games),next=rules[s.div];
+  const changed=next.join()!==s.need.join()?`<p class="dv-rule">Cambiaron las reglas de esta divisional. Tu temporada termina con las que empezó. Desde la próxima: ${s.div===10?'':'no descender '+next[0]+' · '}${s.div===1?'campeón':'ascender'} ${next[1]}.</p>`:'';
+  const ladder=[1,2,3,4,5,6,7,8,9,10].map(n=>`<div class="dv-row${n===s.div?' me':''}">${shieldHtml(n,'sm')}${stripHtml(n,n===s.div?w:0,false,n===s.div?s.need:rules[n])}</div>`).join('');
   const cups=cupCount(s);
   screen.innerHTML=`<div class="dv-screen"><div class="dv-head"><h2>Divisionales</h2><button class="account-close" type="button" aria-label="Cerrar">×</button></div>
    <div class="dv-hero">${shieldHtml(s.div,'xl')}<div><h3>Divisional ${s.div}</h3><p>${gameLine(s).replace(' · ',', ')}</p>${cups?`<p class="dv-cups-line">🏆 ${plural(cups,'vez campeón','veces campeón')}</p>`:''}</div></div>
-   <div class="dv-lbl"><span>Tus ganados</span><span>${w} de ${SEASON_GAMES}</span></div>${stripHtml(s.div,w,true)}
+   <div class="dv-lbl"><span>Tus ganados</span><span>${w} de ${SEASON_GAMES}</span></div>${stripHtml(s.div,w,true,s.need)}${changed}
    <div class="dv-lbl"><span>Tus partidos</span><span>${s.games.length} de ${SEASON_GAMES}</span></div>${dotsHtml(s.games)}
    <div class="dv-lbl"><span>Ganados que pide cada divisional (de ${SEASON_GAMES})</span></div><div class="dv-ladder">${ladder}</div>
    <div class="dv-legend"><span><i class="d"></i>Descendés</span><span><i class="s"></i>Te quedás</span><span><i class="u"></i>Ascendés</span><span><i class="c"></i>Campeón</span></div>
@@ -94,7 +96,7 @@ export function installDivisions({$,document,services,getState,myLevel=()=>0,pla
   for(let i=0;i<46;i++)out+=`<i style="left:${Math.random()*100}%;background:${colors[i%colors.length]};animation-delay:${(Math.random()*1.6).toFixed(2)}s;animation-duration:${(2.4+Math.random()*1.8).toFixed(2)}s;transform:rotate(${Math.round(Math.random()*360)}deg)"></i>`;
   return `<div class="dv-confetti" aria-hidden="true">${out}</div>`;}
  function showEvent(ev){
-  const s=mine||divisionState(null),cups=cupCount(s);
+  const s=mine||divisionState(null,rules),cups=cupCount(s);
   const kind=ev.kind,champ=kind==='champ',up=kind==='up',kept=kind==='end';
   const played=plural(ev.games,'partido','partidos');
   const top=champ?`<div class="dv-tag gold">🏆 CAMPEÓN</div>${cupSvg('dv-cup big')}<h2>¡Campeón de la<br>Divisional 1!</h2><p>Ganaste ${ev.wins} de ${played} · tu ${cups}.ª copa</p>
@@ -103,10 +105,10 @@ export function installDivisions({$,document,services,getState,myLevel=()=>0,pla
     <h2>Seguís en la<br>Divisional ${ev.to}</h2><p>Ganaste ${ev.wins} de ${played}.${ev.games<SEASON_GAMES?` Ya no podías ${ev.to===1?'salir campeón':'subir'}${ev.to===10?'':' ni bajar'}, así que la temporada terminó antes.`:''} ¡Arranca una nueva temporada!</p>`
    :`<div class="dv-tag ${up?'up':'down'}">${up?'▲ ASCENSO':'▼ DESCENSO'}</div><div class="dv-arrow">${up?`${shieldHtml(ev.from,'lg')}<span>→</span>${shieldHtml(ev.to,'xl')}`:`${shieldHtml(ev.to,'xl')}<span>←</span>${shieldHtml(ev.from,'lg')}`}</div>
     <h2>${up?`¡Subiste a la<br>Divisional ${ev.to}!`:`Bajaste a la<br>Divisional ${ev.to}`}</h2><p>Ganaste ${ev.wins} de ${played}.${up?'':' ¡A recuperarla!'}</p>`;
-  const [stay,goUp]=DIVISIONS[ev.to];
+  const need=mine&&mine.div===ev.to?mine.need:rules[ev.to],[stay,goUp]=need;
   eventDialog.className='dv-event '+(champ?'champ':up?'up':kept?'stay':'down');
   eventDialog.innerHTML=`${champ||up?'<div class="dv-rays" aria-hidden="true"></div>'+confetti():''}<button class="dv-x" type="button" aria-label="Cerrar">×</button>
-   <div class="dv-event-body">${top}<div class="dv-season"><small>Tu nueva temporada${champ?' · Divisional 1':' · '+SEASON_GAMES+' partidos'}</small>${stripHtml(ev.to,0,true)}${ev.to===10?'':`<div class="dv-season-txt"><span>No descender: <b>${stay}</b></span><span>${ev.to===1?'Campeón':'Ascender'}: <b>${goUp}</b></span></div>`}</div></div>
+   <div class="dv-event-body">${top}<div class="dv-season"><small>Tu nueva temporada${champ?' · Divisional 1':' · '+SEASON_GAMES+' partidos'}</small>${stripHtml(ev.to,0,true,need)}${ev.to===10?'':`<div class="dv-season-txt"><span>No descender: <b>${stay}</b></span><span>${ev.to===1?'Campeón':'Ascender'}: <b>${goUp}</b></span></div>`}</div></div>
    <button class="button primary dv-go" type="button">Seguir</button>`;
   const close=()=>eventDialog.close();
   eventDialog.querySelector('.dv-x').onclick=close;eventDialog.querySelector('.dv-go').onclick=close;
@@ -141,7 +143,7 @@ export function installDivisions({$,document,services,getState,myLevel=()=>0,pla
   g.fillStyle='rgba(0,0,0,.4)';g.strokeStyle='rgba(255,215,122,.45)';g.lineWidth=3;g.beginPath();g.roundRect(W/2-nw/2,870,nw,96,48);g.fill();g.stroke();text(name,936,54,'#fff');
   text(`Ganó ${ev.wins} de ${ev.games} partidos · ${longDate(ev.at)}`,1040,38,'#e9dfc6',600);
   const sq=58,gap=10,x0=W/2-(sq*10+gap*9)/2;
-  for(let n=1;n<=10;n++){const z=stripZone(1,n),x=x0+(n-1)*(sq+gap);
+  for(let n=1;n<=10;n++){const z=stripZone(1,n,ev.need||DIVISIONS[1]),x=x0+(n-1)*(sq+gap);
    g.fillStyle=z==='d'?'#e0645a':z==='s'?'#e8c341':'#e2ae3c';g.beginPath();g.roundRect(x,1090,sq,sq,10);g.fill();
    if(n<=ev.wins){g.strokeStyle='#fff';g.lineWidth=5;g.stroke();}}
   text('trucouruguayo.uy',1290,36,'rgba(255,215,122,.85)',700);
@@ -175,7 +177,7 @@ export function installDivisions({$,document,services,getState,myLevel=()=>0,pla
  // Mis estadísticas: the current divisional and the shelf of cups.
  function shelf(){
   if(!unlocked())return null;
-  const s=mine||divisionState(null),list=Object.values(s.cups||{}).sort((a,b)=>a.at-b.at),box=document.createElement('div');box.className='dv-stats';
+  const s=mine||divisionState(null,rules),list=Object.values(s.cups||{}).sort((a,b)=>a.at-b.at),box=document.createElement('div');box.className='dv-stats';
   // No cups yet: one dim cup and a grey line; each cup won shows lit, with its date.
   box.innerHTML=`<div class="dv-shelf"><div class="dv-shelf-t"><span>🏆 Copas de campeón</span>${list.length?`<small>${plural(list.length,'campeonato','campeonatos')}</small>`:''}</div>
    <div class="dv-cups">${list.length?list.map(c=>`<div>${cupSvg('')}<span>${shortDate(c.at)}</span></div>`).join(''):`<div class="empty">${cupSvg('','')}</div>`}</div>${list.length?'':'<p class="dv-cups-none">Aún no tenés copas de divisional</p>'}</div>
@@ -187,7 +189,11 @@ export function installDivisions({$,document,services,getState,myLevel=()=>0,pla
  async function start(){
   const uid=getState().uid;if(!uid||listening===uid)return;stop();listening=uid;
   const fb=await services();if(listening!==uid)return;
-  off=fb.onValue(fb.ref(fb.db,'divisions/'+uid),snap=>{raw=snap.val();mine=divisionState(raw);renderCard();if(screen.open)openScreen();checkEvent(uid);},()=>{});
+  // The rules first (they come before the record), so a season without games shows today's from the start.
+  let got=false;const update=()=>{if(!got)return;mine=divisionState(raw,rules);renderCard();if(screen.open)openScreen();};
+  const offRules=fb.onValue(fb.ref(fb.db,'divisionRules'),snap=>{rules=cleanRules(snap.val());update();},()=>{});
+  const offMine=fb.onValue(fb.ref(fb.db,'divisions/'+uid),snap=>{raw=snap.val();got=true;update();checkEvent(uid);},()=>{});
+  off=()=>{offRules();offMine();};
  }
  function stop(){off?.();off=null;listening=null;mine=null;raw=null;renderCard();}
  // A 1 vs 1 game just started against someone already played ${RIVAL_GAMES} times in this divisional: a notice

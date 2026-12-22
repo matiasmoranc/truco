@@ -222,13 +222,13 @@ function revealEnvido(good=false,declaredNumber=null) {
   if(bet?.type!=='envido'||!bet.revealMode||bet.revealTurn!==player)return;
   const first=room.mano,second=otherPlayer(first),number=Number(declaredNumber??($('envido-picker').dataset.value||0));
   if(good&&player!==second)return;
-  if(!good&&(!Number.isInteger(number)||number<0||number>37||(player===second&&number<bet.reveals?.[first]))){toast('Igualá o superá los tantos.');return;}
+  if(!good&&(!Number.isInteger(number)||number<0||number>37||(player===second&&number<=Number(bet.reveals?.[first])))){toast('Para cantar tenés que superar los tantos del rival. Si no, decí son buenas.');return;}
   const reveals={...(bet.reveals||{})};if(!good)reveals[player]=number;
   let changes;
   if(player===first){changes={pendingBet:{...bet,reveals,revealTurn:second},feed:topFeed(room,`${room.players[player].name} canta ${number} ${number===1?'tanto':'tantos'}.`)};}
   else{
-    const winner=good||number===Number(bet.reveals?.[first])?first:second;
-    changes={pendingBet:bet.suspendedBet||null,envidoClosed:true,envidoAudit:{reveals,declarationOrder:[first,second].filter(p=>reveals[p]!=null),winner,stake:bet.stake,called:bet.called||'envido',calls:bet.calls||[bet.called||'envido'],handNumber:room.handNumber},feed:topFeed(room,good?`${room.players[player].name}: son buenas.`:`${room.players[player].name} canta ${number} ${number===Number(bet.reveals?.[first])?'son iguales':'son mejores'}.`)};
+    const winner=good?first:second;
+    changes={pendingBet:bet.suspendedBet||null,envidoClosed:true,envidoAudit:{reveals,declarationOrder:[first,second].filter(p=>reveals[p]!=null),winner,stake:bet.stake,called:bet.called||'envido',calls:bet.calls||[bet.called||'envido'],handNumber:room.handNumber},feed:topFeed(room,good?`${room.players[player].name}: son buenas.`:`${room.players[player].name} canta ${number} son mejores.`)};
   }
   // An envido (falta envido included) whose points reach the target: the hand stops. The last call stays
   // 3 seconds and then the cards are shown: the points go to the winner, or to the rival if they lied.
@@ -453,7 +453,8 @@ function localAnswerAction(answer){
     localFeed(`${room.players[player].name} ${bet.type==='flor'&&bet.single?'responde: tiene':'no quiere'}.`);
     const points=bet.type==='truco'?Math.max(1,(bet.stake||2)-1):bet.type==='flor'?declinedFlorPoints(bet):(bet.accepted||1);
     if(bet.type==='truco'){Object.assign(room,declinedTrucoChanges(room,player));renderGame();scheduleLocalNextHand(room);return;}
-    if(bet.type==='flor')room.florSettled=true;
+    // A declined flor call is won by who called it: that flower is the one shown when the hand ends, even if the other is higher.
+    if(bet.type==='flor'){room.florSettled=true;if(room.flors?.[bet.caller]!=null)room.florWinner=bet.caller;}
     localScore(bet.caller,points,`${bet.type==='envido'?'Envido':bet.type==='flor'?'Flor':'Truco'} no querido por ${room.players[player].name}`);room.pendingBet=bet.suspendedBet||null;room.envidoClosed=true;renderGame();return;
   }
   if(bet.type==='envido'){
@@ -589,7 +590,8 @@ function canFoldHand(room,player){
 function foldHandChanges(room,loser){
   const winner=otherPlayer(loser);
   // A flower already sung counts even if its holder goes to the deck: it is compared and shown when the hand ends
-  // (an unsung one does not count). A flor call still open (con flor envido, contra flor al resto) is won by the
+  // (an unsung one of whoever leaves does not count; an unsung one of whoever stays is sung now, scored and shown,
+  // whatever was played or called before). A flor call still open (con flor envido, contra flor al resto) is won by the
   // one who stays, and only their flower is shown. A plain flor against a sung flor is compared as "la mía es flor".
   const open=room.pendingBet,bothFlors=room.flors?.[winner]!=null&&room.flors?.[loser]!=null;
   const compare=open?.type==='flor'&&open.called==='flor'&&!open.revealMode&&bothFlors;
@@ -597,16 +599,19 @@ function foldHandChanges(room,loser){
   room={...room,...extra};
   const unopened=Number(room.playedCount||0)===0&&Number(room.trucoLevel||1)===1&&!room.pendingBet&&!room.envidoClosed&&!room.envidoAudit&&!Object.keys(room.flors||{}).length;
   const winnerCards=state.localOriginalHands?.[winner]||[];
-  const earlyFlor=unopened&&room.practiceRules?.flor!==false&&hasFlor(winnerCards,room.muestra);
+  const unsungFlor=winnerCards.length===3&&room.flors?.[winner]==null&&!room.florSettled&&room.practiceRules?.flor!==false&&hasFlor(winnerCards,room.muestra);
+  const earlyFlor=unopened&&unsungFlor,lateFlor=!unopened&&unsungFlor;
   // A truco, retruco or vale cuatro still unanswered that the one leaving called (also under an envido) is won by the rival as if accepted.
   const openTruco=room.pendingBet?.type==='truco'?room.pendingBet:room.pendingBet?.suspendedBet?.type==='truco'?room.pendingBet.suspendedBet:null;
   const calledTruco=openTruco&&openTruco.caller===loser?Number(openTruco.stake)||0:0;
   const points=unopened?(earlyFlor?4:2):Math.max(calledTruco,Number(room.trucoLevel)||1);
-  const message=(room.players?.[loser]?.name||'El jugador')+' se fue al mazo. '+(room.players?.[winner]?.name||'El rival')+(earlyFlor?' canta FLOR y suma 4 puntos (3 de flor y 1 de la mano).':unopened?' suma 2 puntos por irse al mazo antes de jugar o cantar.':' gana la mano y suma '+points+' '+(points===1?'tanto.':'tantos.'));
+  const message=(room.players?.[loser]?.name||'El jugador')+' se fue al mazo. '+(room.players?.[winner]?.name||'El rival')+(earlyFlor?' canta FLOR y suma 4 puntos (3 de flor y 1 de la mano).':lateFlor?' canta FLOR y suma '+(points+3)+' puntos (3 de flor y '+points+' de la mano).':unopened?' suma 2 puntos por irse al mazo antes de jugar o cantar.':' gana la mano y suma '+points+' '+(points===1?'tanto.':'tantos.'));
   const bet=room.pendingBet,sideChanges=earlyFlor?{flors:{[winner]:florValue(winnerCards,room.muestra)},florSettled:true,envidoClosed:true}:{};
-  if(bet&&['envido','flor'].includes(bet.type))Object.assign(sideChanges,pendingSideAward(room,winner)||{envidoClosed:true});
+  // The flower annuls an envido still open; against a flor already sung by the one leaving it wins those points.
+  if(lateFlor)Object.assign(sideChanges,(bet?.type==='flor'&&pendingSideAward(room,winner))||sideScore(room,winner,3,'3 puntos por flor'),{flors:{...(room.flors||{}),[winner]:florValue(winnerCards,room.muestra)},florWinner:winner,florSettled:true,envidoClosed:true,...(room.envidoAudit&&!room.envidoAudit.settled?{envidoAudit:null}:{})});
+  else if(bet&&['envido','flor'].includes(bet.type))Object.assign(sideChanges,pendingSideAward(room,winner)||{envidoClosed:true});
   const notice={kind:'fold',id:crypto.randomUUID(),from:loser,to:winner,text:(room.players?.[loser]?.name||'El rival')+' se fue al mazo.',spoken:'Me voy al mazo',time:Date.now(),handNumber:room.handNumber||1};
-  if(earlyFlor)Object.assign(notice,{kind:'flor',from:winner,to:loser,text:(room.players?.[winner]?.name||'El rival')+' canta FLOR.',spoken:'Flor',selfVerb:'Cantaste'});
+  if(unsungFlor)Object.assign(notice,{kind:'flor',from:winner,to:loser,text:(room.players?.[winner]?.name||'El rival')+' canta FLOR.',spoken:'Flor',selfVerb:'Cantaste'});
   if(calledTruco)sideChanges.trucoLevel=calledTruco;
   return {...extra,...sideChanges,callNotice:notice,turn:null,turnClock:null,pendingBet:null,pendingNextHand:{id:'fold:'+crypto.randomUUID(),winner,foldPoints:points,message,endsAt:gameTime()+(state.learning?3000:NEXT_HAND_PAUSE_MS)},feed:topFeed(room,message)};
 }

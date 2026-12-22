@@ -3,11 +3,14 @@
 // follow the groups and the cup like the players see them, and decide a match by hand.
 // call: the adminTournament callable ({action,...} -> data). Groups and bracket are drawn by tournament-view.js.
 import {asList,el,stepper,groupBox,roundBox,currentRound,roundName,liveList,matchCard,planFor,FORMAT_NAMES,formatOf,progress} from './tournament-view.js?v=20261208-mesa1';
+import {basesEditor,SIGNUP_EXAMPLE,OPEN_EXAMPLE} from './admin-bases.js?v=1';
+import {flashBases} from './bases.js?v=1';
 const ZONE='America/Montevideo';
 const btn=(text,handler,cls)=>{const b=el('button',text,cls);b.type='button';b.addEventListener('click',handler);return b;};
 const money=n=>'$U '+Number(n||0).toLocaleString('es-UY');
 const when=ms=>ms?new Date(ms).toLocaleString('es-UY',{timeZone:ZONE,weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}):'—';
-const STATUS={open:'Inscripción abierta',playing:'Jugándose',done:'Terminado',canceled:'Cancelado'};
+const STATUS={open:'Inscripción abierta',playing:'Jugándose',closing:'Terminando las últimas partidas',done:'Terminado',canceled:'Cancelado'};
+const hour=ms=>ms?new Date(ms).toLocaleTimeString('es-UY',{timeZone:ZONE,hour:'2-digit',minute:'2-digit',hourCycle:'h23'}):'—';
 const ENTRY={pending:'Pago pendiente',paid:'Pagó',refunded:'Devuelto'};
 // Price 0: a free tournament (people just press Inscribirme). Empty prize: no prize.
 const isFree=t=>!(Number(t?.price)>0);
@@ -19,7 +22,7 @@ const fromLocal=value=>Date.parse(value+':00-03:00');
 function notice(text){let box=document.getElementById('tourney-toast');if(!box){box=el('div','','tourney-toast');box.id='tourney-toast';document.body.append(box);}box.textContent=text;box.hidden=false;clearTimeout(notice.timer);notice.timer=setTimeout(()=>box.hidden=true,3500);}
 
 export function installTournaments({root,call,toast=notice}){
- let data=[],editing=null,busy=false,section={everyone:false,viewers:{}};
+ let data=[],editing=null,writing=null,busy=false,section={everyone:false,viewers:{}};
  const ui={};const uiFor=id=>ui[id]||={tab:null,round:null};
  async function run(action,payload,done){
   if(busy)return;busy=true;
@@ -42,8 +45,8 @@ export function installTournaments({root,call,toast=notice}){
   f.append(el('h2',reopening?'Reabrir torneo':t?'Editar torneo':'Nuevo torneo'));
   // Kind: with sign-up (a bracket) or open (no sign-up: win some in a row). Fixed once created.
   const kinds=el('div','','tv-formats');
-  const kindNow=t?.kind==='open'?'open':'signup';
-  for(const [id,title,text] of [['signup','Con inscripción','Los jugadores se anotan antes; a la hora se arman los cruces.'],['open','Abierto (sin inscripción)','A la hora se abre: cada uno abre su mesa o se sienta en una que espera. Campeón el que gane varias seguidas.']]){
+  const kindNow=t?.kind==='open'?'open':t?.kind==='flash'?'flash':t?'signup':'flash';
+  for(const [id,title,text] of [['flash','⚡ Relámpago','Se anotan antes. De la hora de inicio a la de fin tocan «Jugar» y se emparejan entre ellos. Ganada 2 puntos; desde la 3ª seguida, 3. Tabla en vivo.'],['signup','Con inscripción','Los jugadores se anotan antes; a la hora se arman los cruces.'],['open','Abierto (sin inscripción)','A la hora se abre: cada uno abre su mesa o se sienta en una que espera. Campeón el que gane varias seguidas.']]){
    const card=el('label','','tv-format');const radio=el('input');radio.type='radio';radio.name='kind';radio.value=id;radio.checked=id===kindNow;radio.disabled=!!t&&id!==kindNow;
    card.append(radio,el('b',title),el('span',text));kinds.append(card);
   }
@@ -51,6 +54,9 @@ export function installTournaments({root,call,toast=notice}){
   const duration=select('duration',[[15,'15 minutos'],[30,'30 minutos'],[45,'45 minutos'],[60,'1 hora'],[90,'1 hora y media'],[120,'2 horas'],[180,'3 horas'],[240,'4 horas']],t?.duration??60);
   const winsNeeded=select('winsNeeded',[2,3,4,5,6,8,10].map(n=>[n,n+' seguidas']),t?.winsNeeded??4);
   const openFields=el('div','','tv-form-row');openFields.append(field('Dura',duration,'Mesas nuevas hasta que termina; las partidas ya empezadas cuentan igual.'),field('Campeón el que gane',winsNeeded,'Puede haber varios campeones. Perder vuelve la racha a 0.'));
+  const flashEnd=input('closesAt','datetime-local',t?.closesAt?toLocal(t.closesAt):'');
+  const flashPoints=select('flashPoints',[[10,'10 puntos'],[20,'20 puntos'],[30,'30 puntos']],t?.kind==='flash'?t.targetPoints:10);
+  const flashFields=el('div','','tv-form-row');flashFields.append(field('Termina (Uruguay)',flashEnd,'Desde esa hora no se arman partidas nuevas; las que se están jugando terminan y suman.'),field('Partidas a',flashPoints));
   const dailyOn=el('input');dailyOn.type='checkbox';dailyOn.checked=t?.daily===true;
   const dailyToggle=el('label','','switch');dailyToggle.append(dailyOn,document.createTextNode(' Se repite todos los días a esta hora'));
   const publicOn=el('input');publicOn.type='checkbox';publicOn.checked=t?.public===true;
@@ -73,24 +79,31 @@ export function installTournaments({root,call,toast=notice}){
   // «Bases» is optional: a checkbox shows the button in the game, and the text to write.
   const rulesOn=el('input');rulesOn.type='checkbox';rulesOn.name='showRules';rulesOn.checked=t?.showRules===true;
   const rulesToggle=el('label','','switch');rulesToggle.append(rulesOn,document.createTextNode(' Mostrar el botón «Bases» en el juego'));
-  const rulesText=input('rules','textarea',t?.rules,{maxLength:4000,rows:7}),rulesField=field('Bases',rulesText);
+  const kindOf=()=>f.querySelector('input[name=kind]:checked')?.value||kindNow;
+  const draft=()=>{const v=Object.fromEntries(new FormData(f)),flash=kindOf()==='flash',at=v.startsAt?fromLocal(v.startsAt):0;
+   return {name:v.name,prize:v.prize,price:flash?0:Number(v.price),startsAt:at,closesAt:flash?(v.closesAt?fromLocal(v.closesAt):0):at?at+Number(duration.value)*60000:0,targetPoints:Number(flash?flashPoints.value:v.targetPoints),winsNeeded:Number(winsNeeded.value)};};
+  const rules=rulesEditor(t,kindOf,draft),rulesText=rules.area,rulesField=el('div','','bases-field'),rulesHint=el('p','','tv-note');
+  rulesField.append(el('span','Bases','tv-label'),rulesHint,rules.node);
   const formatLabel=el('span','Formato','tv-label'),sizeField=field('Cupo (de 4 a 64 jugadores)',size);
   const price=input('price','number',t?.price??0,{min:0,step:1}),priceField=field('Inscripción ($U)',price,'0 = gratis: los jugadores solo tocan «Inscribirme», sin Mercado Pago.');
   f.append(field('Nombre',input('name','text',t?.name,{maxLength:60})),formatLabel,formats,groupFields,
    sizeField,plan,
-   field('Día y hora (Uruguay)',input('startsAt','datetime-local',t?toLocal(t.startsAt):'')),openFields,dailyToggle,publicToggle,
+   field('Empieza (Uruguay)',input('startsAt','datetime-local',t?toLocal(t.startsAt):'')),flashFields,openFields,dailyToggle,publicToggle,
    priceField,
    field('Premio (opcional)',Object.assign(input('prize','text',t?.prize,{maxLength:200,placeholder:'Vacío = sin premio. Ej.: vale de $U 2.000'}),{required:false})),
    field('Puntos por partida',select('targetPoints',[10,20,30,40,50,60].map(n=>[n,n+' puntos']),t?.targetPoints??30)),
    rulesToggle,rulesField);
   // How it would be played, updated as the fields change.
   function preview(){
-   const v=Object.fromEntries(new FormData(f));const open=(f.querySelector('input[name=kind]:checked')?.value||kindNow)==='open',groups=!open&&v.format==='groups';
+   const v=Object.fromEntries(new FormData(f));const kind=f.querySelector('input[name=kind]:checked')?.value||kindNow,isFlash=kind==='flash',open=kind==='open'||isFlash,groups=!open&&v.format==='groups';
    for(const n of [formatLabel,formats,sizeField,plan,priceField,publicToggle])n.hidden=open;
-   openFields.hidden=!open;size.required=!open;price.required=!open;
+   openFields.hidden=kind!=='open';size.required=!open;price.required=!open;
+   flashFields.hidden=!isFlash;flashEnd.required=isFlash;
+   for(const n of [dailyToggle,rulesToggle,f.querySelector('select[name=targetPoints]')?.closest('label')])if(n)n.hidden=isFlash;
+   rulesField.hidden=!isFlash&&!rulesOn.checked;rulesText.required=!isFlash&&rulesOn.checked;
+   rulesHint.textContent=isFlash?'Si lo dejás vacío se muestran las bases automáticas del relámpago.':'';rulesHint.hidden=!isFlash;rules.paint();
    groupFields.hidden=!groups;
    if(open)return;
-   rulesField.hidden=!rulesOn.checked;rulesText.required=rulesOn.checked;
    const n=Number(v.size);
    // Only the choices that work with this cupo: 3 to 8 per group, and fewer qualifiers than players in a group.
    for(const o of groupCount.options){const c=Number(o.value);o.disabled=n>=4&&(Math.floor(n/c)<3||Math.ceil(n/c)>8);}
@@ -111,10 +124,31 @@ export function installTournaments({root,call,toast=notice}){
   actions.append(save,btn('Cancelar',()=>{editing=null;render();}));f.append(actions);
   f.onsubmit=async e=>{e.preventDefault();const v=Object.fromEntries(new FormData(f));
    const kind=f.querySelector('input[name=kind]:checked')?.value||kindNow;
-   await run('save',{tournament:{id:t?.id,kind,name:v.name,startsAt:fromLocal(v.startsAt),price:Number(v.price),prize:v.prize,size:Number(v.size),targetPoints:Number(v.targetPoints),rules:v.rules,showRules:rulesOn.checked,
-    format:v.format,groupCount:Number(groupCount.value),qualify:Number(qualify.value),duration:Number(duration.value),winsNeeded:Number(winsNeeded.value),daily:dailyOn.checked,public:publicOn.checked}},reopening?'Torneo reabierto.':t?'Torneo guardado.':'Torneo creado.');editing=null;render();};
+   if(kind==='flash'){if(!await run('save',{tournament:{id:t?.id,kind,rules:rules.value,name:v.name,startsAt:fromLocal(v.startsAt),closesAt:fromLocal(v.closesAt),prize:v.prize,targetPoints:Number(flashPoints.value)}},t?'Torneo guardado.':'Torneo creado. Agregá en «Quiénes lo ven» a las personas que lo pueden ver.'))return;editing=null;render();return;}
+   if(!await run('save',{tournament:{id:t?.id,kind,name:v.name,startsAt:fromLocal(v.startsAt),price:Number(v.price),prize:v.prize,size:Number(v.size),targetPoints:Number(v.targetPoints),rules:rules.value,showRules:rulesOn.checked,
+    format:v.format,groupCount:Number(groupCount.value),qualify:Number(qualify.value),duration:Number(duration.value),winsNeeded:Number(winsNeeded.value),daily:dailyOn.checked,public:publicOn.checked}},reopening?'Torneo reabierto.':t?'Torneo guardado.':'Torneo creado.'))return;editing=null;render();};
   setTimeout(preview,0);
   return f;
+ }
+
+ // ---- Bases ----
+ // The editor: for a relámpago it starts from the automatic ones (shown while it is empty).
+ function rulesEditor(t,kindOf,draft){
+  const isFlash=()=>kindOf()==='flash';
+  return basesEditor({value:t?.rules||'',draft,exampleLabel:'Traer un texto para editar',
+   example:()=>isFlash()?flashBases({prize:draft().prize}):kindOf()==='open'?OPEN_EXAMPLE:SIGNUP_EXAMPLE,emptyView:()=>isFlash()?flashBases({prize:draft().prize}):''});
+ }
+ // From the tournament's card, at any moment (also while it is being played).
+ function rulesButton(t,actions){
+  actions.append(btn(t.rules?'Editar bases':t.kind==='flash'?'Personalizar bases':'Poner bases',()=>{writing=writing===t.id?null:t.id;render();}));
+ }
+ function rulesPanel(t){
+  const box=el('form','','tourney-block bases-panel'),isFlash=t.kind==='flash',editor=rulesEditor(t,()=>t.kind,()=>t);
+  const on=el('input');on.type='checkbox';on.checked=t.showRules===true||!t.rules;const show=el('label','','switch');show.append(on,document.createTextNode(' Mostrar el botón «Bases» en el juego'));show.hidden=isFlash;
+  const actions=el('div','','tourney-actions'),save=el('button','Guardar bases','primary');save.type='submit';actions.append(save,btn('Cerrar',()=>{writing=null;render();}));
+  box.append(el('h3','Bases'),el('p',isFlash?'Si lo dejás vacío se muestran las automáticas.':'Los cambios se ven en el juego apenas guardás.','note'),editor.node,show,actions);
+  box.onsubmit=async e=>{e.preventDefault();if(!await run('rules',{tid:t.id,rules:editor.value,showRules:!isFlash&&on.checked},'Bases guardadas.'))return;writing=null;render();};
+  return box;
  }
 
  // ---- A tournament ----
@@ -190,9 +224,9 @@ export function installTournaments({root,call,toast=notice}){
   const actions=el('div','','tourney-actions');
   if(t.status==='open')actions.append(btn('Editar',()=>{editing=t.id;render();}),btn('Abrir ahora',e=>{const b=e.currentTarget;if(b.dataset.confirm==='1')run('start',{tid:t.id},'Torneo abierto.');else{b.dataset.confirm='1';b.textContent='Tocá de nuevo para abrirlo ya';}}),btn('Cancelar el de este día',()=>{if(c.dataset.confirm==='1')run('cancel',{tid:t.id},'Cancelado.');else{c.dataset.confirm='1';toast('Tocá de nuevo para cancelarlo'+(t.daily?' (mañana se arma igual).':'.'));}},'danger'));
   if(t.status==='canceled'&&!t.nextId)actions.append(btn('Reabrir',()=>{editing=t.id;render();},'primary'));
-  dailyButton(t,actions);
+  dailyButton(t,actions);rulesButton(t,actions);
   if(t.status==='done'||t.status==='canceled')actions.append(removeButton(t));
-  c.append(actions,openBlock(t));
+  c.append(actions);if(writing===t.id)c.append(rulesPanel(t));c.append(openBlock(t));
   return c;
  }
  // Daily repeat: on or off (off: this one is the last).
@@ -221,7 +255,39 @@ export function installTournaments({root,call,toast=notice}){
   box.append(add,list);
   return box;
  }
+ // A torneo relámpago: hours, who signed up, the live table and who sees it.
+ function flashCard(t){
+  const c=el('article','','panel tourney tv-scope');
+  const head=el('div','','panel-head');head.append(el('h2','⚡ '+t.name),el('span',STATUS[t.status]||t.status,'tourney-status '+t.status));c.append(head);
+  const players=Object.keys(t.players||{}).length;
+  c.append(el('p','Relámpago · '+when(t.startsAt)+' a '+hour(t.closesAt)+' · partidas a '+t.targetPoints+' · '+(t.prize?'Premio: '+t.prize:'Sin premio')+' · '+players+' anotados','note'));
+  if(t.champion)c.append(el('p','🏆 Campeón: '+t.champion.name+' ('+t.champion.pts+' puntos)','tourney-champion'));
+  const actions=el('div','','tourney-actions');
+  if(t.status==='open')actions.append(btn('Editar',()=>{editing=t.id;render();}),btn('Empezar ahora',e=>{const b=e.currentTarget;if(b.dataset.confirm==='1')run('start',{tid:t.id},'Torneo empezado.');else{b.dataset.confirm='1';b.textContent='Tocá de nuevo para empezar ya';toast('Empieza ya y dura lo mismo que tenía programado.');}}));
+  if(t.status==='open'||t.status==='playing')actions.append(btn('Cancelar torneo',()=>{if(c.dataset.confirm==='1')run('cancel',{tid:t.id},'Torneo cancelado.');else{c.dataset.confirm='1';toast('Tocá de nuevo para cancelar el torneo.');}},'danger'));
+  if(t.status==='playing'||t.status==='closing')actions.append(btn('Revisar resultados',()=>run('step',{tid:t.id},'Listo.')));
+  rulesButton(t,actions);
+  if(t.status==='done'||t.status==='canceled')actions.append(removeButton(t));
+  c.append(actions);if(writing===t.id)c.append(rulesPanel(t));
+  const state=uiFor(t.id),tabs=[['board','Tabla ('+players+')'],['access','Quiénes lo ven ('+Object.keys(t.access||{}).length+')']];
+  if(!tabs.some(([id])=>id===state.tab))state.tab=Object.keys(t.access||{}).length?'board':'access';
+  const row=el('div','','tv-chips tabs');
+  for(const [id,label] of tabs)row.append(btn(label,()=>{state.tab=id;render();},'tv-chip'+(id===state.tab?' on':'')));
+  c.append(row);
+  if(state.tab==='access')c.append(accessBlock(t));
+  else{
+   const rows=new Map(Object.entries(t.players||{}).map(([uid,p])=>[uid,{name:p?.name||'Jugador',pj:0,g:0,pts:0,streak:0,at:0}]));
+   for(const [uid,r] of Object.entries(t.board||{}))rows.set(uid,{...(rows.get(uid)||{}),...r});
+   const list=[...rows.entries()].sort((a,b)=>b[1].pts-a[1].pts||b[1].g-a[1].g||a[1].pj-b[1].pj||(a[1].at||Infinity)-(b[1].at||Infinity));
+   const table=el('table','','tourney-table');table.append(Object.assign(el('tr'),{innerHTML:'<th>#</th><th>Jugador</th><th>PJ</th><th>G</th><th>Pts</th><th>Racha</th><th></th>'}));
+   list.forEach(([uid,r],i)=>{const tr=el('tr');const now=t.live?.[uid]?(t.live[uid].code?'jugando':'armando mesa'):t.queue?.[uid]?'buscando':'';
+    tr.append(el('td',String(i+1)),el('td',r.name),el('td',String(r.pj)),el('td',String(r.g)),el('td',String(r.pts)),el('td',r.streak?'🔥'+r.streak:''),el('td',now));table.append(tr);});
+   c.append(list.length?table:el('p','Nadie se anotó todavía.','note'));
+  }
+  return c;
+ }
  function card(t){
+  if(t.kind==='flash')return flashCard(t);
   if(t.kind==='open')return openCard(t);
   const c=el('article','','panel tourney tv-scope');
   const head=el('div','','panel-head');head.append(el('h2',t.name),el('span',STATUS[t.status]||t.status,'tourney-status '+t.status));c.append(head);
@@ -240,10 +306,10 @@ export function installTournaments({root,call,toast=notice}){
   if(t.status==='canceled'&&!t.rounds&&!t.groups)actions.append(btn('Reabrir',()=>{editing=t.id;render();},'primary'));
   if(t.status==='canceled'&&t.cancelReason)c.append(el('p','Se canceló: '+t.cancelReason,'note'));
   if(t.status==='playing')actions.append(btn('Revisar mesas',()=>run('step',{tid:t.id},'Listo.')));
-  dailyButton(t,actions);
+  dailyButton(t,actions);rulesButton(t,actions);
   // A finished or canceled tournament can be deleted: it disappears from here and from Campeones in the game.
   if(t.status==='done'||t.status==='canceled')actions.append(btn('Borrar torneo',e=>{const b=e.currentTarget;if(b.dataset.confirm==='1')run('remove',{tid:t.id},'Torneo borrado.');else{b.dataset.confirm='1';b.textContent='Tocá de nuevo para borrarlo';toast('Se borra para siempre: deja de verse en Campeones y en el juego.');}},'danger'));
-  c.append(actions);
+  c.append(actions);if(writing===t.id)c.append(rulesPanel(t));
   // Tabs.
   const state=uiFor(t.id),tabs=tabsFor(t);
   if(!tabs.some(([id])=>id===state.tab))state.tab=t.status==='open'?'entries':formatOf(t)==='groups'&&t.phase!=='cup'?'groups':asList(t.rounds).length?'cup':'entries';

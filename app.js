@@ -2,9 +2,10 @@ import './chat-moderation.js?v=20261013-moderation1';
 import { visitPlatform,takeVisit,markTestDevice,markGuestVisit,trackUsage,journeyStep } from './visit.js?v=20261115-time1';
 import { installFriends } from './friends.js?v=20261215-senal';
 import { installPlayerPanel } from './player-panel.js?v=20261211-div2';
-import { installDivisions } from './divisions-ui.js?v=20261218-definida';
+import { installDivisions } from './divisions-ui.js?v=20261222-reglas';
 import { createVersus,installMatchNotebook,installFriendCard } from './friend-notebook.js?v=20261214-nivbot';
-import { installTournamentScreen } from './tournament-ui.js?v=20261211-div3';
+import { installTournamentScreen } from './tournament-ui.js?v=20261222-bases';
+import { installFlashTourney } from './flash-tourney.js?v=20261222-bases';
 import { installAdsBanner } from './ads-banner.js?v=20261215-adstats';
 import { installAppReview } from './app-review.js?v=20261209-review4';
 import { installScorer,renderCompactTally } from './scorer.js?v=20261207-nueva1';
@@ -22,12 +23,12 @@ import {showHowTo,showFeatures,featureTour} from './howto-demos.js?v=20261205-fu
 import {installIosPromo} from './ios-promo.js?v=20261211-descarga';
 import {CARD_SIGNS,signFaceSvg} from './card-signs.js?v=20261109-signs3';
 import {installVoiceCall} from './voice-call.js?v=20261219-altavoz';
-import {installSoundSettings} from './sound-settings.js?v=20261219-voces';
+import {installSoundSettings} from './sound-settings.js?v=20261222-tomas';
 import {TABLE_MIN_LEVEL} from './levels.js?v=20261217-nivel6';
 const FIREBASE_VERSION = '12.4.0';
 const $ = (id) => document.getElementById(id);
 const appReview=installAppReview();
-const views = ['welcome-view', 'invite-view', 'setup-view', 'waiting-view', 'game-view', 'config-view', 'learn-view', 'scorer-view', 'friends-view', 'tournament-view'];
+const views = ['welcome-view', 'invite-view', 'setup-view', 'waiting-view', 'game-view', 'config-view', 'learn-view', 'scorer-view', 'friends-view', 'tournament-view', 'flash-view'];
 const storageKey = 'truco-firebase-config';
 let state = { joining: false, config: null, firebase: null, roomCode: null, selectedRoom: null, uid: null, playerId: null, unsubscribe: null, privateUnsubscribe: null, lobbyUnsubscribe: null, room: null, hand: [], handOrder: [], handOrderKey: null, localGame: false, localHands: {}, nextAction: null, resolutionTimer: null, resolutionTimerKey: null, playActionInFlight: false, legacyRepairKey: null, emptyHandRepairKey: null };
 const teamTable=installTeamTable({$,getState:()=>state,command:creditCommand,runAction:runLiveAction,renderPlayerHand,orderedHand,cardImageStyle,cardAccessibleName,escapeHtml,renderTally:renderCompactTally,syncHeader:syncMobileGameHeader,setTurnBadge,syncControls:syncLiveControls,gameTime,hasFlor:roomHasFlor,florPoints:florValue,envidoPoints:handEnvido,speakCall,mountDeclarationWheel});
@@ -521,7 +522,14 @@ const chatSoundKey=text=>String(text||'').toLocaleLowerCase('es').replace(/[^a-z
 const CHAT_SOUNDS=Object.fromEntries(SOUND_MESSAGES.map(sound=>[chatSoundKey(sound.text),sound]));
 // The clips play through Web Audio: iOS only lets sound start from a gesture, so every tap
 // resumes the context (iOS also suspends it in the background) and the clips are decoded ahead.
-let chatAudioContext=null,chatStuck=false;const chatBuffers=new Map();
+let chatAudioContext=null,chatStuck=false,chatBackground=false;const chatBuffers=new Map();
+// Coming back from another app, iOS often leaves the context "running" but silent (or suspended
+// for good): the first tap after returning makes a fresh one, and meanwhile it is asked to resume.
+function chatLeftApp(){if(chatAudioContext&&touchDevice())chatBackground=true;}
+function chatBackToApp(){const ctx=chatAudioContext;if(ctx&&ctx.state!=='running')ctx.resume().catch(()=>{});}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)chatLeftApp();else chatBackToApp();});
+window.addEventListener('pagehide',chatLeftApp);
+window.addEventListener('pageshow',chatBackToApp);
 function chatContext(){const Context=window.AudioContext||window.webkitAudioContext;if(!Context)return null;chatAudioContext??=new Context();return chatAudioContext;}
 function loadChatSound(src){
   const ctx=chatContext();if(!ctx)return Promise.reject(new Error('no audio'));
@@ -549,12 +557,13 @@ function playChatElement(src){const audio=chatElement(src);try{audio.currentTime
 function unlockChatSounds(){
   if(!touchDevice())primeChatElements();
   let ctx=chatContext();if(!ctx)return;
-  if(ctx.state!=='running'){
+  if(ctx.state!=='running'||chatBackground){
     // iOS can leave a context stuck after an interruption (a call, another app's audio, the background):
     // it never runs again, so a fresh one is made inside this tap (decoded clips still work in it).
-    if(ctx.state==='interrupted'||chatStuck){try{ctx.close().catch(()=>{});}catch{/* Already closed. */}chatAudioContext=null;chatStuck=false;ctx=chatContext();}
+    if(ctx.state==='interrupted'||chatStuck||chatBackground){try{ctx.close().catch(()=>{});}catch{/* Already closed. */}chatAudioContext=null;chatStuck=false;ctx=chatContext();}
     ctx.resume().catch(()=>{});const silent=ctx.createBufferSource();silent.buffer=ctx.createBuffer(1,1,22050);silent.connect(ctx.destination);silent.start(0);
     setTimeout(()=>{if(ctx===chatAudioContext&&ctx.state!=='running')chatStuck=true;},600);
+    chatBackground=false;
   }
   for(const sound of Object.values(CHAT_SOUNDS))loadChatSound(sound.src).catch(()=>{});
   preloadCallClips();
@@ -686,21 +695,22 @@ function renderRoundPauseTimer(){
 }
 
 // The calls are recorded clips (assets/voces/<voz>/<frase>.mp3) with the voice of whoever sings:
-// each player picks theirs ("Tu voz en la mesa", Ramón by default; bots are Ramón). "Voz que
+// each player picks theirs ("Tu voz en la mesa", Tomás by default; bots are Tomás). "Voz que
 // escuchás" can force one voice for everybody. A phrase without a clip uses the device voice.
-const CALL_VOICES=['ramon','malena'];
+// Tomás replaced Ramón: whoever had 'ramon' saved hears and plays with Tomás.
+const CALL_VOICES=['tomas','malena'];
 const VOICE_PHRASES=new Set(['truco','retruco','vale-cuatro','quiero','no-quiero','envido','real-envido','falta-envido','flor','con-flor-envido','contra-flor-al-resto','la-mia-es-flor','son-buenas','tiene','me-voy-al-mazo','paso','flor-y-me-voy-al-mazo',
-  ...[0,1,2,3,4,5,6,7,20,21,22,23,24,25,26,27,28,29,30,31,32,33].flatMap(n=>[n+(n===1?'-tanto':'-tantos'),n+'-son-mejores',n+'-son-iguales']),...Array.from({length:19},(_,i)=>(20+i)+'-de-flor')]);
+  ...[0,1,2,3,4,5,6,7,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37].flatMap(n=>[n+(n===1?'-tanto':'-tantos'),n+'-son-mejores']),...Array.from({length:19},(_,i)=>(20+i)+'-de-flor')]);
 const voiceKey=text=>String(text||'').toLocaleLowerCase('es').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9 ]/g,' ').trim().replace(/\s+/g,'-');
 const storedVoice=key=>{try{return localStorage.getItem(key);}catch{return null;}};
-function listenVoice(){const v=storedVoice('truco-voz-escucha');return CALL_VOICES.includes(v)?v:'auto';}
-function myCallVoice(){const v=profiles?.mine?.()?.voice||storedVoice('truco-voz-propia');return CALL_VOICES.includes(v)?v:'ramon';}
+function listenVoice(){const v=storedVoice('truco-voz-escucha');if(v==='ramon')return 'tomas';return CALL_VOICES.includes(v)?v:'auto';}
+function myCallVoice(){const v=profiles?.mine?.()?.voice||storedVoice('truco-voz-propia');return CALL_VOICES.includes(v)?v:'tomas';}
 function callVoiceOf(seat){
   const forced=listenVoice();if(forced!=='auto')return forced;
   if(!seat||seat===state.playerId)return myCallVoice();
   const person=state.room?.players?.[seat],uid=person?.uid;
-  if(!uid||person.bot||String(uid).startsWith('house_')||String(uid).startsWith('bot:'))return 'ramon';
-  const v=profiles?.profileOf?.(uid,person.name)?.voice;return CALL_VOICES.includes(v)?v:'ramon';
+  if(!uid||person.bot||String(uid).startsWith('house_')||String(uid).startsWith('bot:'))return 'tomas';
+  const v=profiles?.profileOf?.(uid,person.name)?.voice;return CALL_VOICES.includes(v)?v:'tomas';
 }
 let callClip=null;
 function playCallClip(src){
@@ -1096,7 +1106,7 @@ async function firebaseServices() {
     authSdk.onAuthStateChanged(auth,user=>{
       account.observe(state.firebase,user);
       // Private tournaments follow the signed-in person (the Torneo button shows only for those invited).
-      setTimeout(()=>{try{tournamentScreen?.follow().catch(error=>console.error('[truco:tournament]',error));}catch{}},0);
+      setTimeout(()=>{try{tournamentScreen?.follow().catch(error=>console.error('[truco:tournament]',error));flashTourney?.follow().catch(error=>console.error('[truco:flash]',error));}catch{}},0);
       // The ads banner (first stage: only for the people added in admin → Publicidad).
       setTimeout(()=>{try{adsBanner?.follow().catch(error=>console.error('[truco:ads]',error));}catch{}},0);
     });
@@ -2348,13 +2358,13 @@ async function revealEnvido(good=false,declaredNumber=null) {
   if(bet?.type!=='envido'||!bet.revealMode||bet.revealTurn!==player)return;
   const first=room.mano,second=otherPlayer(first),number=Number(declaredNumber??($('envido-picker').dataset.value||0));
   if(good&&player!==second)return;
-  if(!good&&(!Number.isInteger(number)||number<0||number>37||(player===second&&number<bet.reveals?.[first]))){toast('Igualá o superá los tantos.');return;}
+  if(!good&&(!Number.isInteger(number)||number<0||number>37||(player===second&&number<=Number(bet.reveals?.[first])))){toast('Para cantar tenés que superar los tantos del rival. Si no, decí son buenas.');return;}
   const reveals={...(bet.reveals||{})};if(!good)reveals[player]=number;
   let changes;
   if(player===first){changes={pendingBet:{...bet,reveals,revealTurn:second},feed:topFeed(room,`${room.players[player].name} canta ${number} ${number===1?'tanto':'tantos'}.`)};}
   else{
-    const winner=good||number===Number(bet.reveals?.[first])?first:second;
-    changes={pendingBet:bet.suspendedBet||null,envidoClosed:true,envidoAudit:{reveals,declarationOrder:[first,second].filter(p=>reveals[p]!=null),winner,stake:bet.stake,called:bet.called||'envido',calls:bet.calls||[bet.called||'envido'],handNumber:room.handNumber},feed:topFeed(room,good?`${room.players[player].name}: son buenas.`:`${room.players[player].name} canta ${number} ${number===Number(bet.reveals?.[first])?'son iguales':'son mejores'}.`)};
+    const winner=good?first:second;
+    changes={pendingBet:bet.suspendedBet||null,envidoClosed:true,envidoAudit:{reveals,declarationOrder:[first,second].filter(p=>reveals[p]!=null),winner,stake:bet.stake,called:bet.called||'envido',calls:bet.calls||[bet.called||'envido'],handNumber:room.handNumber},feed:topFeed(room,good?`${room.players[player].name}: son buenas.`:`${room.players[player].name} canta ${number} son mejores.`)};
   }
   // An envido (falta envido included) whose points reach the target: the hand stops. The last call stays
   // 3 seconds and then the cards are shown: the points go to the winner, or to the rival if they lied.
@@ -2617,7 +2627,8 @@ function sideScore(room,player,points,detail,extra){
 function foldHandChanges(room,loser){
   const winner=otherPlayer(loser);
   // A flower already sung counts even if its holder goes to the deck: it is compared and shown when the hand ends
-  // (an unsung one does not count). A flor call still open (con flor envido, contra flor al resto) is won by the
+  // (an unsung one of whoever leaves does not count; an unsung one of whoever stays is sung now, scored and shown,
+  // whatever was played or called before). A flor call still open (con flor envido, contra flor al resto) is won by the
   // one who stays, and only their flower is shown. A plain flor against a sung flor is compared as "la mía es flor".
   const open=room.pendingBet,bothFlors=room.flors?.[winner]!=null&&room.flors?.[loser]!=null;
   const compare=open?.type==='flor'&&open.called==='flor'&&!open.revealMode&&bothFlors;
@@ -2625,16 +2636,19 @@ function foldHandChanges(room,loser){
   room={...room,...extra};
   const unopened=Number(room.playedCount||0)===0&&Number(room.trucoLevel||1)===1&&!room.pendingBet&&!room.envidoClosed&&!room.envidoAudit&&!Object.keys(room.flors||{}).length;
   const winnerCards=state.localOriginalHands?.[winner]||[];
-  const earlyFlor=unopened&&room.practiceRules?.flor!==false&&hasFlor(winnerCards,room.muestra);
+  const unsungFlor=winnerCards.length===3&&room.flors?.[winner]==null&&!room.florSettled&&room.practiceRules?.flor!==false&&hasFlor(winnerCards,room.muestra);
+  const earlyFlor=unopened&&unsungFlor,lateFlor=!unopened&&unsungFlor;
   // A truco, retruco or vale cuatro still unanswered that the one leaving called (also under an envido) is won by the rival as if accepted.
   const openTruco=room.pendingBet?.type==='truco'?room.pendingBet:room.pendingBet?.suspendedBet?.type==='truco'?room.pendingBet.suspendedBet:null;
   const calledTruco=openTruco&&openTruco.caller===loser?Number(openTruco.stake)||0:0;
   const points=unopened?(earlyFlor?4:2):Math.max(calledTruco,Number(room.trucoLevel)||1);
-  const message=(room.players?.[loser]?.name||'El jugador')+' se fue al mazo. '+(room.players?.[winner]?.name||'El rival')+(earlyFlor?' canta FLOR y suma 4 puntos (3 de flor y 1 de la mano).':unopened?' suma 2 puntos por irse al mazo antes de jugar o cantar.':' gana la mano y suma '+points+' '+(points===1?'tanto.':'tantos.'));
+  const message=(room.players?.[loser]?.name||'El jugador')+' se fue al mazo. '+(room.players?.[winner]?.name||'El rival')+(earlyFlor?' canta FLOR y suma 4 puntos (3 de flor y 1 de la mano).':lateFlor?' canta FLOR y suma '+(points+3)+' puntos (3 de flor y '+points+' de la mano).':unopened?' suma 2 puntos por irse al mazo antes de jugar o cantar.':' gana la mano y suma '+points+' '+(points===1?'tanto.':'tantos.'));
   const bet=room.pendingBet,sideChanges=earlyFlor?{flors:{[winner]:florValue(winnerCards,room.muestra)},florSettled:true,envidoClosed:true}:{};
-  if(bet&&['envido','flor'].includes(bet.type))Object.assign(sideChanges,pendingSideAward(room,winner)||{envidoClosed:true});
+  // The flower annuls an envido still open; against a flor already sung by the one leaving it wins those points.
+  if(lateFlor)Object.assign(sideChanges,(bet?.type==='flor'&&pendingSideAward(room,winner))||sideScore(room,winner,3,'3 puntos por flor'),{flors:{...(room.flors||{}),[winner]:florValue(winnerCards,room.muestra)},florWinner:winner,florSettled:true,envidoClosed:true,...(room.envidoAudit&&!room.envidoAudit.settled?{envidoAudit:null}:{})});
+  else if(bet&&['envido','flor'].includes(bet.type))Object.assign(sideChanges,pendingSideAward(room,winner)||{envidoClosed:true});
   const notice={kind:'fold',id:crypto.randomUUID(),from:loser,to:winner,text:(room.players?.[loser]?.name||'El rival')+' se fue al mazo.',spoken:'Me voy al mazo',time:Date.now(),handNumber:room.handNumber||1};
-  if(earlyFlor)Object.assign(notice,{kind:'flor',from:winner,to:loser,text:(room.players?.[winner]?.name||'El rival')+' canta FLOR.',spoken:'Flor',selfVerb:'Cantaste'});
+  if(unsungFlor)Object.assign(notice,{kind:'flor',from:winner,to:loser,text:(room.players?.[winner]?.name||'El rival')+' canta FLOR.',spoken:'Flor',selfVerb:'Cantaste'});
   if(calledTruco)sideChanges.trucoLevel=calledTruco;
   return {...extra,...sideChanges,callNotice:notice,turn:null,turnClock:null,pendingBet:null,pendingNextHand:{id:'fold:'+crypto.randomUUID(),winner,foldPoints:points,message,endsAt:gameTime()+(state.learning?3000:NEXT_HAND_PAUSE_MS)},feed:topFeed(room,message)};
 }
@@ -3447,7 +3461,7 @@ async function closeFinishedRoom(){
 $('close-match-end').addEventListener('click',()=>closeFinishedRoom());
 $('request-rematch').addEventListener('click',event=>runLiveAction(event.currentTarget,()=>respondRematch('request')));
 $('accept-rematch').addEventListener('click',event=>runLiveAction(event.currentTarget,()=>respondRematch('accept')));
-$('decline-rematch').addEventListener('click',async()=>{const tourney=!!state.room?.tournament;await closeFinishedRoom();if(tourney&&!state.roomCode)tournamentScreen?.open();});
+$('decline-rematch').addEventListener('click',async()=>{const tid=state.room?.tournament?.tid||null,tourney=!!state.room?.tournament;await closeFinishedRoom();if(tourney&&!state.roomCode){if(tid&&flashTourney?.owns(tid))flashTourney.open(tid);else tournamentScreen?.open();}});
 $('match-end').addEventListener('keydown',event=>{
   if(event.key==='Escape'){if(event.target.closest?.('input,textarea')){event.preventDefault();event.target.blur();return;}$('close-match-end').click();return;}
   if(event.key!=='Tab')return;
@@ -3695,7 +3709,7 @@ function chooseBotDecision(room,hand,level,memory,random=Math.random){
     if(bet.revealTurn!==me)return null;
     // Flower declarations use the flower's points; the bot only says son buenas when it does not beat the mano.
     if(bet.type==='flor'){const value=Number(room.flors?.[me])||0;return {kind:'reveal',value,good:room.mano!==me&&value<=Number(bet.reveals?.[room.mano])};}
-    return {kind:'reveal',value:tantos,good:room.mano!==me&&tantos<Number(bet.reveals?.[room.mano])};
+    return {kind:'reveal',value:tantos,good:room.mano!==me&&tantos<=Number(bet.reveals?.[room.mano])};
   }
   if(bet&&bet.responder!==me)return null;
   // Flor is sung on the bot's own turn before its first card, or as it answers a call; never during the rival's turn.
@@ -3884,7 +3898,8 @@ function localAnswerAction(answer){
     localFeed(`${room.players[player].name} ${bet.type==='flor'&&bet.single?'responde: tiene':'no quiere'}.`);
     const points=bet.type==='truco'?Math.max(1,(bet.stake||2)-1):bet.type==='flor'?declinedFlorPoints(bet):(bet.accepted||1);
     if(bet.type==='truco'){Object.assign(room,declinedTrucoChanges(room,player));renderGame();scheduleLocalNextHand(room);return;}
-    if(bet.type==='flor')room.florSettled=true;
+    // A declined flor call is won by who called it: that flower is the one shown when the hand ends, even if the other is higher.
+    if(bet.type==='flor'){room.florSettled=true;if(room.flors?.[bet.caller]!=null)room.florWinner=bet.caller;}
     localScore(bet.caller,points,`${bet.type==='envido'?'Envido':bet.type==='flor'?'Flor':'Truco'} no querido por ${room.players[player].name}`);room.pendingBet=bet.suspendedBet||null;room.envidoClosed=true;renderGame();return;
   }
   if(bet.type==='envido'){
@@ -5757,6 +5772,14 @@ var tournamentScreen=installTournamentScreen({document,$,showView,services:fireb
     state.invitePassword=null;state.directJoin=code;await openInvitation(code);
   }});
 void tournamentScreen.follow().catch(()=>{});
+// Torneo relámpago (flash-tourney.js): only the people added in the admin see its card in the lobby.
+var flashTourney=installFlashTourney({$,showView,services:firebaseServices,getState:()=>state,api:creditApi,toast:(message,error=false)=>toast(message,true,2600),trackUsage,
+  enterMatch:async code=>{
+    if(state.roomCode&&state.roomCode!==code){toast('Salí de tu mesa actual para jugar la partida del torneo.',true);return;}
+    await creditApi('creditJoinTable',{code,password:''});
+    state.invitePassword=null;state.directJoin=code;await openInvitation(code);
+  }});
+void flashTourney.follow().catch(()=>{});
 var adsBanner=installAdsBanner({$,services:firebaseServices,getState:()=>state});
 void adsBanner.follow().catch(()=>{});
 $('guest-online-bot').addEventListener('click',()=>$('guest-online-dialog').close());

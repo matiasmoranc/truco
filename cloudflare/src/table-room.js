@@ -8,8 +8,9 @@ import {createFirebaseBank} from './firebase-bank.js';
 import {lobbyStub,bankStub} from './routing.js';
 import {levelAwards,levelFor,DIAMOND_TENTHS,TABLE_MIN_TENTHS} from '../../levels.js';
 import {weekKey} from './bar-core.js';
-import {applyResult,divisionPlayers,DIVISION_LEVEL} from '../../divisions.js';
+import {applyResult,cleanRules,divisionPlayers,DIVISION_LEVEL} from '../../divisions.js';
 import chatLog from '../../functions/chat-log.cjs';
+import handLog from '../../functions/hand-log.cjs';
 import {openRefusal,busyElsewhere} from './open-tourney.js';
 import botSeat from '../../functions/bot-seat.cjs';
 import {inviteRefusal,createCall,answerCall,endReason,voiceDeadline,callView,iceServers} from './voice-call.js';
@@ -39,7 +40,7 @@ export class TableRoom extends DurableObject{
   ctx.blockConcurrencyWhile(async()=>{
    const saved=await ctx.storage.get('state');
    this.voice=(await ctx.storage.get('voice'))||null;
-   if(saved?.code){this.setCode(saved.code);this.engine.load(saved);this.lastLobby=saved.lastLobby||'null';this.awarded=saved.awarded||null;this.tournament=saved.tournament||null;}
+   if(saved?.code){this.setCode(saved.code);this.engine.load(saved);this.lastLobby=saved.lastLobby||'null';this.awarded=saved.awarded||null;this.tournament=saved.tournament||null;this.handTrack=saved.handTrack||null;}
   });
  }
  setCode(code){
@@ -80,7 +81,7 @@ export class TableRoom extends DurableObject{
     const m=this.engine.match;
     if(t&&!t.reported||m&&!this.engine.isFinished()&&m.status!=='settled')return Response.json({ok:false,code:'code-taken'},{status:409});
     const players=(body.players||[]).slice(0,2).map(p=>({uid:String(p?.uid||''),name:String(p?.name||'').slice(0,40)}));
-    if(players.length!==2||players.some(p=>!p.uid)||!/^[A-Za-z0-9_-]{1,40}$/.test(String(body.tid||''))||!/^(r\d+m\d+|g\d+m\d+)$/.test(String(body.key||'')))return Response.json({ok:false,error:'Datos inválidos.'},{status:400});
+    if(players.length!==2||players.some(p=>!p.uid)||!/^[A-Za-z0-9_-]{1,40}$/.test(String(body.tid||''))||!/^(r\d+m\d+|g\d+m\d+|f\d{1,6})$/.test(String(body.key||'')))return Response.json({ok:false,error:'Datos inválidos.'},{status:400});
     this.tournament={tid:body.tid,key:body.key,name:String(body.name||'').slice(0,60),players,targetPoints:[10,20,30,40,50,60].includes(body.targetPoints)?body.targetPoints:30,deadline:Number(body.deadline)||Date.now()+600000,result:null,reported:false};
     if(m)this.engine.load(null);
     await this.commit();return Response.json({ok:true});
@@ -339,7 +340,11 @@ export class TableRoom extends DurableObject{
   const live=t&&own?{...own,tournament:{tid:t.tid,key:t.key}}:t&&!t.result?this.engine.tourneyWaitEntry(t):own,entry=JSON.stringify({room:lobbyRoom,live});
   const previousLobby=this.lastLobby,lobbyChanged=entry!==previousLobby;this.lastLobby=entry;
   const m=this.engine.match,award=m?.status==='settled'&&m.id!==this.awarded?m:null;if(award)this.awarded=m.id;
-  await this.ctx.storage.put('state',{code:this.code,lastLobby:this.lastLobby,awarded:this.awarded||null,tournament:this.tournament||null,...this.engine.snapshot()});
+  // The game hand by hand, for the admin panel (functions/hand-log.cjs); stored once it ends. A failure there never touches the table.
+  let handRecord=null;
+  try{const tracked=handLog.trackHands(this.handTrack||null,m);this.handTrack=tracked.track;handRecord=tracked.record;}catch(error){console.warn('hand log',error.message);}
+  await this.ctx.storage.put('state',{code:this.code,lastLobby:this.lastLobby,awarded:this.awarded||null,tournament:this.tournament||null,handTrack:this.handTrack||null,...this.engine.snapshot()});
+  if(handRecord)this.ctx.waitUntil(this.db.patch('',handLog.handLogUpdates(handRecord)).catch(error=>console.warn('hand log save',this.code,error.message)));
   if(award)this.ctx.waitUntil(this.awardLevels(award).catch(error=>console.error('level award failed',this.code,error)));
   if(award)this.ctx.waitUntil(this.awardDivisions(award,!!t).catch(error=>console.error('division award failed',this.code,error)));
   if(t?.result&&!t.reported)this.ctx.waitUntil(this.reportTournament());
@@ -367,11 +372,13 @@ export class TableRoom extends DurableObject{
   // Both must be level DIVISION_LEVEL (6) or more (their level before this game's points).
   const levels=await Promise.all(people.map(async p=>levelFor(Number(await this.db.get('levels/'+p.uid+'/points'))||0).level));
   if(levels.some(level=>level<DIVISION_LEVEL))return;
+  // Today's rules, for a season that starts with this game (one retry: a failed read must not lose the game).
+  const read=()=>this.db.get('divisionRules'),rules=cleanRules(await read().catch(read).catch(error=>{console.error('division rules',error);return null;}));
   const first=await this.db.transaction('divisionAwards/'+m.id,current=>current?undefined:{at:Date.now(),code:this.code});
   if(!first.committed)return;
   const now=Date.now();
   // Each one against the other: after 2 games with that person in this divisional, the game does not count for them.
-  for(const {uid,won} of people){const rival=people.find(p=>p.uid!==uid).uid;await this.db.transaction('divisions/'+uid,current=>applyResult(current,won,now,rival));}
+  for(const {uid,won} of people){const rival=people.find(p=>p.uid!==uid).uid;await this.db.transaction('divisions/'+uid,current=>applyResult(current,won,now,rival,rules));}
  }
  async arm(){
   let at=this.engine.nextDeadline();
