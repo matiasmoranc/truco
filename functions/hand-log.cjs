@@ -1,7 +1,7 @@
 'use strict';
 // A record of each online game, hand by hand, so the admin panel can check what happened when a player
 // reports a problem: the cards each one was dealt, the muestra, what was sung (the table's feed) and the
-// points of each hand. The table server follows the game while it is played (trackHands) and stores it
+// points of each hand, and the order in which the cards were played. The table server follows the game while it is played (trackHands) and stores it
 // once the game ends under handLog/{Uruguay day}/{match id}, with handIndex/{day}/{uid}/{match id} to
 // find a person's games. Both are removed after HAND_LOG_DAYS (activityCleanup).
 // Only the server writes and reads it: the cards of the rival never reach the players.
@@ -10,6 +10,16 @@ const HAND_LOG_DAYS=7,MAX_HANDS=80,MAX_FEED=600;
 const logDay=at=>new Date(at-3*3600000).toISOString().slice(0,10);
 const cardText=c=>c&&c.rank!=null&&c.suit?String(c.rank)+String(c.suit):'?';
 const SEATS=['player1','player2','player3','player4'];
+const list=x=>Array.isArray(x)?x:Object.values(x||{});
+// The cards on the table in the order they were played, those of the rounds already over first: [seat number, card].
+function playsOf(r){
+ const out=[],seen=new Set();
+ for(const x of [...list(r.tricks).flatMap(t=>list(t?.played||t?.cards)),...list(r.trickCards)]){
+  const seat=SEATS.indexOf(x?.playerId)+1,card=cardText(x?.card),key=seat+':'+card;
+  if(seat&&x.card&&!seen.has(key)){seen.add(key);out.push(key);}
+ }
+ return out;
+}
 const finished=m=>!!m&&(['settled','refunded'].includes(m.status)||!!m.closedAt||['complete','closed'].includes(m.session?.room?.status));
 
 // track: what this table followed so far ({id, hands, feedAt, feed, saved}), or null.
@@ -26,6 +36,12 @@ function trackHands(track,m,now=Date.now()){
   // It starts when the table said who deals (so what was sung after belongs to it).
   const dealt=(Array.isArray(r.feed)?r.feed:[]).filter(f=>/reparte/i.test(f?.text||'')).reduce((x,f)=>Math.max(x,Number(f.time)||0),0);
   if(Object.keys(cards).length)t.hands[n]={n,at:dealt&&dealt<=now?dealt:now,mano:r.mano||null,muestra:cardText(r.muestra),cards};
+ }
+ // Each card played, once: "seat number:card:seconds since the hand was dealt" ("1:3♦:4.2").
+ if(t.hands[n]){
+  const kept=t.hands[n].plays||[],had=new Set(kept.map(p=>p.slice(0,p.lastIndexOf(':'))));
+  const added=playsOf(r).filter(p=>!had.has(p)).map(p=>p+':'+Math.max(0,Math.round((now-t.hands[n].at)/100)/10));
+  if(added.length)t.hands[n]={...t.hands[n],plays:[...kept,...added]};
  }
  // What the table said since last time, oldest first.
  const fresh=(Array.isArray(r.feed)?r.feed:[]).filter(f=>f&&typeof f.text==='string'&&Number(f.time)>t.feedAt).sort((a,b)=>a.time-b.time);

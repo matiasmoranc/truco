@@ -61,7 +61,7 @@ export class Bar extends DurableObject{
   }
   // How I look: kept for next time and shown to everyone now.
   if(message.t==='look'){
-   const look=cleanLook(message.look);if(!look)return;
+   const look=cleanLook(message.look,{clothes:message.v===2});if(!look)return;
    ws.serializeAttachment({...person,look});
    await this.ctx.storage.put('look:'+person.uid,look).catch(error=>console.error('bar look',error));
    this.others(ws,{t:'look',uid:person.uid,look});

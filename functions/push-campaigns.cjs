@@ -6,7 +6,7 @@
 const LIMITS={title:65,body:240};
 const OPEN=['lobby','bar','friends'];
 const DAY=86400000;
-const pointsForLevel=level=>level<=5?30:level<=10?50:level<=20?80:120;
+const pointsForLevel=level=>level<=5?30:level<=10?50:level<=20?80:level<=37?120:level<=39?200:level<=49?300:level<=74?500:950;
 function levelOf(tenths){let level=1,left=Math.max(0,Math.floor(Number(tenths)||0));while(left>=pointsForLevel(level)){left-=pointsForLevel(level);level++;}return level;}
 const chars=text=>[...String(text||'')].length;
 const validKey=key=>typeof key==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(key);

@@ -62,3 +62,7 @@ test('Wins post: the hour can be half past',async()=>{
  const half=now+H/2+2000;assert.equal(await dailyTick(db,half,WINS),'2026-12-22');assert.equal(await storyTick(db,env(calls),half,WINS),'ok');assert.equal(await storyTick(db,env(calls),half+H/2,WINS),null);
  assert.match(fs.readFileSync(path.join(__dirname,'../functions/index.cjs'),'utf8'),/schedule:'0,30 \* \* \* \*'/);
 });
+test('Who won cups in the divisionales has them counted in the image of yesterday too',async()=>{
+ const post=await WINS.current(fakeDb({...world(),divisions:{a:{cups:{1:{at:1},2:{at:2}}},b:{div:3}}}),{hidden:{}},now);
+ assert.deepEqual(post.rows.map(r=>r.cups),[2,undefined]);assert.match(postSvg(post),/>2<\/text><rect/);
+});

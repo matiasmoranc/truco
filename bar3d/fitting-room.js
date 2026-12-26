@@ -3,8 +3,9 @@
 // Nothing of the place behind shows while it is open. Cancelar gives back the look it was opened with;
 // Guardar hands the new one to onSave. Below the title: stand still, walk or sit, to see how things move.
 import * as THREE from 'three';
-import {SEAT_H,MAX_SPEED,customLooks,looks,buildPerson,animate} from './people.js?v=20261214-navidad2';
-import {mountLookEditor} from './look-editor.js?v=20261214-navidad';
+import {SEAT_H,MAX_SPEED,customLooks} from './people.js?v=20261223-cartas';
+import {looks,buildPerson,animate} from './munecos.js?v=20261223-cartas';
+import {mountLookEditor} from './look-editor.js?v=20261223-cartas';
 
 const KEY='fitting-room';
 // What the camera frames for each part of the body (metres, for a doll of normal height): the height of the
@@ -29,7 +30,7 @@ export function openFittingRoom({look:start,title='Tu muñeco',tab,onSave,onClos
  const camera=new THREE.PerspectiveCamera(32,1,.05,60);
  scene.add(new THREE.HemisphereLight('#fff3dc','#2a3a30',1.25));
  const key=new THREE.DirectionalLight('#fff1d6',2.2);key.position.set(2.5,5,4);key.castShadow=true;key.shadow.mapSize.set(1024,1024);
- Object.assign(key.shadow.camera,{left:-2,right:2,top:3,bottom:-1,near:.5,far:15});scene.add(key);
+ key.shadow.bias=-.0004;key.shadow.normalBias=.03;Object.assign(key.shadow.camera,{left:-2,right:2,top:3,bottom:-1,near:.5,far:15});scene.add(key);
  const rim=new THREE.DirectionalLight('#9fd6ff',.7);rim.position.set(-3,3,-4);scene.add(rim);
  // A round wooden floor with a gold edge, and behind it a curtain like in a changing room.
  const own=[];const keep=o=>{own.push(o);return o;};

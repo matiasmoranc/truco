@@ -548,6 +548,16 @@ function buildExtras(spine,arms,head,look,female){
    for(const side of [-1,1])head.add(part(geo('cup',()=>new THREE.CylinderGeometry(.06,.06,.045,20)),pad,{x:side*.29,y:-.04,rz:PI/2}),part(geo('cup-ring',()=>new THREE.CylinderGeometry(.064,.064,.02,20)),band,{x:side*.305,y:-.04,rz:PI/2}));}}
  return {mate};
 }
+// Bags, headphones, the thermos under the arm and a man's earrings, for the people of munecos.js.
+export function buildCarried(spine,bags,head,look,female){
+ const elbow=()=>({'-1':{elbow:new THREE.Group()}});
+ if(look.mate){buildExtras(spine,elbow(),head,{mate:'termo',termo:look.termo},female);spine.children[0].position.set(-.25,.2,.03);}
+ buildExtras(bags,elbow(),head,{...look,mate:''},female);
+ if(look.ears)for(const side of [-1,1])head.add(part(ring(.02,.005),M('#e8c25a',GOLD),{x:side*.264,y:-.088,z:.01,ry:PI/2}));
+ for(const g of [spine,bags,head])bake(g);const own=[];for(const g of [spine,bags,head])g.traverse(o=>{if(o.isMesh){o.castShadow=true;if(o.userData.own)own.push(o.geometry);}});
+ return {dispose(){for(const g of own)g.dispose();}};
+}
+export function shadowBlob(){const b=new THREE.Mesh(geo('blob',()=>new THREE.CircleGeometry(.42,24)),blobMat);b.rotation.x=-PI/2;b.position.y=.015;return b;}
 // Legs: jeans with seams and turned-up hems, chinos, joggers with a stripe, or shorts.
 function buildLegs(legs,look,m,skirt){
  const q=look.legs,pants=m.pants;
@@ -685,10 +695,15 @@ export const EMOTE_POSE={
  sign:(side)=>side===1?[-1.35,-1.95,-.35]:null,
  win:(side,t)=>[-2.95+Math.sin(t*9+side)*.12,-.15-Math.abs(Math.sin(t*9))*.55,side*.32]};
 export const EMOTES={wave:'👋',clap:'👏',cheers:'🍻',party:'🎉'};
+// Holding the cards: both hands together just over the edge of the table (shoulder forward, turned in, out; elbow).
+// munecos.js gives the ones of its bodies (p.grip) and those of a left hand with something in it (p.gripBusy).
+export const GRIP=[-.89,-.85,.11,-1.66];
 export function animate(p,{speed=0,accel=0,turn=0,sit=0,carry=false,playing=false,rest=0,restBack=false,handsDown=false,reach=null,holding=false,dt,now=performance.now()}){
  p.t+=dt;const s=clamp01(speed/MAX_SPEED);
  p.phase+=speed*U*dt*PI/.62;
  const ph=p.phase,b=smooth(clamp01(sit)),stand=1-b;
+ // Taking the cards, or putting them down, is a movement: never a jump.
+ p.hold=playing&&b>0?Math.min(1,(p.hold||0)+dt*3):Math.max(0,(p.hold||0)-dt*3);const hold=smooth(p.hold)*b;
  // Lean: forward with acceleration and speed, sideways into turns; eased so it feels like weight.
  p.lean=lerp(p.lean,Math.max(-.25,Math.min(.35,accel*.0011+s*.14)),Math.min(1,dt*6));
  p.side=lerp(p.side,Math.max(-.22,Math.min(.22,-turn*s*.09)),Math.min(1,dt*6));
@@ -717,26 +732,27 @@ export function animate(p,{speed=0,accel=0,turn=0,sit=0,carry=false,playing=fals
   if(rr>0&&side===-1){L.thigh.rotation.x+=rr*(restBack?.32:.18);L.knee.rotation.x+=rr*(restBack?.1:.45);}
   // Arms swing against the legs; carrying holds them forward; at the table they rest on it.
   const armWalk=-w*.5*s,armIdle=Math.sin(p.t*1.3+side)*.03;
-  let sx=armWalk+armIdle,ex=-.15-s*.35,sz=side*(.06+s*.04);
+  let sx=armWalk+armIdle,ex=-.15-s*.35,sz=side*(.06+s*.04),sy=0;
   if(carry){sx=-1.25;ex=-.25;sz=side*.08;}
   // Elbows on the counter (forearms on the top), or behind on its edge with the back against it.
   if(rr>0){sx=lerp(sx,restBack?.55:-1.2,rr);ex=lerp(ex,restBack?-.12:-1.05,rr);sz=lerp(sz,side*(restBack?.2:.22),rr);}
   if(b>0){if(handsDown){sx=lerp(sx,-.42,b);ex=lerp(ex,-.62,b);sz=lerp(sz,side*.1,b);}
-   else{const rx=playing?-1.05+Math.max(0,Math.sin(p.t*1.7+side*1.3))*-.25:-.95;sx=lerp(sx,rx,b);ex=lerp(ex,-.75,b);sz=lerp(sz,side*.12,b);}}
+   else{sx=lerp(sx,-.95,b);ex=lerp(ex,-.75,b);sz=lerp(sz,side*.12,b);}}
   // The left arm keeps the thermos pressed to the side; with a mate the forearm stays forward.
   if(side===-1&&p.termo&&!carry){sz=lerp(side*.2,sz,b);if(p.mate){sx=lerp(-.18+Math.sin(p.t*1.3)*.03+armWalk*.25,sx,b*.6);ex=lerp(-1.3,-1.2,b);}else sx=lerp(armWalk*.2,sx,b);}
+  if(hold>0){const [gx,gy,gz,ge]=side===-1&&p.gripBusy||p.grip||GRIP,sway=Math.sin(p.t*1.7)*.02-Math.max(0,1-(p.height||1))*1.2;sx=lerp(sx,gx+sway,hold);ex=lerp(ex,ge-sway,hold);sz=lerp(sz,side*gz,hold);sy=side*gy*hold;}
   // The right arm throws a card (reach forward and flick) or deals (quick flicks toward each player).
   const g=p.gesture,gk=g?(now-g.start)/g.dur:2;
   const pose=g&&gk>=0&&gk<1&&EMOTE_POSE[g.kind]?EMOTE_POSE[g.kind](side,now/1000):null;
   if((g?.kind==='party'||g?.kind==='win')&&gk>=0&&gk<1&&side===1)p.hips.position.y+=Math.abs(Math.sin(gk*PI*5))*.1*(1-b);
-  if(pose){const up=Math.min(1,Math.sin(PI*gk)*3);sx=lerp(sx,pose[0],up);ex=lerp(ex,pose[1],up);sz=lerp(sz,pose[2],up);}
-  else if(side===1&&gk>=0&&gk<1){const up=Math.sin(PI*gk);
-   if(g.kind==='throw'){sx=lerp(sx,-1.55,up);ex=lerp(ex,-.15,up);sz=lerp(sz,-.05,up);}
-   else{const flick=Math.abs(Math.sin(gk*PI*g.flicks));sx=-1.15-flick*.35;ex=-.55+flick*.3;sz=.18-flick*.25;}}
+  if(pose){const up=Math.min(1,Math.sin(PI*gk)*3);sx=lerp(sx,pose[0],up);ex=lerp(ex,pose[1],up);sz=lerp(sz,pose[2],up);sy*=1-up;}
+  else if(side===1&&gk>=0&&gk<1){const up=Math.sin(PI*gk);sy*=g.kind==='throw'?1-up:0;
+   if(g.kind==='throw'){sx=lerp(sx,-1.68,up);ex=lerp(ex,-.15,up);sz=lerp(sz,-.05,up);}
+   else{const flick=Math.abs(Math.sin(gk*PI*g.flicks));sx=-1.5-Math.max(0,1-(p.height||1))*1.2-flick*.25;ex=-.55+flick*.3;sz=.18-flick*.25;}}
   if(reach&&side===1){const k=now/1000;if(reach==='erase'){sx=-2.35+Math.sin(k*9)*.3;ex=-.35;sz=-.15+Math.cos(k*9)*.35;}else{sx=-2.05+Math.sin(k*23)*.06;ex=-.75+Math.sin(k*17)*.08;sz=-.1+Math.sin(k*11)*.08;}}
   // Carrying a drink: the forearm forward, the glass upright.
   if(holding&&side===1&&!pose&&!(gk>=0&&gk<1)){sx=lerp(-.15+Math.sin(p.t*1.3)*.03,sx,b*.5);ex=-1.35;sz=.08;}
-  A.shoulder.rotation.x=sx;A.shoulder.rotation.z=sz;A.elbow.rotation.x=ex;
+  A.shoulder.rotation.x=sx;A.shoulder.rotation.y=sy;A.shoulder.rotation.z=sz;A.elbow.rotation.x=ex;
   if(side===1&&p.heldMesh)p.heldMesh.rotation.x=-(sx+ex);
   if(side===-1&&p.mate)p.mate.rotation.x=-(sx+ex);
  }

@@ -6,8 +6,8 @@
 // - shields and cups of any player for the notebook, the friend card and Mis estadísticas.
 // The strip: square n is "if you win n": red goes down, yellow stays, green goes up, gold with a cup is champion.
 // The squares already won are framed in white.
-import {DIVISIONS,DIVISION_COLORS,cleanRules,SEASON_GAMES,DIVISION_LEVEL,RIVAL_GAMES,divisionState,winsOf,stripZone,cupCount,rivalFull} from './divisions.js?v=20261222-reglas';
-import {levelFor} from './levels.js?v=20261211-niv6';
+import {DIVISIONS,DIVISION_COLORS,cleanRules,SEASON_GAMES,DIVISION_LEVEL,RIVAL_GAMES,divisionState,winsOf,stripZone,cupCount,rivalFull,playsAll} from './divisions.js?v=20261223-necesarios';
+import {levelFor} from './levels.js?v=20261225-niveles';
 
 const CUP_PATH='M18 6h28v6h8v6a10 10 0 0 1-10 10h-1a13 13 0 0 1-9 7v7h8v6H22v-6h8v-7a13 13 0 0 1-9-7h-1A10 10 0 0 1 10 18v-6h8Zm-2 12a4 4 0 0 0 2 3.5V18Zm30 0v3.5a4 4 0 0 0 2-3.5Z';
 let gradientId=0;
@@ -44,7 +44,8 @@ const escapeHtml=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;'
 // myLevel: the player's level; below 10 nothing of the divisionales shows.
 export function installDivisions({$,document,services,getState,myLevel=()=>0,playerName=()=>'',toast=()=>{}}){
  // rules: today's (divisionRules, set in the admin panel); a season already going keeps its own (mine.need).
- let mine=null,raw=null,off=null,listening=null,rules=cleanRules(null);const cache=new Map();
+ // plan: what the player chose for every divisional, 'full' (always 10 games) or 'short' (only the needed ones); null: as always.
+ let mine=null,raw=null,off=null,listening=null,rules=cleanRules(null),plan=null;const cache=new Map();
  const unlocked=()=>Number(myLevel())>=DIVISION_LEVEL;
  const card=$('division-card');
 
@@ -77,16 +78,24 @@ export function installDivisions({$,document,services,getState,myLevel=()=>0,pla
   const s=mine||divisionState(null,rules),w=winsOf(s.games),next=rules[s.div];
   const changed=next.join()!==s.need.join()?`<p class="dv-rule">Cambiaron las reglas de esta divisional. Tu temporada termina con las que empezó. Desde la próxima: ${s.div===10?'':'no descender '+next[0]+' · '}${s.div===1?'campeón':'ascender'} ${next[1]}.</p>`:'';
   const ladder=[1,2,3,4,5,6,7,8,9,10].map(n=>`<div class="dv-row${n===s.div?' me':''}">${shieldHtml(n,'sm')}${stripHtml(n,n===s.div?w:0,false,n===s.div?s.need:rules[n])}</div>`).join('');
-  const cups=cupCount(s);
+  const cups=cupCount(s),all=playsAll(s.div,plan);
   screen.innerHTML=`<div class="dv-screen"><div class="dv-head"><h2>Divisionales</h2><button class="account-close" type="button" aria-label="Cerrar">×</button></div>
    <div class="dv-hero">${shieldHtml(s.div,'xl')}<div><h3>Divisional ${s.div}</h3><p>${gameLine(s).replace(' · ',', ')}</p>${cups?`<p class="dv-cups-line">🏆 ${plural(cups,'vez campeón','veces campeón')}</p>`:''}</div></div>
    <div class="dv-lbl"><span>Tus ganados</span><span>${w} de ${SEASON_GAMES}</span></div>${stripHtml(s.div,w,true,s.need)}${changed}
    <div class="dv-lbl"><span>Tus partidos</span><span>${s.games.length} de ${SEASON_GAMES}</span></div>${dotsHtml(s.games)}
+   <div class="dv-plan" role="group" aria-label="Partidos de cada temporada"><button type="button" data-plan="full" aria-pressed="${all}">Jugar los 10 partidos</button><button type="button" data-plan="short" aria-pressed="${!all}">Solo los partidos necesarios</button></div>
    <div class="dv-lbl"><span>Ganados que pide cada divisional (de ${SEASON_GAMES})</span></div><div class="dv-ladder">${ladder}</div>
    <div class="dv-legend"><span><i class="d"></i>Descendés</span><span><i class="s"></i>Te quedás</span><span><i class="u"></i>Ascendés</span><span><i class="c"></i>Campeón</span></div>
    <p class="dv-rule">Solo cuentan partidas 1 contra 1 contra usuarios nivel ${DIVISION_LEVEL} o superior. Abandonar cuenta como perdida.${RIVAL_LIVE?'<br>Contra una misma persona solo cuentan las primeras '+RIVAL_GAMES+' partidas en cada divisional.':''}</p></div>`;
   screen.querySelector('.account-close').onclick=()=>screen.close();
+  for(const b of screen.querySelectorAll('[data-plan]'))b.onclick=()=>choosePlan(b.dataset.plan);
   if(!screen.open)screen.showModal();
+ }
+ // The table server reads it when a season starts (divisionPlan/{uid}); the listener draws the screen again.
+ async function choosePlan(value){
+  const uid=getState().uid;if(!uid||value===plan)return;
+  try{const fb=await services();await fb.set(fb.ref(fb.db,'divisionPlan/'+uid),value);}
+  catch{toast('No se pudo guardar. Probá de nuevo.');}
  }
  card?.addEventListener('click',()=>{if(unlocked())openScreen();else $('level-open')?.click();});
 
@@ -190,12 +199,13 @@ export function installDivisions({$,document,services,getState,myLevel=()=>0,pla
   const uid=getState().uid;if(!uid||listening===uid)return;stop();listening=uid;
   const fb=await services();if(listening!==uid)return;
   // The rules first (they come before the record), so a season without games shows today's from the start.
-  let got=false;const update=()=>{if(!got)return;mine=divisionState(raw,rules);renderCard();if(screen.open)openScreen();};
+  let got=false;const update=()=>{if(!got)return;mine=divisionState(raw,rules,plan);renderCard();if(screen.open)openScreen();};
   const offRules=fb.onValue(fb.ref(fb.db,'divisionRules'),snap=>{rules=cleanRules(snap.val());update();},()=>{});
   const offMine=fb.onValue(fb.ref(fb.db,'divisions/'+uid),snap=>{raw=snap.val();got=true;update();checkEvent(uid);},()=>{});
-  off=()=>{offRules();offMine();};
+  const offPlan=fb.onValue(fb.ref(fb.db,'divisionPlan/'+uid),snap=>{plan=snap.val();update();},()=>{});
+  off=()=>{offRules();offMine();offPlan();};
  }
- function stop(){off?.();off=null;listening=null;mine=null;raw=null;renderCard();}
+ function stop(){off?.();off=null;listening=null;mine=null;raw=null;plan=null;renderCard();}
  // A 1 vs 1 game just started against someone already played ${RIVAL_GAMES} times in this divisional: a notice
  // says it will not count (once per game, rematches included; the rival must be level DIVISION_LEVEL or more to matter).
  const warned=new Set();let banner=null;

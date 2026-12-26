@@ -2,7 +2,7 @@
 // were, the level details with what each level unlocks, the icon or photo of every
 // player with its badge on the edge, and the "you went up a level" celebration.
 // Levels are written only by the table server; a player writes only its own avatar.
-import {DIAMOND_LEVEL,levelFor,badgeFor,ICONS,PHOTO_LEVEL,unlocks,BADGES,houseLevel,houseIcon,pointsToReach,SOUND_MESSAGES} from './levels.js?v=20261211-niv6';
+import {DIAMOND_LEVEL,levelFor,badgeFor,ICONS,PHOTO_LEVEL,unlocks,BADGES,houseLevel,houseIcon,pointsToReach,SOUND_MESSAGES,BACKS,backFor} from './levels.js?v=20261225-niveles';
 
 // Profile icons and badges: pictures in assets/profile. The "gaucho" id is kept for
 // players who already chose it; it now shows the coat of arms of Uruguay.
@@ -12,7 +12,7 @@ const badgeImg=id=>`<img src="assets/profile/insignia-${id}.webp" alt="">`;
 const escapeAttr=s=>String(s).replace(/[&"<>]/g,c=>({'&':'&amp;','"':'&quot;','<':'&lt;','>':'&gt;'}[c]));
 
 export function installProfiles({$,document,services,getState,toast,onChange=()=>{}}){
- const cache=new Map();let mine=null,unsubscribers=[],listening=null;
+ const cache=new Map();let mine=null,ready=false,unsubscribers=[],listening=null;
  const levelOf=points=>levelFor(points||0);
  // An avatar: the chosen icon or the photo, with the badge of the level over its edge.
  const showsPhoto=p=>!!p?.photo&&p.use!=='icon';
@@ -104,13 +104,16 @@ export function installProfiles({$,document,services,getState,toast,onChange=()=
     li.innerHTML=`<span class="player-avatar unlock-avatar unlock-feature"><svg viewBox="0 0 46 54" aria-hidden="true"><path d="M23 4 41 10v16c0 12-8 20-18 24C13 46 5 38 5 26V10Z" fill="#c9ccd0" stroke="#fff8" stroke-width="2"/><text x="23" y="33" text-anchor="middle" font-family="DM Sans,sans-serif" font-weight="800" font-size="17" fill="#1a2a20">10</text></svg></span><span class="unlock-name">${escapeAttr(u.name)}</span><span class="unlock-level${got?' in-use':''}">${got?'Activo':'Nivel '+u.level}</span>`;
     list.append(li);continue;
    }
-   const chosen=u.kind==='icon'?!showsPhoto(p)&&(p.icon||'persona')===u.id:u.kind==='photo'?showsPhoto(p):shownBadge(p)?.id===u.id;
-   const preview=u.kind==='icon'?`<span class="player-avatar unlock-avatar has-icon">${iconImg(u.id)}</span>`:u.kind==='badge'?`<span class="unlock-badge level-badge badge-${u.id}">${badgeImg(u.id)}</span>`:`<span class="player-avatar unlock-avatar"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="6" width="17" height="13" rx="2.5"/><circle cx="12" cy="12.5" r="3.5"/><path d="M8.5 6l1.5-2h4l1.5 2"/></svg></span>`;
+   const chosen=u.kind==='back'?backFor(p.back,info.level)===u.id:u.kind==='icon'?!showsPhoto(p)&&(p.icon||'persona')===u.id:u.kind==='photo'?showsPhoto(p):shownBadge(p)?.id===u.id;
+   const preview=u.kind==='back'?`<span class="unlock-back backs-${u.id}"></span>`:u.kind==='icon'?`<span class="player-avatar unlock-avatar has-icon">${iconImg(u.id)}</span>`:u.kind==='badge'?`<span class="unlock-badge level-badge badge-${u.id}">${badgeImg(u.id)}</span>`:`<span class="player-avatar unlock-avatar"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="6" width="17" height="13" rx="2.5"/><circle cx="12" cy="12.5" r="3.5"/><path d="M8.5 6l1.5-2h4l1.5 2"/></svg></span>`;
    li.innerHTML=`${preview}<span class="unlock-name">${escapeAttr(u.name)}</span><span class="unlock-level${chosen?' in-use':''}">${got?(chosen?'En uso':'Usar'):'Nivel '+u.level}</span>`;
    if(got&&u.kind==='icon'&&!chosen){li.classList.add('choosable');li.tabIndex=0;li.setAttribute('role','button');li.title='Usar este ícono';li.onclick=()=>saveAvatar({icon:u.id,use:'icon'});}
    // Badges: tap one to wear it; the one in use can be taken off.
    if(got&&u.kind==='badge'&&!chosen){li.classList.add('choosable');li.tabIndex=0;li.setAttribute('role','button');li.title='Usar esta insignia';li.onclick=()=>saveAvatar({badge:u.id});}
    if(got&&u.kind==='badge'&&chosen){const b=document.createElement('button');b.type='button';b.className='unlock-photo-button secondary';b.textContent='Sacar';b.onclick=event=>{event.stopPropagation();saveAvatar({badge:'none'});};li.querySelector('.unlock-level').after(b);}
+   // Card backs: tap one to play with it; without it, the red or the blue one.
+   if(got&&u.kind==='back'&&!chosen){li.classList.add('choosable');li.tabIndex=0;li.setAttribute('role','button');li.title='Usar este dorso';li.onclick=()=>saveAvatar({back:u.id});}
+   if(got&&u.kind==='back'&&chosen){const b=document.createElement('button');b.type='button';b.className='unlock-photo-button secondary';b.textContent='Sacar';b.onclick=event=>{event.stopPropagation();saveAvatar({back:null});};li.querySelector('.unlock-level').after(b);}
    if(got&&u.kind==='photo'){
     // The photo stays saved while an icon is in use, so it can come back with one tap.
     const actions=document.createElement('span');actions.className='unlock-photo-actions';
@@ -215,14 +218,17 @@ export function installProfiles({$,document,services,getState,toast,onChange=()=
   const uid=getState().uid;if(!uid||listening===uid)return;stop();listening=uid;
   const fb=await services();if(listening!==uid)return;
   let points=0,avatar={},loaded=0;
-  const update=()=>{mine={points,...avatar};cache.set(uid,{at:Date.now(),value:mine});renderHeader();onChange();
+  const update=()=>{mine={points,...avatar};ready=loaded===3;cache.set(uid,{at:Date.now(),value:mine});renderHeader();onChange();
    if(loaded!==3)return;const level=levelOf(points).level,previous=seenLevel(uid,level);// Congratulations up to level 30 (Diamante); after that the levels go up quietly.
    if(previous&&level>previous&&level<=DIAMOND_LEVEL)celebrate(previous,level);};
   unsubscribers.push(fb.onValue(fb.ref(fb.db,'levels/'+uid+'/points'),snap=>{points=Number(snap.val())||0;loaded|=1;update();},()=>{}));
   unsubscribers.push(fb.onValue(fb.ref(fb.db,'avatars/'+uid),snap=>{avatar=snap.val()||{};loaded|=2;update();},()=>{}));
  }
- function stop(){for(const off of unsubscribers)off?.();unsubscribers=[];listening=null;mine=null;renderHeader();}
+ function stop(){for(const off of unsubscribers)off?.();unsubscribers=[];listening=null;mine=null;ready=false;renderHeader();}
+ // Card backs: the one a player uses if their level has it (null: red or blue), and the own ones.
+ const backOf=p=>p?backFor(p.back,levelOf(p.points).level):null;
+ const ownBacks=()=>BACKS.filter(b=>levelOf(mine?.points).level>=b.level).map(b=>b.id);
  renderHeader();
- return {start,stop,avatarHtml,profileOf,levelNumber,mine:()=>mine,levelOf,soundActive};
+ return {backOf,ownBacks,saveBack:id=>saveAvatar({back:id}),ready:()=>ready,start,stop,avatarHtml,profileOf,levelNumber,mine:()=>mine,levelOf,soundActive};
 }
 export {ICONS,BADGES,PHOTO_LEVEL,SOUND_MESSAGES};

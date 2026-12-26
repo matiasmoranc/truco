@@ -68,7 +68,7 @@ export function createTableEngine({code,bank,clock=()=>Date.now()}){
  async function accounting(op,args,{creating=false,replaces=null,initial}={}){
   const now=clock();
   const result=await bank.apply({code,match:creating?null:m,op,args,now,...(replaces?{replaces}:{})},{initial});
-  if(result.closedBy){closeLocally(result.closedBy.closeReason||'admin',now);return;}
+  if(result.closedBy){adoptLedger(result.closedBy,now);return;}
   m=result.full;
  }
 
@@ -94,6 +94,23 @@ export function createTableEngine({code,bank,clock=()=>Date.now()}){
    if(m.house&&m.status==='waiting'&&nm.status==='refunded'){m=nm;return;}
   }
   await accounting('operation',args);
+ }
+
+ // The ledger already ended this match. Its answer may have been lost on the way (the bank settled a finished
+ // game and the table never knew): the table takes the ledger's status and result. Staying 'reserved' here made
+ // the timer ask the bank again every 50 ms, for ever.
+ function adoptLedger(stored,now){
+  const {session,live,...record}=stored,revision=Math.max(m.revision||0,stored.revision||0)+1;
+  if(stored.status==='settled'&&!stored.closedAt){
+   const {closedAt,closeReason,...own}=m;m={...own,...record,revision};
+   if(own.session){
+    const {closeReason:dropped,...room}=own.session.room,saved=session?.room||{};
+    m.session={...own.session,room:{...room,status:'complete',scores:saved.scores||room.scores,matchResult:saved.matchResult||{winner:findPlayer(m,m.winner),reason:'Partida ganada.'},
+     endReveal:{done:true},turn:null,turnClock:null,pendingBet:null,pendingNextHand:null,resolvingTrick:false}};
+   }
+   return;
+  }
+  closeLocally(stored.closeReason||'admin',now);m.status=stored.status;
  }
 
  function closeLocally(reason,now){
@@ -213,6 +230,8 @@ export function createTableEngine({code,bank,clock=()=>Date.now()}){
     // Safety net for any timer the projection above does not know about.
     times.push(now+15000);
    }
+   // Safety net: a closed match still marked as in play never repeats its timer quickly.
+   if(m.closedAt&&ACTIVE.includes(m.status))return now+60000;
    const future=times.filter(t=>Number.isFinite(t)).map(t=>Math.max(t,now+50));
    return future.length?Math.min(...future):null;
   }

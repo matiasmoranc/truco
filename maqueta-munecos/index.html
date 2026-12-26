@@ -1,0 +1,31 @@
+<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Muñecos nuevos</title><style>body{margin:0;background:#1a120c;overflow:hidden}</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script type=module>
+import * as THREE from 'three';import {load,buildPerson,animate} from './munecos.js';
+const r=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});r.setPixelRatio(1);r.shadowMap.enabled=true;r.toneMapping=THREE.ACESFilmicToneMapping;document.body.append(r.domElement);
+const s=new THREE.Scene();s.background=new THREE.Color('#2a1c12');const cam=new THREE.PerspectiveCamera(32,1,.1,100);
+s.add(new THREE.HemisphereLight('#fff3e0','#6b4a30',1.6));const sun=new THREE.DirectionalLight('#fff',2.4);sun.position.set(4,8,7);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-9,right:9,top:6,bottom:-6});s.add(sun);
+const box=(w,h,d,c,x,y,z)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),new THREE.MeshStandardMaterial({color:c,roughness:.8}));m.position.set(x,y,z);m.castShadow=m.receiveShadow=true;s.add(m);return m;};
+box(30,.1,20,'#6b4a30',0,-.05,0);
+await load();
+const L=[
+ {quien:'hombre',puesto:{torso:'celeste',piernas:'jeans',calzado:'blancos',pelo:'flequillo',barba:'barba'},colores:{}},
+ {quien:'mujer',puesto:{torso:'rayada',piernas:'jeans',calzado:'altas',pelo:'largo',aros:'argollas'},colores:{}},
+ {quien:'hombre',puesto:{torso:'camisa',piernas:'bombacha',calzado:'alpargatas',pelo:'raya',sombrero:'gaucho',barba:'bigote',cuello:'panuelo'},colores:{}},
+ {quien:'mujer',puesto:{vestido:'solero',calzado:'sandalias',pelo:'rulos',lentes:'gato'},colores:{}},
+ {quien:'hombre',puesto:{torso:'blanca',abrigo:'campera',piernas:'jogging',calzado:'running',pelo:'afro',mano:'mate'},colores:{},piel:'#7d4f31'},
+ {quien:'mujer',puesto:{torso:'remera',piernas:'larga',calzado:'botinetas',pelo:'cola',mano:'mate'},colores:{}}];
+const P=[];const cell=+new URLSearchParams(location.search).get('cell')||0;const add=(look,x,z,ry,st)=>{const p=buildPerson(look,{cell});p.root.position.set(x,0,z);p.root.rotation.y=ry;s.add(p.root);P.push([p,st]);return p;};
+const Q=Math.PI;
+// Table with two people playing, counter with one leaning, one walking, one waving.
+box(1.5,.06,1.5,'#2f6a4a',-3.4,1.0,0);box(.15,1,.15,'#3b2a1e',-3.4,.5,0);for(const x of [-4.75,-2.05]){box(.6,.06,.6,'#8a5a33',x,.52,0);box(.06,.6,.6,'#8a5a33',x+(x<-3.4?-.3:.3),.85,0);box(.5,.5,.5,'#5a3a22',x,.25,0);}
+add(L[0],-4.75,0,Q/2,{sit:1,playing:true});add(L[3],-2.05,0,-Q/2,{sit:1,playing:true});
+box(3.2,1.25,.7,'#5a3a22',.9,.62,-1.6);box(3.3,.07,.85,'#8a5a33',.9,1.28,-1.6);
+add(L[2],.1,-.78,Q*.9,{rest:1});add(L[1],1.7,-.92,.15,{rest:1,restBack:true});
+add(L[4],3.4,0,-.5,{speed:120});const wv=add(L[5],4.9,0,-.25,{});
+let W=innerWidth,H=innerHeight;function size(){W=innerWidth;H=innerHeight;r.setSize(W,H);cam.aspect=W/H;cam.updateProjectionMatrix();}size();addEventListener('resize',size);
+window.view=(x,y,z,tx,ty,tz,f=32)=>{cam.fov=f;cam.position.set(x,y,z);cam.lookAt(tx,ty,tz);cam.updateProjectionMatrix();};view(0,3.4,13,0,.95,0,38);
+window.step=(dt,now=performance.now())=>{for(const [p,st] of P){if(p===wv)p.gesture={kind:'wave',start:now-700,dur:1500};animate(p,{...st,dt,now});}r.render(s,cam);};
+window.info=()=>P.map(([p])=>Math.round(p.mesh.geometry.index.count/3));window.P=P;window.R=r;window.T=THREE;window.mk=add;window.L=L;window.S0=s;
+let last=performance.now();r.setAnimationLoop(()=>{const n=performance.now();if(!window.pausa)step(Math.min(.05,(n-last)/1000),n);last=n;});window.listo=true;
+</script>

@@ -9,6 +9,8 @@ const {DIVISION,localDay,localHour,readConfig}=require('./division-post.cjs');
 const {loadedTransaction}=require('./loaded-transaction.cjs');
 const IG_ID='17841443264677648';
 const TRIES=3,LOCK_MS=3*60000,CALL_MS=15000,WAIT_MS=2000,WAITS=12;
+// A kind with `video` sends an MP4 instead of a picture: it takes minutes to make and Instagram takes longer to read it.
+const VIDEO_LOCK_MS=20*60000,VIDEO_WAIT_MS=5000,VIDEO_WAITS=60;
 
 // The server only has DM Sans: decorated letters become plain ones, and what the font does not have (emoji, other alphabets) is left out.
 function plainName(name){
@@ -42,28 +44,31 @@ async function graph(fetcher,token,route,body,sending=false){
  if(!res.ok||data?.error)throw new StoryError('Instagram respondió: '+String(data?.error?.error_user_msg||data?.error?.message||'error '+res.status).slice(0,240)+(data?.error?.code?' ('+data.error.code+')':''),sending&&res.status>=500);
  return data;
 }
-async function sendStory({token,url,fetcher=fetch,wait=ms=>new Promise(ok=>setTimeout(ok,ms))}){
- token=readToken(token);
- const box=await graph(fetcher,token,IG_ID+'/media',{image_url:url,media_type:'STORIES'});
- if(!box.id)throw new StoryError('Instagram no aceptó la imagen.');
+async function sendStory({token,url,video=false,fetcher=fetch,wait=ms=>new Promise(ok=>setTimeout(ok,ms))}){
+ token=readToken(token);const what=video?'el video':'la imagen';
+ const box=await graph(fetcher,token,IG_ID+'/media',{[video?'video_url':'image_url']:url,media_type:'STORIES'});
+ if(!box.id)throw new StoryError('Instagram no aceptó '+what+'.');
  for(let i=0;;i++){
   const {status_code:status}=await graph(fetcher,token,box.id+'?fields=status_code');
   if(status==='FINISHED')break;
-  if(status==='ERROR'||status==='EXPIRED')throw new StoryError('Instagram no pudo procesar la imagen.');
-  if(i>=WAITS)throw new StoryError('Instagram tardó demasiado en procesar la imagen.');
-  await wait(WAIT_MS);
+  if(status==='ERROR'||status==='EXPIRED')throw new StoryError('Instagram no pudo procesar '+what+'.');
+  if(i>=(video?VIDEO_WAITS:WAITS))throw new StoryError('Instagram tardó demasiado en procesar '+what+'.');
+  await wait(video?VIDEO_WAIT_MS:WAIT_MS);
  }
  const done=await graph(fetcher,token,IG_ID+'/media_publish',{creation_id:box.id},true);
  if(!done.id)throw new StoryError('Instagram no confirmó la historia.',true);
  return String(done.id);
 }
 
+// The database takes at most 10 MB in one text: a video goes in pieces.
+const PIECE=4e6,pack=data=>data.toString('base64').match(new RegExp('.{1,'+PIECE+'}','g')),unpack=pieces=>Buffer.from([].concat(pieces).join(''),'base64');
 // Keeps the picture, sends it, and always removes it. env: {token, imageUrl(key), fetcher, wait, jpg}
 async function publishPost(db,post,env,kind){
  const key=require('crypto').randomBytes(18).toString('hex'),ref=db.ref('divisionImages/'+key);
  try{
-  await ref.set({at:Date.now(),jpg:(env.jpg||postJpg)(post,kind).toString('base64')});
-  return await sendStory({token:env.token,url:env.imageUrl(key),fetcher:env.fetcher,wait:env.wait});
+  const video=!!kind?.video;
+  await ref.set({at:Date.now(),...(video?{mp4:pack(await kind.video(db,post,{make:env.make}))}:{jpg:(env.jpg||postJpg)(post,kind).toString('base64')})});
+  return await sendStory({token:env.token,video,url:env.imageUrl(key,video?'mp4':'jpg'),fetcher:env.fetcher,wait:env.wait});
  }finally{await ref.set(null).catch(()=>{});}
 }
 const saveLast=(db,kind,last)=>db.ref(kind.config+'/last').set(last);
@@ -72,9 +77,9 @@ async function tellAdmin(db,kind,{day,error},now){
  const {applyTask}=require('./admin-tasks.cjs'),fields={title:'No salió '+kind.story+' del '+day.split('-').reverse().slice(0,2).join('/'),notes:error+' Mirá la historia de Instagram y, si no está, publicala desde Redes → '+kind.panel+'.',priority:'alta',area:'marketing'};
  await db.ref('adminTasks/'+kind.task+'-'+day).set(applyTask(null,{kind:'create',fields},{now,who:{uid:'system',name:'Sistema'}})).catch(()=>{});
 }
-const messageOf=e=>e instanceof StoryError?e.message:'No se pudo armar la imagen.';
+const messageOf=(e,kind)=>e instanceof StoryError?e.message:kind?.video?'No se pudo armar el video.':'No se pudo armar la imagen.';
 async function locked(db,kind,now,run){
- const ref=db.ref(kind.config+'/lock'),got=await loadedTransaction(ref,at=>at&&now-at<LOCK_MS&&now>=at?undefined:now);
+ const ref=db.ref(kind.config+'/lock'),got=await loadedTransaction(ref,at=>at&&now-at<(kind.video?VIDEO_LOCK_MS:LOCK_MS)&&now>=at?undefined:now);
  if(!got.committed)return null;
  try{return await run();}finally{await ref.set(null).catch(()=>{});}
 }
@@ -83,8 +88,14 @@ async function locked(db,kind,now,run){
 // half hours (3 times in all).
 async function storyTick(db,env,now=Date.now(),kind=DIVISION){
  const config=await readConfig(db,kind);if(config.publish!==true)return null;
- const hour=localHour(now),day=localDay(now),ref=db.ref(kind.store+'/'+day),post=(await ref.get()).val(),story=post?.story;
+ const hour=localHour(now),day=localDay(now),ref=db.ref(kind.store+'/'+day);let post=(await ref.get()).val();const story=post?.story;
  if(!(hour===config.hour&&!story)&&!(hour>=config.hour&&story?.state==='error'&&story.tries<TRIES))return null;
+ // A day may have no comeback: that is not a failure.
+ if(!post?.rows?.length&&kind.video)try{
+  post=await kind.current(db,config,now);
+  if(!post.rows.length){await saveLast(db,kind,{at:now,day,kind:'daily',state:'none'});return 'none';}
+  await ref.set(post);
+ }catch(e){console.error('Post not chosen',kind.store,e.message);post=null;}
  if(!post?.rows?.length){const error='No se guardó la imagen del día.';await saveLast(db,kind,{at:now,day,kind:'daily',state:'error',error});await tellAdmin(db,kind,{day,error},now);return 'error';}
  return locked(db,kind,now,async()=>{
   const tries=(story?.tries||0)+1;
@@ -95,7 +106,7 @@ async function storyTick(db,env,now=Date.now(),kind=DIVISION){
    await ref.child('story').set({state:'ok',at:now,tries,id});await saveLast(db,kind,{at:now,day,kind:'daily',state:'ok'});return 'ok';
   }catch(e){
    console.error('Division story failed',{day,tries,error:e.message});
-   const state=e.unsure?'unsure':'error',error=messageOf(e);
+   const state=e.unsure?'unsure':'error',error=messageOf(e,kind);
    await ref.child('story').set({state,at:now,tries,error});await saveLast(db,kind,{at:now,day,kind:'daily',state,error});
    if(e.unsure||tries>=TRIES||hour===23.5)await tellAdmin(db,kind,{day,error},now);
    return state;
@@ -107,16 +118,16 @@ async function publishNow(db,env,now=Date.now(),kind=DIVISION){
  const config=await readConfig(db,kind),post=await kind.current(db,config,now);if(!post.rows.length)throw new StoryError(kind.empty);
  const day=localDay(now),out=await locked(db,kind,now,async()=>{
   try{await publishPost(db,post,env,kind);await saveLast(db,kind,{at:now,day,kind:'manual',state:'ok'});return 'ok';}
-  catch(e){console.error('Division story failed',{day,error:e.message});const state=e.unsure?'unsure':'error';await saveLast(db,kind,{at:now,day,kind:'manual',state,error:messageOf(e)});return state;}
+  catch(e){console.error('Division story failed',{day,error:e.message});const state=e.unsure?'unsure':'error';await saveLast(db,kind,{at:now,day,kind:'manual',state,error:messageOf(e,kind)});return state;}
  });
  if(!out)throw new StoryError('Ya hay una publicación en curso. Esperá unos minutos.');
  return out;
 }
-// The public address Instagram reads: only pictures being sent right now exist.
+// The public address Instagram reads: only pictures and videos being sent right now exist.
 async function serveImage(db,req,res){
- const key=String(req.path||'').match(/^\/([a-f0-9]{36})\.jpg$/)?.[1],jpg=key&&(await db.ref('divisionImages/'+key+'/jpg').get()).val();
+ const [,key,ext]=String(req.path||'').match(/^\/([a-f0-9]{36})\.(jpg|mp4)$/)||[],file=key&&(await db.ref('divisionImages/'+key+'/'+ext).get()).val();
  res.set('Cache-Control','no-store');
- if(!jpg)return res.status(404).send('');
- return res.status(200).set('Content-Type','image/jpeg').send(Buffer.from(jpg,'base64'));
+ if(!file)return res.status(404).send('');
+ return res.status(200).set('Content-Type',ext==='mp4'?'video/mp4':'image/jpeg').send(unpack(file));
 }
-module.exports={readToken,plainName,postJpg,sendStory,storyTick,publishNow,serveImage,StoryError,IG_ID};
+module.exports={pack,unpack,readToken,plainName,postJpg,sendStory,storyTick,publishNow,serveImage,StoryError,IG_ID};

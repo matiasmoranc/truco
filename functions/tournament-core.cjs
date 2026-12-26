@@ -19,6 +19,12 @@ const CODE_CHARS='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 // From the moment the table is opened, the players have this long to sit down.
 const NO_SHOW_MS=10*60000;
 const MIN_SIZE=4,MAX_SIZE=64;
+// Eliminación por rondas (byRound:true, free knockout): the tables of a round open together, once every match of
+// the round before is over. Signing up takes the seat at once (players/{uid}/hold: until when) while the person
+// reads how long it lasts and says yes; a hold that is refused or runs out frees the seat.
+const ROUND_SIT_MS=3*60000,HOLD_MS=90000;
+const CUP_SIZES=[8,16,32,64];
+const sitMs=t=>t?.byRound?ROUND_SIT_MS:NO_SHOW_MS;
 const POINTS=[10,20,30,40,50,60];
 const FORMATS=['knockout','groups'];
 const GROUP_SIZES=[3,4,5,6];
@@ -72,12 +78,17 @@ function cleanTournament(input={}){
   if(biggest>MAX_GROUP)fail('Máximo '+MAX_GROUP+' jugadores por grupo: poné más grupos o bajá el cupo.');
   qualify=Number(input.qualify);if(!Number.isInteger(qualify)||qualify<1||qualify>4||qualify>=smallest)fail('Pasan de 1 a 4 por grupo, y menos que los jugadores de cada grupo.');
  }
- return {kind:'signup',name,rules,showRules,prize,price,size,targetPoints,startsAt,format,groupCount,groupSize:null,qualify,daily,public:input.public===true};
+ const byRound=input.byRound===true;
+ if(byRound){
+  if(format!=='knockout'||price!==0)fail('La eliminación por rondas es gratis y sin grupos.');
+  if(!CUP_SIZES.includes(size))fail('La eliminación por rondas es para 8, 16, 32 o 64 jugadores.');
+ }
+ return {kind:'signup',byRound,name,rules,showRules,prize,price,size,targetPoints,startsAt,format,groupCount,groupSize:null,qualify,daily,public:input.public===true};
 }
 const isOpen=t=>t?.kind==='open';
 // The next day's copy of a daily tournament: same settings, a day later (or more, until it is still ahead).
 function nextEdition(t,now=Date.now()){
- const keep=['kind','name','rules','showRules','prize','price','size','targetPoints','format','groupCount','groupSize','qualify','duration','winsNeeded','daily','public'];
+ const keep=['kind','byRound','name','rules','showRules','prize','price','size','targetPoints','format','groupCount','groupSize','qualify','duration','winsNeeded','daily','public'];
  const next={};for(const k of keep)if(t[k]!==undefined)next[k]=t[k];
  let startsAt=Number(t.startsAt)+DAY_MS;while(startsAt<=now)startsAt+=DAY_MS;
  next.startsAt=startsAt;if(isOpen(t))next.closesAt=startsAt+Number(t.duration)*60000;
@@ -257,9 +268,9 @@ function botsPlay(m,now,random,targetPoints){
  const tp=targetPoints||30,w=random()<.5?m.a:m.b,l=w===m.a?m.b:m.a;
  applyResult(m,{winner:w.uid,reason:'played',points:{[w.uid]:tp,[l.uid]:Math.floor(random()*tp)},at:now},now,tp);
 }
-function needsTable(m,now,random,toOpen,targetPoints){
+function needsTable(m,now,random,toOpen,targetPoints,sit=NO_SHOW_MS){
  if(isBot(m.a)&&isBot(m.b)){botsPlay(m,now,random,targetPoints);return;}
- if(!m.code)Object.assign(m,{code:newCode(random),deadline:now+NO_SHOW_MS,status:'pending-table'});
+ if(!m.code)Object.assign(m,{code:newCode(random),deadline:now+sit,status:'pending-table'});
  if(m.status==='pending-table')toOpen.push(m);
 }
 
@@ -297,11 +308,13 @@ function advance(t,results={},now=Date.now(),random=Math.random){
   if(r>0){
    const left=rounds[r-1][2*i],right=rounds[r-1][2*i+1];
    if(left.status!=='done'||right.status!=='done')continue;
+   // By rounds: nobody plays the next one until the whole round is over.
+   if(t.byRound&&rounds[r-1].some(x=>x.status!=='done'))continue;
    m.a=winnerOf(left);m.b=winnerOf(right);
   }
   if(m.a&&m.b){
    if(applyResult(m,results[m.key],now,t.targetPoints))continue;
-   needsTable(m,now,random,toOpen,t.targetPoints);
+   needsTable(m,now,random,toOpen,t.targetPoints,sitMs(t));
    continue;
   }
   // One player only: goes on (a bye in round 0, a walkover later). Nobody: the match has no winner.
@@ -328,6 +341,31 @@ function findMatch(t,key){
  return null;
 }
 
+// ---- Holding a seat (byRound) ----
+const held=(p,now)=>!!p?.hold&&p.hold<=now;
+// Frees the seats whose hold ran out. Returns whether it changed.
+function dropHolds(t,now){let changed=false;for(const [uid,p] of Object.entries(t?.players||{}))if(held(p,now)){delete t.players[uid];changed=true;}return changed;}
+// Takes a seat while the person decides. Changes t. Returns {joined:true} if they were already in, or {until}.
+function holdSeat(t,user,now){
+ if(!t?.byRound)fail('Este torneo no reserva lugares.');
+ if(t.status!=='open'||Number(t.startsAt)<=now)fail('La inscripción ya cerró.');
+ dropHolds(t,now);
+ const mine=t.players?.[user.uid];
+ if(mine&&!mine.hold)return {joined:true};
+ if(!mine&&Object.keys(t.players||{}).length>=t.size)fail('El torneo ya está completo.');
+ const until=now+HOLD_MS;
+ t.players={...(t.players||{}),[user.uid]:{name:user.name,at:mine?.at||now,hold:until}};
+ return {until};
+}
+// The person said yes: the seat is theirs. If the hold had run out they get a seat only if one is left.
+function acceptSeat(t,user,now){
+ const got=holdSeat(t,user,now);
+ if(!got.joined)delete t.players[user.uid].hold;
+ return {joined:true};
+}
+// The person said no (or closed the notice): the seat is free again. A seat already accepted is not touched.
+function refuseSeat(t,uid){if(!t?.players?.[uid]?.hold)return false;delete t.players[uid];return true;}
+
 // The cruces of an open tournament, from its seats: everyone sees them while it fills up, and the start plays
 // exactly them. key: the seats it was made with (a seat freed or taken makes it anew).
 function drawKey(t){
@@ -338,6 +376,8 @@ function makeDraw(t){return {key:drawKey(t),...seatDraw(t)};}
 // What the draw of an open tournament should be now (seats given to whoever has none). Changes t.players.
 function drawNow(t,random=Math.random){
  if(t?.status!=='open')return t?.draw||null;
+ // By rounds: drawn at the start, among the people who are really in.
+ if(t.byRound)return null;
  assignSeats(t,random);
  if(!Object.keys(t.players||{}).length)return null;
  if(t.draw?.key===drawKey(t))return t.draw;
@@ -357,4 +397,4 @@ function parseReference(value){const match=/^([A-Za-z0-9_-]{1,40}):([A-Za-z0-9_-
 // A payment that counts: approved, in pesos and for at least the price of the tournament.
 function paymentCounts(payment,price){return payment?.status==='approved'&&payment.currency_id==='UYU'&&Number(payment.transaction_amount)>=price;}
 
-module.exports={cleanRules,OPEN_DURATIONS,OPEN_WINS,DAY_MS,isOpen,nextEdition,applyOpenResult,drawKey,makeDraw,drawNow,assignSeats,seatList,seatDraw,groupCountOf,MIN_GROUP,MAX_GROUP,MAX_GROUPS,championLine,BOT_NAMES,isBot,botUid,NO_SHOW_MS,MIN_SIZE,MAX_SIZE,POINTS,FORMATS,GROUP_SIZES,MATCH_KEY,newCode,cleanTournament,seedOrder,bracket,buildRounds,groupCount,buildGroups,standings,advance,allMatches,findMatch,winnerOf,reference,parseReference,paymentCounts,asList};
+module.exports={CUP_SIZES,HOLD_MS,ROUND_SIT_MS,sitMs,dropHolds,holdSeat,acceptSeat,refuseSeat,cleanRules,OPEN_DURATIONS,OPEN_WINS,DAY_MS,isOpen,nextEdition,applyOpenResult,drawKey,makeDraw,drawNow,assignSeats,seatList,seatDraw,groupCountOf,MIN_GROUP,MAX_GROUP,MAX_GROUPS,championLine,BOT_NAMES,isBot,botUid,NO_SHOW_MS,MIN_SIZE,MAX_SIZE,POINTS,FORMATS,GROUP_SIZES,MATCH_KEY,newCode,cleanTournament,seedOrder,bracket,buildRounds,groupCount,buildGroups,standings,advance,allMatches,findMatch,winnerOf,reference,parseReference,paymentCounts,asList};

@@ -1,0 +1,113 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Instrument+Serif:ital@0;1&family=Manrope:wght@400;500;600;700;800&family=Unbounded:wght@400;600;800&display=swap">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#2a2f2c;font-family:Manrope,sans-serif;padding:20px;display:flex;gap:24px;align-items:flex-start}
+.frame{width:360px;height:640px;position:relative;overflow:hidden;flex:none}
+.fl{display:flex;gap:4px;align-items:center}.fl svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.fl.none{font-size:11px;font-weight:600;opacity:.5;letter-spacing:.5px;height:18px}
+.pips{display:flex;gap:5px}.pips i{width:12px;height:12px;border-radius:50%}
+.seg{display:flex;height:10px;border-radius:6px;overflow:hidden;gap:2px}.seg i{display:block;height:100%}
+.leg{display:flex;gap:12px;font-size:10px;font-weight:700;letter-spacing:.8px;text-transform:uppercase}.leg span{display:flex;align-items:center;gap:5px}.leg span:before{content:"";width:8px;height:8px;border-radius:2px;background:var(--c)}
+.cap{font-size:10px;font-weight:800;letter-spacing:2px;text-transform:uppercase;opacity:.55}
+/* A — Póster */
+.a{background:#efe9dc;color:#0f3b2b;padding:34px 30px 28px;display:flex;flex-direction:column}
+.a .hd{display:flex;justify-content:space-between;align-items:center;font-size:11px;font-weight:700;letter-spacing:2px}
+.a h1{font-family:'Instrument Serif';font-style:italic;font-weight:400;font-size:44px;margin:30px 0 0;line-height:1}
+.a .big{display:grid;grid-template-columns:auto 1fr;column-gap:16px;align-items:center;margin-top:10px}
+.a .big b{font-family:Anton;font-weight:400;font-size:150px;line-height:.92;letter-spacing:-2px}
+.a .big .lo{color:#0f3b2b44}
+.a .big .who{display:flex;flex-direction:column;gap:6px}.a .big .who strong{font-size:17px;font-weight:800}.a .big .lo+.who{opacity:.7}
+.a .stats{margin-top:auto;display:flex;flex-direction:column;gap:16px}
+.a .st{display:flex;flex-direction:column;gap:8px}
+.a .foot{margin-top:22px;display:flex;justify-content:space-between;align-items:center;font-size:11px;font-weight:800;letter-spacing:2px}
+/* B — Noche dorada */
+.b{background:#0c1210;color:#f2efe6;padding:34px 28px 28px;display:flex;flex-direction:column;align-items:center;text-align:center}
+.b:before{content:"";position:absolute;inset:-40% -40% auto;height:420px;background:radial-gradient(closest-side,#c9a45a33,transparent)}
+.b .k{margin-top:70px;font-family:Unbounded;font-weight:600;font-size:11px;letter-spacing:4px;color:#d9b66a}
+.b .sc{font-family:Unbounded;font-weight:800;font-size:72px;line-height:1;margin-top:16px;letter-spacing:-3px;display:flex;gap:14px;align-items:center}
+.b .sc i{width:22px;height:4px;background:#ffffff40;border-radius:3px}
+.b .sc .r{color:#ffffff55}
+.b .ppl{display:grid;grid-template-columns:1fr 1fr;width:100%;margin-top:16px}
+.b .ppl div{display:flex;flex-direction:column;align-items:center;gap:8px}.b .ppl img{width:54px;height:54px;border-radius:50%;background:#2c5a47;border:2px solid #d9b66a}.b .ppl div+div img{border-color:#ffffff30}
+.b .ppl .fl{flex-direction:row}.b .ppl strong{font-size:15px;font-weight:700}.b .ppl .fl{color:#d9b66a}
+.b .box{margin-top:auto;width:100%;border:1px solid #ffffff1c;border-radius:18px;padding:16px;display:flex;flex-direction:column;gap:14px;text-align:left}
+.b .row{display:flex;justify-content:space-between;align-items:center}
+.b .foot{margin-top:18px;font-family:Unbounded;font-size:10px;letter-spacing:3px;color:#ffffff70}
+/* C — Bloque de color */
+.c{background:#1f6b4c;color:#fff;display:flex;flex-direction:column}
+.c .top{padding:34px 28px 0;display:flex;justify-content:space-between;align-items:center;font-size:11px;font-weight:800;letter-spacing:2px}
+.c .score{padding:56px 28px 0}
+.c .line{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #ffffff;padding-bottom:8px}
+.c .line+.line{border-bottom:0;margin-top:10px;opacity:.55}
+.c .line b{font-family:Anton;font-weight:400;font-size:150px;line-height:.85}
+.c .line span{font-family:'Instrument Serif';font-size:40px;line-height:1}.c .line small{display:block;font-family:Manrope;font-size:10px;font-weight:800;letter-spacing:2px;margin-bottom:4px}
+.c .card{margin-top:auto;background:#f4efe3;color:#163d2e;border-radius:26px 26px 0 0;padding:22px 26px 24px;display:flex;flex-direction:column;gap:16px}
+.c .two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.c .foot{display:flex;justify-content:space-between;font-size:10px;font-weight:800;letter-spacing:2px;color:#1f6b4c;margin-top:2px}
+/* PICKER */
+.pk{width:375px;height:812px;background:#0f241b;color:#f1f5ee;border-radius:28px;border:1px solid #ffffff18;padding:16px 16px 18px;display:flex;flex-direction:column;gap:12px;flex:none}
+.pk .hd{display:flex;align-items:center;justify-content:space-between}.pk .hd h2{margin:0;font-size:19px}.pk .x{width:36px;height:36px;border-radius:11px;background:#ffffff10;border:1px solid #ffffff22;display:grid;place-items:center;font-size:20px}
+.pk .prev{height:372px;display:flex;justify-content:center}.pk .mini{width:209px;height:372px;border-radius:12px;overflow:hidden;box-shadow:0 12px 30px #000a}
+.pk .mini .frame{transform:scale(.5806);transform-origin:0 0}
+.pk .lbl{font-size:11px;letter-spacing:1.5px;font-weight:800;color:#8fb3a0;text-transform:uppercase}
+.pk .opts{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.pk .opt{border-radius:14px;padding:8px 4px 7px;background:#ffffff08;border:1.5px solid #ffffff18;display:flex;flex-direction:column;align-items:center;gap:6px;font-size:12px;font-weight:700;color:#d5e0d8}
+.pk .opt.on{border-color:#e8c983;background:#e8c9831a;color:#f0d596}
+.pk .th{width:40px;height:62px;border-radius:6px;display:grid;place-items:center}
+.pk .th svg{width:22px;height:22px;stroke:#f0d596;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.pk .chips{display:flex;flex-wrap:wrap;gap:7px}.pk .chip{height:32px;padding:0 12px;border-radius:999px;border:1.5px solid #ffffff22;display:flex;align-items:center;gap:6px;font-size:13px;font-weight:700;color:#c9d6ce}
+.pk .chip.on{border-color:#7fc8a0;background:#7fc8a01c;color:#bfeacf}.pk .chip.on:before{content:"✓";font-weight:800}
+.pk .acts{margin-top:auto;display:grid;grid-template-columns:1fr 52px;gap:10px}
+.pk .share{height:52px;border-radius:15px;background:linear-gradient(180deg,#f0d59a,#d9b46a);color:#1c2a20;font-weight:800;font-size:17px;display:flex;align-items:center;justify-content:center;gap:8px}
+.pk .dl{height:52px;border-radius:15px;border:1.5px solid #e8c98399;display:grid;place-items:center}.pk .dl svg,.pk .share svg{width:20px;height:20px;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}.pk .dl svg{stroke:#f0d596}.pk .share svg{stroke:#1c2a20}
+</style></head><body>
+<!-- A Póster -->
+<div class="frame a" id="fa"><div class="hd"><span>PARTIDA A 20</span><img src="assets/truco-uruguayo.png" style="height:26px"></div>
+ <h1>Ganó Mati93</h1>
+ <div class="big"><b>20</b><div class="who"><strong>Mati93</strong><div class="fl none">SIN FLOR</div></div><b class="lo">16</b><div class="who"><strong>Uy037</strong><div class="fl"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 9.2a2.8 2.8 0 1 1 0 5.6 2.8 2.8 0 0 1 0-5.6Z"/><path d="M12 2.5c1.9 0 3.2 1.6 3.2 3.4 0 1.2-.6 2.3-1.4 3.1M12 2.5c-1.9 0-3.2 1.6-3.2 3.4 0 1.2.6 2.3 1.4 3.1M21.3 9.6c.6 1.8-.4 3.6-2.1 4.1-1.2.4-2.4.1-3.3-.5M21.3 9.6c-.6-1.8-2.5-2.6-4.2-2.1-1.1.4-2 1.2-2.4 2.3M17.7 20.4c-1.5 1.1-3.6.8-4.6-.7-.7-1-.9-2.2-.6-3.3M17.7 20.4c1.5-1.1 1.7-3.2.6-4.6-.7-1-1.8-1.5-3-1.6M6.3 20.4c-1.5-1.1-1.7-3.2-.6-4.6.7-1 1.8-1.5 3-1.6M6.3 20.4c1.5 1.1 3.6.8 4.6-.7.7-1 .9-2.2.6-3.3M2.7 9.6c-.6 1.8.4 3.6 2.1 4.1 1.2.4 2.4.1 3.3-.5M2.7 9.6c.6-1.8 2.5-2.6 4.2-2.1 1.1.4 2 1.2 2.4 2.3"/></svg><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 9.2a2.8 2.8 0 1 1 0 5.6 2.8 2.8 0 0 1 0-5.6Z"/><path d="M12 2.5c1.9 0 3.2 1.6 3.2 3.4 0 1.2-.6 2.3-1.4 3.1M12 2.5c-1.9 0-3.2 1.6-3.2 3.4 0 1.2.6 2.3 1.4 3.1M21.3 9.6c.6 1.8-.4 3.6-2.1 4.1-1.2.4-2.4.1-3.3-.5M21.3 9.6c-.6-1.8-2.5-2.6-4.2-2.1-1.1.4-2 1.2-2.4 2.3M17.7 20.4c-1.5 1.1-3.6.8-4.6-.7-.7-1-.9-2.2-.6-3.3M17.7 20.4c1.5-1.1 1.7-3.2.6-4.6-.7-1-1.8-1.5-3-1.6M6.3 20.4c-1.5-1.1-1.7-3.2-.6-4.6.7-1 1.8-1.5 3-1.6M6.3 20.4c1.5 1.1 3.6.8 4.6-.7.7-1 .9-2.2.6-3.3M2.7 9.6c-.6 1.8.4 3.6 2.1 4.1 1.2.4 2.4.1 3.3-.5M2.7 9.6c.6-1.8 2.5-2.6 4.2-2.1 1.1.4 2 1.2 2.4 2.3"/></svg><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 9.2a2.8 2.8 0 1 1 0 5.6 2.8 2.8 0 0 1 0-5.6Z"/><path d="M12 2.5c1.9 0 3.2 1.6 3.2 3.4 0 1.2-.6 2.3-1.4 3.1M12 2.5c-1.9 0-3.2 1.6-3.2 3.4 0 1.2.6 2.3 1.4 3.1M21.3 9.6c.6 1.8-.4 3.6-2.1 4.1-1.2.4-2.4.1-3.3-.5M21.3 9.6c-.6-1.8-2.5-2.6-4.2-2.1-1.1.4-2 1.2-2.4 2.3M17.7 20.4c-1.5 1.1-3.6.8-4.6-.7-.7-1-.9-2.2-.6-3.3M17.7 20.4c1.5-1.1 1.7-3.2.6-4.6-.7-1-1.8-1.5-3-1.6M6.3 20.4c-1.5-1.1-1.7-3.2-.6-4.6.7-1 1.8-1.5 3-1.6M6.3 20.4c1.5 1.1 3.6.8 4.6-.7.7-1 .9-2.2.6-3.3M2.7 9.6c-.6 1.8.4 3.6 2.1 4.1 1.2.4 2.4.1 3.3-.5M2.7 9.6c.6-1.8 2.5-2.6 4.2-2.1 1.1.4 2 1.2 2.4 2.3"/></svg></div></div></div>
+ <div class="stats">
+  <div class="st"><span class="cap">Entre ustedes · 5 a 3</span><div class="pips" id="pa"></div></div>
+  <div class="st"><span class="cap">Cómo hiciste tus 20</span><div class="seg" style="width:100%"><i style="width:60%;background:#0f3b2b"></i><i style="width:40%;background:#b08a3e"></i></div><div class="leg"><span style="--c:#0f3b2b">Truco 12</span><span style="--c:#b08a3e">Envido 8</span></div></div>
+ </div>
+ <div class="foot"><span>19 · 12 · 2026</span><span>TRUCOURUGUAYO.UY</span></div></div>
+<!-- B Noche -->
+<div class="frame b" id="fb"><img src="assets/truco-uruguayo.png" style="height:30px;position:relative">
+ <div class="k">PARTIDA TERMINADA</div>
+ <div class="sc"><span>20</span><i></i><span class="r">16</span></div>
+ <div class="ppl"><div><img src="assets/profile/persona.webp"><strong>Mati93</strong><div class="fl none">SIN FLOR</div></div><div><img src="assets/profile/espada.webp"><strong style="opacity:.7">Uy037</strong><div class="fl"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 9.2a2.8 2.8 0 1 1 0 5.6 2.8 2.8 0 0 1 0-5.6Z"/><path d="M12 2.5c1.9 0 3.2 1.6 3.2 3.4 0 1.2-.6 2.3-1.4 3.1M12 2.5c-1.9 0-3.2 1.6-3.2 3.4 0 1.2.6 2.3 1.4 3.1M21.3 9.6c.6 1.8-.4 3.6-2.1 4.1-1.2.4-2.4.1-3.3-.5M21.3 9.6c-.6-1.8-2.5-2.6-4.2-2.1-1.1.4-2 1.2-2.4 2.3M17.7 20.4c-1.5 1.1-3.6.8-4.6-.7-.7-1-.9-2.2-.6-3.3M17.7 20.4c1.5-1.1 1.7-3.2.6-4.6-.7-1-1.8-1.5-3-1.6M6.3 20.4c-1.5-1.1-1.7-3.2-.6-4.6.7-1 1.8-1.5 3-1.6M6.3 20.4c1.5 1.1 3.6.8 4.6-.7.7-1 .9-2.2.6-3.3M2.7 9.6c-.6 1.8.4 3.6 2.1 4.1 1.2.4 2.4.1 3.3-.5M2.7 9.6c.6-1.8 2.5-2.6 4.2-2.1 1.1.4 2 1.2 2.4 2.3"/></svg><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 9.2a2.8 2.8 0 1 1 0 5.6 2.8 2.8 0 0 1 0-5.6Z"/><path d="M12 2.5c1.9 0 3.2 1.6 3.2 3.4 0 1.2-.6 2.3-1.4 3.1M12 2.5c-1.9 0-3.2 1.6-3.2 3.4 0 1.2.6 2.3 1.4 3.1M21.3 9.6c.6 1.8-.4 3.6-2.1 4.1-1.2.4-2.4.1-3.3-.5M21.3 9.6c-.6-1.8-2.5-2.6-4.2-2.1-1.1.4-2 1.2-2.4 2.3M17.7 20.4c-1.5 1.1-3.6.8-4.6-.7-.7-1-.9-2.2-.6-3.3M17.7 20.4c1.5-1.1 1.7-3.2.6-4.6-.7-1-1.8-1.5-3-1.6M6.3 20.4c-1.5-1.1-1.7-3.2-.6-4.6.7-1 1.8-1.5 3-1.6M6.3 20.4c1.5 1.1 3.6.8 4.6-.7.7-1 .9-2.2.6-3.3M2.7 9.6c-.6 1.8.4 3.6 2.1 4.1 1.2.4 2.4.1 3.3-.5M2.7 9.6c.6-1.8 2.5-2.6 4.2-2.1 1.1.4 2 1.2 2.4 2.3"/></svg><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 9.2a2.8 2.8 0 1 1 0 5.6 2.8 2.8 0 0 1 0-5.6Z"/><path d="M12 2.5c1.9 0 3.2 1.6 3.2 3.4 0 1.2-.6 2.3-1.4 3.1M12 2.5c-1.9 0-3.2 1.6-3.2 3.4 0 1.2.6 2.3 1.4 3.1M21.3 9.6c.6 1.8-.4 3.6-2.1 4.1-1.2.4-2.4.1-3.3-.5M21.3 9.6c-.6-1.8-2.5-2.6-4.2-2.1-1.1.4-2 1.2-2.4 2.3M17.7 20.4c-1.5 1.1-3.6.8-4.6-.7-.7-1-.9-2.2-.6-3.3M17.7 20.4c1.5-1.1 1.7-3.2.6-4.6-.7-1-1.8-1.5-3-1.6M6.3 20.4c-1.5-1.1-1.7-3.2-.6-4.6.7-1 1.8-1.5 3-1.6M6.3 20.4c1.5 1.1 3.6.8 4.6-.7.7-1 .9-2.2.6-3.3M2.7 9.6c-.6 1.8.4 3.6 2.1 4.1 1.2.4 2.4.1 3.3-.5M2.7 9.6c.6-1.8 2.5-2.6 4.2-2.1 1.1.4 2 1.2 2.4 2.3"/></svg></div></div></div>
+ <div class="box">
+  <div class="row"><span class="cap">Entre ustedes</span><span style="font-family:Unbounded;font-weight:600;font-size:13px">5 <span style="opacity:.4">·</span> 3</span></div><div class="pips" id="pb"></div>
+  <div class="row" style="margin-top:2px"><span class="cap">Puntos</span></div>
+  <div style="display:grid;grid-template-columns:58px 1fr 22px;gap:8px 10px;align-items:center;font-size:12px;font-weight:700"><span>Mati93</span><div class="seg"><i style="width:60%;background:#d9b66a"></i><i style="width:40%;background:#8fd1b0"></i></div><span style="text-align:right">20</span><span style="opacity:.6">Uy037</span><div class="seg" style="width:80%"><i style="width:44%;background:#d9b66a"></i><i style="width:56%;background:#f08aa6"></i></div><span style="text-align:right;opacity:.6">16</span></div>
+  <div class="leg"><span style="--c:#d9b66a">Truco</span><span style="--c:#8fd1b0">Envido</span><span style="--c:#f08aa6">Flor</span></div>
+ </div>
+ <div class="foot">TRUCOURUGUAYO.UY</div></div>
+<!-- C Bloque -->
+<div class="frame c" id="fc"><div class="top"><span>19.12.26 · A 20</span><img src="assets/truco-uruguayo.png" style="height:26px;filter:brightness(0) invert(1)"></div>
+ <div class="score"><div class="line"><span><small>GANÓ</small>Mati93</span><b>20</b></div><div class="line"><span>Uy037</span><b>16</b></div></div>
+ <div class="card">
+  <div class="two"><div><span class="cap">Flores</span><div style="display:flex;flex-direction:column;gap:6px;margin-top:8px"><div style="display:flex;justify-content:space-between;font-size:13px;font-weight:700"><span>Mati93</span><span style="opacity:.45">—</span></div><div style="display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:700;color:#1f6b4c"><span style="color:#163d2e">Uy037</span><span class="fl"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 9.2a2.8 2.8 0 1 1 0 5.6 2.8 2.8 0 0 1 0-5.6Z"/><path d="M12 2.5c1.9 0 3.2 1.6 3.2 3.4 0 1.2-.6 2.3-1.4 3.1M12 2.5c-1.9 0-3.2 1.6-3.2 3.4 0 1.2.6 2.3 1.4 3.1M21.3 9.6c.6 1.8-.4 3.6-2.1 4.1-1.2.4-2.4.1-3.3-.5M21.3 9.6c-.6-1.8-2.5-2.6-4.2-2.1-1.1.4-2 1.2-2.4 2.3M17.7 20.4c-1.5 1.1-3.6.8-4.6-.7-.7-1-.9-2.2-.6-3.3M17.7 20.4c1.5-1.1 1.7-3.2.6-4.6-.7-1-1.8-1.5-3-1.6M6.3 20.4c-1.5-1.1-1.7-3.2-.6-4.6.7-1 1.8-1.5 3-1.6M6.3 20.4c1.5 1.1 3.6.8 4.6-.7.7-1 .9-2.2.6-3.3M2.7 9.6c-.6 1.8.4 3.6 2.1 4.1 1.2.4 2.4.1 3.3-.5M2.7 9.6c.6-1.8 2.5-2.6 4.2-2.1 1.1.4 2 1.2 2.4 2.3"/></svg><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 9.2a2.8 2.8 0 1 1 0 5.6 2.8 2.8 0 0 1 0-5.6Z"/><path d="M12 2.5c1.9 0 3.2 1.6 3.2 3.4 0 1.2-.6 2.3-1.4 3.1M12 2.5c-1.9 0-3.2 1.6-3.2 3.4 0 1.2.6 2.3 1.4 3.1M21.3 9.6c.6 1.8-.4 3.6-2.1 4.1-1.2.4-2.4.1-3.3-.5M21.3 9.6c-.6-1.8-2.5-2.6-4.2-2.1-1.1.4-2 1.2-2.4 2.3M17.7 20.4c-1.5 1.1-3.6.8-4.6-.7-.7-1-.9-2.2-.6-3.3M17.7 20.4c1.5-1.1 1.7-3.2.6-4.6-.7-1-1.8-1.5-3-1.6M6.3 20.4c-1.5-1.1-1.7-3.2-.6-4.6.7-1 1.8-1.5 3-1.6M6.3 20.4c1.5 1.1 3.6.8 4.6-.7.7-1 .9-2.2.6-3.3M2.7 9.6c-.6 1.8.4 3.6 2.1 4.1 1.2.4 2.4.1 3.3-.5M2.7 9.6c.6-1.8 2.5-2.6 4.2-2.1 1.1.4 2 1.2 2.4 2.3"/></svg><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 9.2a2.8 2.8 0 1 1 0 5.6 2.8 2.8 0 0 1 0-5.6Z"/><path d="M12 2.5c1.9 0 3.2 1.6 3.2 3.4 0 1.2-.6 2.3-1.4 3.1M12 2.5c-1.9 0-3.2 1.6-3.2 3.4 0 1.2.6 2.3 1.4 3.1M21.3 9.6c.6 1.8-.4 3.6-2.1 4.1-1.2.4-2.4.1-3.3-.5M21.3 9.6c-.6-1.8-2.5-2.6-4.2-2.1-1.1.4-2 1.2-2.4 2.3M17.7 20.4c-1.5 1.1-3.6.8-4.6-.7-.7-1-.9-2.2-.6-3.3M17.7 20.4c1.5-1.1 1.7-3.2.6-4.6-.7-1-1.8-1.5-3-1.6M6.3 20.4c-1.5-1.1-1.7-3.2-.6-4.6.7-1 1.8-1.5 3-1.6M6.3 20.4c1.5 1.1 3.6.8 4.6-.7.7-1 .9-2.2.6-3.3M2.7 9.6c-.6 1.8.4 3.6 2.1 4.1 1.2.4 2.4.1 3.3-.5M2.7 9.6c.6-1.8 2.5-2.6 4.2-2.1 1.1.4 2 1.2 2.4 2.3"/></svg></span></div></div></div>
+   <div><span class="cap">Entre ustedes</span><div style="font-family:Anton;font-size:40px;line-height:1;margin-top:6px">5<span style="opacity:.3"> – </span>3</div></div></div>
+  <div class="pips" id="pc"></div>
+  <div class="foot"><span>TRUCOURUGUAYO.UY</span><span>JUGÁ GRATIS</span></div>
+ </div></div>
+<!-- picker -->
+<div class="pk"><div class="hd"><h2>Compartir resultado</h2><div class="x">×</div></div>
+ <div class="prev"><div class="mini"><div class="frame a" id="mini"></div></div></div>
+ <div class="lbl">Diseño</div>
+ <div class="opts">
+  <div class="opt"><div class="th" style="background:#1a2f26"><svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></div>Tu foto</div>
+  <div class="opt on"><div class="th" style="background:#efe9dc;color:#0f3b2b;font:22px Anton">20</div>Póster</div>
+  <div class="opt"><div class="th" style="background:#0c1210;color:#d9b66a;font:800 11px Unbounded;border:1px solid #ffffff22">20-16</div>Noche</div>
+  <div class="opt"><div class="th" style="background:linear-gradient(#1f6b4c 62%,#f4efe3 62%);color:#fff;font:18px Anton;align-items:start;padding-top:8px">20</div>Bloque</div>
+ </div>
+ <div class="lbl">Qué mostrar</div>
+ <div class="chips"><span class="chip on">Entre ustedes</span><span class="chip on">Flores</span><span class="chip on">Puntos</span><span class="chip on">Fecha</span><span class="chip">Mi foto</span></div>
+ <div class="acts"><div class="share"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 8l5-5 5 5M5 14v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/></svg>Compartir</div><div class="dl"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg></div></div>
+</div>
+<script>
+const seq='wwlwlwwl';
+const pips=(id,me,them,hollow)=>{document.getElementById(id).innerHTML=[...seq].map(r=>'<i style="background:'+(r==='w'?me:'transparent')+';border:2px solid '+(r==='w'?me:them)+'"></i>').join('');};
+pips('pa','#0f3b2b','#0f3b2b55');pips('pb','#d9b66a','#ffffff40');pips('pc','#1f6b4c','#163d2e40');
+document.getElementById('mini').innerHTML=document.getElementById('fa').innerHTML;
+</script></body></html>

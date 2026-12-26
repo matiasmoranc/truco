@@ -24,7 +24,7 @@ const W=1080,H=1920,U=Math.min(W,H)/100,CARD_MARGIN=6*U;
 
 // The photo cropped from its middle to fill the 9:16 picture.
 export function drawPhoto(photo){
-  const pw=photo.naturalWidth||photo.width,ph=photo.naturalHeight||photo.height;
+  const pw=photo.videoWidth||photo.naturalWidth||photo.width,ph=photo.videoHeight||photo.naturalHeight||photo.height;
   const cover=Math.max(W/pw,H/ph),sw=W/cover,sh=H/cover;
   const canvas=document.createElement('canvas');canvas.width=W;canvas.height=H;
   canvas.getContext('2d').drawImage(photo,(pw-sw)/2,(ph-sh)/2,sw,sh,0,0,W,H);
@@ -110,9 +110,41 @@ export async function composeMatchPhoto(photo,score,logo,place){
   return placeCard(drawPhoto(photo),card,place||cardPlacement(card,{rotation:0}));
 }
 
+// The game's own camera on phones, vertical 9:16 like the picture that is shared (a web page
+// cannot choose the shape of the phone's camera), on the web and in the apps. Computers keep
+// using the file input, and so does a phone that does not let the game use its camera.
+export function installCamera({$,onPhoto,fallback,media=globalThis.navigator?.mediaDevices,coarse=()=>matchMedia('(pointer:coarse)').matches}){
+  const dialog=$('photo-camera'),video=$('photo-camera-video'),shot=$('photo-camera-shot'),error=$('photo-camera-error');
+  let stream=null,facing='environment',turn=0;
+  const available=()=>!!media?.getUserMedia&&coarse();
+  function stop(){turn++;stream?.getTracks().forEach(track=>track.stop());stream=null;video.srcObject=null;shot.disabled=true;}
+  async function play(){
+    stop();const mine=turn;error.hidden=true;
+    try{
+      const got=await media.getUserMedia({audio:false,video:{facingMode:{ideal:facing},width:{ideal:1920},height:{ideal:1080}}});
+      // Closed or turned around while the phone was asking.
+      if(mine!==turn){got.getTracks().forEach(track=>track.stop());return;}
+      stream=got;video.srcObject=got;video.classList.toggle('mirror',facing==='user');
+      await video.play();if(mine===turn)shot.disabled=false;
+    }catch(problem){if(mine!==turn)return;console.error('[truco:camera]',problem);stop();error.hidden=false;}
+  }
+  const open=()=>{if(!dialog.open)dialog.showModal();return play();};
+  shot.onclick=()=>{
+    if(!video.videoWidth)return;
+    const frame=drawPhoto(video);stop();dialog.close();return onPhoto(frame);
+  };
+  $('photo-camera-flip').onclick=()=>{facing=facing==='user'?'environment':'user';return play();};
+  $('photo-camera-close').onclick=()=>{stop();dialog.close();};
+  // A fresh tap: phones only open their camera right after one.
+  $('photo-camera-phone').onclick=()=>{dialog.close();fallback();};
+  dialog.addEventListener('close',stop);
+  document.addEventListener('visibilitychange',()=>{if(!dialog.open)return;if(document.hidden)stop();else play();});
+  return {available,open};
+}
+
 export function installMatchPhoto({$,document,toast,score}){
-  const input=$('match-photo-input'),dialog=$('match-photo-dialog'),stage=$('match-photo-stage'),bgCanvas=$('match-photo-bg'),cardImg=$('match-photo-card');
-  let background=null,card=null,place=null,logo=null,currentScore=score,theme='clasico',score$=null;
+  const input=$('match-photo-input'),dialog=$('match-photo-dialog'),stage=$('match-photo-stage'),bgCanvas=$('match-photo-bg'),cardImg=$('match-photo-card'),sticker=$('photo-camera-card');
+  let background=null,card=null,place=null,logo=null,currentScore=score,theme='clasico',score$=null,ready=null;
   try{const saved=localStorage.getItem('truco-card-theme');if(CARD_THEMES[saved])theme=saved;}catch{}
   // The circles under the photo: one per look; the chosen one is remembered on this device.
   const themes=$('match-photo-themes');
@@ -125,26 +157,40 @@ export function installMatchPhoto({$,document,toast,score}){
     }));
   }
   // Opens the camera; the score comes from the match panel unless another screen passes its own.
-  const start=(provider=score)=>{currentScore=provider;input.value='';input.click();};
+  const phoneCamera=()=>{input.value='';input.click();};
+  const camera=installCamera({$,onPhoto:usePhoto,fallback:phoneCamera});
+  // The card is drawn as the camera opens: it shows over the picture like a sticker, where it will
+  // start (or where the player left it, when taking another photo).
+  async function prepare(keepPlace){
+    sticker.hidden=true;
+    logo??=await loadImage('assets/truco-v3.png').catch(()=>null);
+    score$=currentScore();card=await drawScoreCard(score$,logo,theme);if(!keepPlace||!place)place=cardPlacement(card);
+    sticker.src=card.toDataURL('image/png');sticker.hidden=false;show();
+  }
+  const start=(provider=score,keepPlace=false)=>{currentScore=provider;ready=prepare(keepPlace);ready.catch(()=>{});if(camera.available())camera.open();else phoneCamera();};
   $('share-match').onclick=()=>start();
-  // The card over the photo, at the stage's size (the picture is 1080 wide).
-  function show(){
-    const k=stage.clientWidth/W;if(!card||!k)return;
-    cardImg.style.width=card.width*k+'px';cardImg.style.height=card.height*k+'px';
-    cardImg.style.transform=`translate(${place.x*k-card.width*k/2}px,${place.y*k-card.height*k/2}px) rotate(${place.rotation}rad) scale(${place.scale})`;
+  // The card over the photo and over the camera, at the size of each (the picture is 1080 wide).
+  function show(){lay(cardImg,stage);lay(sticker,sticker.parentElement);}
+  function lay(img,box){
+    const k=box.clientWidth/W;if(!card||!place||!k)return;
+    img.style.width=card.width*k+'px';img.style.height=card.height*k+'px';
+    img.style.transform=`translate(${place.x*k-card.width*k/2}px,${place.y*k-card.height*k/2}px) rotate(${place.rotation}rad) scale(${place.scale})`;
   }
   const keepInside=()=>{place.scale=Math.min(2.5,Math.max(.4,place.scale));place.x=Math.min(W,Math.max(0,place.x));place.y=Math.min(H,Math.max(0,place.y));};
-  input.onchange=async()=>{
-    const file=input.files?.[0];if(!file)return;
-    const url=URL.createObjectURL(file);
+  async function usePhoto(photo){
     try{
-      logo??=await loadImage('assets/truco-v3.png').catch(()=>null);
-      background=drawPhoto(await loadImage(url));
-      score$=currentScore();card=await drawScoreCard(score$,logo,theme);place=cardPlacement(card);renderThemes();
+      background=drawPhoto(photo);
+      await (ready??=prepare(false));renderThemes();
       bgCanvas.getContext('2d').drawImage(background,0,0);cardImg.src=card.toDataURL('image/png');
       if(!dialog.open)dialog.showModal();show();
       requestAnimationFrame(show);
     }catch(error){console.error('[truco:photo]',error);toast('No pudimos preparar la foto.',true);}
+  }
+  input.onchange=async()=>{
+    const file=input.files?.[0];if(!file)return;
+    const url=URL.createObjectURL(file);
+    try{await usePhoto(await loadImage(url));}
+    catch(error){console.error('[truco:photo]',error);toast('No pudimos preparar la foto.',true);}
     finally{URL.revokeObjectURL(url);}
   };
   // Moving the card: one finger drags it (starting on the card); two fingers pinch to
@@ -182,8 +228,8 @@ export function installMatchPhoto({$,document,toast,score}){
     if(event.shiftKey)place.rotation+=(event.deltaY>0?1:-1)*3*Math.PI/180;else place.scale*=event.deltaY>0?1/1.06:1.06;
     keepInside();show();
   },{passive:false});
-  addEventListener('resize',()=>{if(dialog.open)show();});
-  $('match-photo-retake').onclick=()=>start(currentScore);
+  addEventListener('resize',show);
+  $('match-photo-retake').onclick=()=>start(currentScore,true);
   $('match-photo-close').onclick=()=>dialog.close();
   $('match-photo-share').onclick=async()=>{
     if(!background||!card)return;

@@ -21,13 +21,10 @@ function missing(div,games,rule=DIVISIONS[div]){const [stay,up]=rule,wins=winsOf
 // names: {uid: name}. Without a name there is no row (deleted account).
 function buildPost(all,names,{skip={},now=Date.now(),rules=DIVISIONS}={}){
  const rows=rankPlayers(all,{skip,rules}).filter(r=>String(names[r.uid]||'').trim()).slice(0,TOP);
- return {at:now,rows:rows.map(({uid,div,games,wins,need})=>({uid,name:String(names[uid]).trim(),div,games,wins,need}))};
+ return {at:now,rows:rows.map(({uid,div,games,wins,need,cups})=>({uid,name:String(names[uid]).trim(),div,games,wins,need,...(cups.length?{cups:cups.length}:{})}))};
 }
 
 const esc=s=>String(s??'').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-// About how wide DM Sans bold is (in em), a bit over, to shrink what would not fit.
-const widthOf=text=>[...String(text)].reduce((n,c)=>n+(/[ilIjtfr1.,:;'!¡|]/.test(c)?.36:/[mwMW@%]/.test(c)?.92:/[A-ZÁÉÍÓÚÑ]/.test(c)?.72:c===' '?.26:c.codePointAt(0)>0x2000?1.1:.6),0);
-const fit=(text,size,width)=>Math.max(16,Math.min(size,Math.floor(width/Math.max(.1,widthOf(text)))));
 function shield(cx,cy,div){
  const [bg,fg]=COLORS[div]||GOLD,w=42,h=50,x=cx-w/2,y=cy-h/2,p=[[.5,0],[1,.16],[1,.58],[.5,1],[0,.58],[0,.16]].map(([a,b])=>(x+a*w).toFixed(1)+','+(y+b*h).toFixed(1)).join(' ');
  return `<polygon points="${p}" fill="${bg}"/><text x="${cx}" y="${cy+7}" text-anchor="middle" font-size="22" font-weight="700" fill="${fg}">${div}</text>`;
@@ -42,6 +39,29 @@ function season(x,cy,games){
 }
 const cup=(cx,y,k)=>`<g transform="translate(${cx} ${y}) scale(${k})"><path d="M-30 8h-20c0 26 10 38 26 40M30 8h20c0 26-10 38-26 40" fill="none" stroke="#dcb565" stroke-width="8" stroke-linecap="round"/><path d="M-34 0h68v22c0 28-14 44-34 44s-34-16-34-44Z" fill="url(#gold)"/><path d="M-7 64h14v16h-14Z" fill="#dcb565"/><path d="M-28 80h56l6 22h-68Z" fill="#8d5b67"/><path d="M-14 87h28v8h-28Z" fill="#f0d596"/></g>`;
 const svgText=(x,y,size,fill,s,extra='')=>`<text x="${x}" y="${y}" font-size="${size}" fill="${fill}" ${extra}>${esc(s)}</text>`;
+// A name and, right after it, the cup of who won the first divisional: with how many inside when there is more than one.
+// Exact advance of the letters of DM Sans bold, in hundredths of em, from the space to ~ (an accent does not change it).
+const ADVANCES=[24,31,37,86,60,90,78,20,41,41,51,58,25,58,25,43,70,36,58,60,65,62,63,54,63,64,25,28,58,58,58,54,105,71,64,74,71,58,56,78,71,27,54,65,56,89,73,78,61,78,63,60,60,69,71,102,67,64,58,38,43,38,68,73,24,59,66,61,66,60,37,60,62,27,27,58,27,94,62,61,66,66,41,53,43,62,56,82,57,60,49,47,27,47,58];
+const exactWidth=text=>[...String(text).normalize('NFD').replace(/\p{M}/gu,'')].reduce((n,c)=>n+(ADVANCES[c.codePointAt(0)-32]??110),0)/100;
+const CUP_K=.46,CUP_W=50,CUP_GAP=10;
+// Every name has the same size: up to NAME_MAX letters (CUP_NAME_MAX beside a cup), and a longer one ends in "..".
+// A name of very wide letters may be cut a bit before, so it never runs over the next column.
+const NAME_MAX=12,CUP_NAME_MAX=10;
+function shortName(name,cups,size,width){
+ const chars=[...String(name)],max=cups?CUP_NAME_MAX:NAME_MAX,fits=s=>exactWidth(s)*size<=width;
+ if(chars.length<=max&&fits(name))return String(name);
+ for(let n=Math.min(chars.length,max)-1;n>0;n--){const cut=chars.slice(0,n).join('').replace(/[_.\-\s]+$/,'')+'..';if(fits(cut))return cut;}
+ return '..';
+}
+function nameWithCup(x,cy,size,width,name,cups){
+ const n=Math.floor(Number(cups)||0),shown=shortName(name,n>0,size,n>0?width-CUP_W-CUP_GAP:width);
+ let out=svgText(x,cy+Math.round(size*.35),size,'#f4eedc',shown,'font-weight="700"');
+ if(n>0){
+  const cx=Math.round(x+exactWidth(shown)*size+CUP_GAP+CUP_W/2);
+  out+=cup(cx,cy-23,CUP_K)+(n>1?svgText(cx,cy-2,n>9?18:23,'#3a2a10',n,'text-anchor="middle" font-weight="700"'):'');
+ }
+ return out;
+}
 // What every daily image shares: the background, the card with its rows, the note under it and the app's name.
 function frame({title,body,rows,note}){
  const X=64,W=952,top=446,H=66+110*Math.max(1,rows),text=svgText,bold='font-weight="700"',mid='text-anchor="middle"';
@@ -59,7 +79,9 @@ function postSvg(post){
  rows.forEach((r,i)=>{
   const ry=top+head+i*row,cy=ry+row/2,{need,stay}=missing(r.div,r.games,r.need),x=X+734;
   body+=`<path d="M${X} ${ry}h${W}" stroke="#ffffff" stroke-opacity=".08"/>`;
-  body+=text(X+44,cy+9,25,'#9fb4a6',i+1,bold+' '+mid)+text(X+76,cy+12,fit(r.name,35,250),'#f4eedc',r.name,bold)+shield(X+365,cy,r.div)+season(X+408,cy,r.games);
+  body+=text(X+44,cy+9,25,'#9fb4a6',i+1,bold+' '+mid)+nameWithCup(X+76,cy,30,258,r.name,r.cups)+shield(X+365,cy,r.div)+season(X+408,cy,r.games);
+  // Already sure with games still to play: what happens to them, without a number.
+  if(!need){body+=text(x+6,cy-3,25,'#f4eedc',stay?'Se mantiene':r.div===1?'Campeón':'Asciende',bold)+text(x+6,cy+26,22,'#cfdcd2',(stay?'en':'de')+' divisional')+(r.div===1&&!stay?cup(x+186,cy-25,.27):'');return;}
   body+=text(x+24,cy+18,52,'#f0d596',need,bold+' '+mid)+text(x+56,cy-3,25,'#f4eedc',need===1?'partido':'partidos',bold)+(stay?`<text x="${x+56}" y="${cy+26}" font-size="22" fill="#cfdcd2">para no <tspan fill="#ff8a80" font-weight="700">bajar</tspan></text>`:text(x+56,cy+26,22,'#cfdcd2',r.div===1?'para la copa':'para subir'))+(r.div===1&&!stay?cup(x+186,cy-25,.27):'');
  });
  if(!rows.length)body+=text(540,top+head+64,32,'#cfdcd2','Todavía no hay jugadores.',mid);
@@ -108,4 +130,4 @@ async function panelData(db,now=Date.now(),kind=DIVISION){
   Promise.all(Object.keys(config.hidden).map(async uid=>({uid,name:(await db.ref('profiles/'+uid+'/name').get()).val()||'Sin nombre'})))]);
  return {hour:config.hour,publish:config.publish,last:config.last,hidden,now:{svg:kind.svg(post),rows:post.rows.map(({uid,name})=>({uid,name}))},days:Object.entries(saved.val()||{}).map(([day,p])=>({day,at:p.at,svg:kind.svg(p)})).reverse()};
 }
-module.exports={validHour,DIVISION,TOP,esc,fit,svgText,frame,namesFor,readConfig,currentPost,buildPost,missing,rankPlayers,postSvg,dailyTick,panelData,localDay,localHour,DEFAULT_HOUR};
+module.exports={exactWidth,shortName,nameWithCup,validHour,DIVISION,TOP,esc,svgText,frame,namesFor,readConfig,currentPost,buildPost,missing,rankPlayers,postSvg,dailyTick,panelData,localDay,localHour,DEFAULT_HOUR};

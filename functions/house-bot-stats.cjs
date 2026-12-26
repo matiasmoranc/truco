@@ -15,7 +15,7 @@ const QUITS=['abandon','inactivity','disconnect'];
 const HOUSE_BOT_UPDATES=[{day:'2026-12-01',at:Date.parse('2026-12-01T16:27:27Z'),name:'Leen tus cartas (envido, flor y lo tirado) y esconden el envido'}];
 
 // Same as levels.js levelFor (points in tenths).
-const pointsForLevel=level=>level<=5?30:level<=10?50:level<=20?80:120;
+const pointsForLevel=level=>level<=5?30:level<=10?50:level<=20?80:level<=37?120:level<=39?200:level<=49?300:level<=74?500:950;
 function levelOf(tenths=0){let level=1,left=Math.max(0,Math.floor(Number(tenths)||0));while(left>=pointsForLevel(level)){left-=pointsForLevel(level);level++;}return level;}
 
 const BANDS=[{label:'Nivel 1 a 4',min:1,max:4},{label:'Nivel 5 a 9',min:5,max:9},{label:'Nivel 10 a 14',min:10,max:14},{label:'Nivel 15 a 19',min:15,max:19},{label:'Nivel 20 o más',min:20,max:Infinity}];

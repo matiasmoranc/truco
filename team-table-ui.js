@@ -61,10 +61,26 @@ export function positionDealerDeck($,dealer,viewer,teams=false,scope=''){
  place(0,0);
  const slots=playedCardBoxes($,bounds);if(!slots.length)return;
  const obstacles=[...slots,...[...handCards,...felt.querySelectorAll('.team-seat .team-player-name,.team-seat .team-backs>i')].map(el=>el.getBoundingClientRect())];
- const clear=()=>{const boxes=[$('muestra-card'),$('deck-stack')].map(el=>el.getBoundingClientRect()),d=boxes[1];
-  return d.left>=bounds.left&&d.right<=bounds.right&&d.top>=bounds.top&&d.bottom<=bounds.bottom&&!boxes.some(b=>obstacles.some(o=>touches(b,o)));};
+ // The tally in its usual place (top left) stays readable too; once dragged, it is wherever that person wants it.
+ const tally=felt.querySelector?.('.mobile-score:not(.tally-moved):not(.hidden)')?.getBoundingClientRect(),tallyBox=tally?.width?tally:null;
+ const boxes=()=>[$('muestra-card'),$('deck-stack')].map(el=>el.getBoundingClientRect());
+ const isClear=([sample,deck],all,gap)=>deck.left>=bounds.left&&deck.right<=bounds.right&&deck.top>=bounds.top&&deck.bottom<=bounds.bottom&&![sample,deck].some(b=>all.some(o=>touches(b,o,gap)));
+ const clear=()=>isClear(boxes(),obstacles);
  let best=[0,0];
  search:for(let push=0;push<=120;push+=8)for(const side of [0,-16,16,-32,32,-48,48]){place(push,side);if(clear()){best=[push,side];break search;}}
+ place(...best);
+ if(tallyBox&&boxes().some(b=>touches(b,tallyBox))){
+  // The nearest spot clear of the tally as well (worked out without touching the page); without one, the deck stays.
+  place(0,0);const base=boxes(),spots=[];
+  for(let push=-120;push<=120;push+=4)for(let side=-120;side<=120;side+=4)spots.push([push,side]);
+  spots.sort((a,b)=>Math.hypot(...a)-Math.hypot(...b));
+  const at=([push,side])=>{const x=-pose.inwardX*push-pose.inwardY*side,y=-pose.inwardY*push+pose.inwardX*side;return base.map(b=>({left:b.left+x,right:b.right+x,top:b.top+y,bottom:b.bottom+y}));};
+  // On short phones it may brush the backs of the cards of the seats, never the tally, a name or a played card.
+  const backs=new Set([...felt.querySelectorAll('.team-seat .team-backs>i')].map(el=>JSON.stringify(el.getBoundingClientRect())));
+  const all=[...obstacles,tallyBox],loose=all.filter(o=>!backs.has(JSON.stringify(o)));let free;
+  for(const [list,gap] of [[all,4],[all,1],[loose,1]]){free=spots.find(spot=>isClear(at(spot),list,gap));if(free)break;}
+  if(free)best=free;
+ }
  if(deckNudges.size>40)deckNudges.clear();
  deckNudges.set(key,best);place(...best);
 }
@@ -77,7 +93,7 @@ export function renderTeamLobbySeats(code,room,safe,disabled=false){
 const toWin=r=>Math.max(1,(Number(r.targetPoints)||30)-Math.max(0,...Object.values(r.scores||{}).map(Number).filter(Number.isFinite)));
 const oneToWin=r=>toWin(r)===1,twoToWin=r=>toWin(r)===2;
 const envidoCallsFor=r=>oneToWin(r)?[['falta','FALTA']]:twoToWin(r)?[['envido','ENVIDO']]:[['envido','ENVIDO'],['real','REAL'],['falta','FALTA']];
-export function installTeamTable({$,getState,command,runAction,renderPlayerHand,orderedHand,cardImageStyle,cardAccessibleName,escapeHtml,renderTally,syncHeader,setTurnBadge,syncControls,gameTime,hasFlor,florPoints=()=>0,envidoPoints=()=>NaN,speakCall=()=>{},mountDeclarationWheel}){
+export function installTeamTable({$,getState,command,runAction,renderPlayerHand,orderedHand,cardImageStyle,cardAccessibleName,escapeHtml,renderTally,syncHeader,setTurnBadge,syncControls,gameTime,hasFlor,florPoints=()=>0,envidoPoints=()=>NaN,speakCall=()=>{},mountDeclarationWheel,backClass=()=>''}){
  let scope='',known=new Set(),noticeKey='',partnerMatch='',partnerVisibleUntil=0,partnerTimer=null,noticeTimer=null,partnerFaceScope='',partnerWasFaceUp=false;
  function showPartner(){
   partnerVisibleUntil=Date.now()+3000;clearTimeout(partnerTimer);
@@ -159,7 +175,7 @@ export function installTeamTable({$,getState,command,runAction,renderPlayerHand,
    const faceScope=[s.roomCode,r.matchNumber,r.handNumber,q].join(':');
    const flip=i===2&&partnerFaceScope===faceScope&&partnerWasFaceUp!==!!faceUp;
    if(i===2){partnerFaceScope=faceScope;partnerWasFaceUp=!!faceUp;}
-   const fan=Array.from({length:count},(_,j)=>`<i class="${faceUp?'sprite-card teammate-card':'opponent-card-back'}" style="--fan-index:${j-(count-1)/2};${faceUp?cardImageStyle(s.partnerHand[j]):''}"${faceUp?` aria-label="${safe(cardAccessibleName(s.partnerHand[j]))}"`:''}></i>`).join('');
+   const fan=Array.from({length:count},(_,j)=>`<i class="${faceUp?'sprite-card teammate-card':'opponent-card-back'+backClass(person)}" style="--fan-index:${j-(count-1)/2};${faceUp?cardImageStyle(s.partnerHand[j]):''}"${faceUp?` aria-label="${safe(cardAccessibleName(s.partnerHand[j]))}"`:''}></i>`).join('');
    // A folded player's cards go to the deck: the text takes their place.
    const backs=i===0?'':r.folded?.[q]?'<div class="team-folded-text">Se fue al mazo</div>':i===2?`<button class="team-backs team-partner-cards" type="button" aria-label="Ver cartas del compañero durante 3 segundos" aria-pressed="${faceUp}" ${count?'':'disabled'}>${fan}</button>`:`<div class="team-backs">${fan}</div>`;
    // Everyone who sang flor shows it beside their cards, you and your partner included.

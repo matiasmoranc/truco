@@ -2,7 +2,7 @@
 // database; the list with names is decor-list.js). Built with simple shapes; made only when turned on, and taken
 // away when turned off. Each phone moves its own cat and confetti: they are not the same for everyone.
 import * as THREE from 'three';
-import {U,SEAT_H} from './people.js?v=20261214-navidad2';
+import {U,SEAT_H} from './people.js?v=20261223-cartas';
 
 const W=1600,COUNTER_TOP=1.37,COUNTER_BACK=120*U,COUNTER_FRONT=184*U,STOOLS=14,STOOL_Y=222;
 const P=(x,y,h=0)=>new THREE.Vector3(x*U,h,y*U);

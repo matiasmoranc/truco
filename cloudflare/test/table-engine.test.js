@@ -449,3 +449,40 @@ test('A code whose match is still open is never taken over',async()=>{
  await engine.create({uid:'a',name:'Mati'},{id:'t1',stake:0,targetPoints:30,mode:'1v1',secret:null});
  await assert.rejects(engine.create({uid:'b',name:'Fede'},{id:'t2',stake:0,targetPoints:30,mode:'1v1',secret:null}),CodeTakenError);
 });
+
+// 19/12/2026, table HQJ2A: the bank settled a finished 2v2 but its answer never reached the table, which stayed
+// "reserved" and asked the bank again every 50 ms for days.
+async function lostSettle(mode,{early=false,ends='settled'}={}){
+ let now=Date.now(),lose=false,calls=0;const ledger=memoryBank(wallets()),inner=createFirebaseBank(ledger);
+ const bank={get economy(){return ledger.economy;},apply:async(...a)=>{calls++;const r=await inner.apply(...a);if(lose){lose=false;throw new Error('lost answer');}return r;}};
+ const engine=createTableEngine({code:'HQJ2A',bank,clock:()=>now});
+ await engine.create({uid:'a',name:'A'},{id:'m1',stake:5,targetPoints:40,mode,secret:null});
+ for(const uid of mode==='2v2'?['b','c','d']:['b'])await engine.join({uid,name:uid},{});
+ for(const uid of mode==='2v2'?['a','b','c','d']:['a','b'])engine.setOnline(uid,true);
+ if(!early)now+=15000;engine.setOnline('b',false);now+=60000;lose=true;
+ await assert.rejects(engine.tick(),/lost answer/);
+ assert.equal(engine.match.status,'reserved');assert.equal(bank.economy.matches.m1.status,ends);
+ return {engine,bank,step:ms=>{now+=ms;},now:()=>now,calls:()=>calls};
+}
+for(const mode of ['1v1','2v2'])test(mode+': when the bank settled and its answer was lost, the table takes the result and stops asking',async()=>{
+ const t=await lostSettle(mode),stored=t.bank.economy.matches.m1,money=JSON.stringify(t.bank.economy.wallets),before=t.calls();
+ for(let i=0;i<20;i++){const at=t.engine.nextDeadline();if(at==null)break;t.step(Math.max(1,at-t.now()));await t.engine.tick();}
+ assert.ok(t.calls()-before<=1,'the bank is asked once more at most');
+ const m=t.engine.match;assert.equal(m.status,'settled');assert.equal(m.winner,stored.winner);assert.equal(m.settledAt,stored.settledAt);assert.ok(!m.closedAt);
+ assert.equal(m.session.room.status,'complete');assert.deepEqual(m.session.room.scores,stored.session.room.scores);assert.equal(m.session.room.matchResult.winner,stored.session.room.matchResult.winner);
+ assert.equal(JSON.stringify(t.bank.economy.wallets),money,'no credit moves twice');
+});
+test('A table already stuck (closed but still reserved) recovers its result on the next tick',async()=>{
+ const t=await lostSettle('2v2'),saved=structuredClone(t.engine.snapshot());
+ saved.match.closedAt=t.now();saved.match.closeReason='admin';saved.match.session.room.status='closed';saved.match.session.room.closeReason='admin';
+ t.engine.load(saved);assert.ok(t.engine.nextDeadline()>=t.now()+60000,'no quick timer');
+ await t.engine.tick();
+ const m=t.engine.match;assert.equal(m.status,'settled');assert.ok(!m.closedAt);assert.equal(m.session.room.status,'complete');assert.equal(m.session.room.closeReason,undefined);
+ assert.equal(t.engine.nextDeadline(),null);
+});
+test('When the bank refunded and its answer was lost, the table closes as refunded and stops asking',async()=>{
+ const t=await lostSettle('1v1',{early:true,ends:'refunded'}),money=JSON.stringify(t.bank.economy.wallets),before=t.calls();
+ for(let i=0;i<20;i++){const at=t.engine.nextDeadline();if(at==null)break;t.step(Math.max(1,at-t.now()));await t.engine.tick();}
+ assert.ok(t.calls()-before<=1);assert.equal(t.engine.match.status,'refunded');assert.ok(t.engine.isFinished());
+ assert.equal(t.engine.publicRoom().status,'closed');assert.equal(JSON.stringify(t.bank.economy.wallets),money);
+});

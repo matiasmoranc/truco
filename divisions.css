@@ -130,3 +130,7 @@
 /* Staying in the divisional: a new season starts (no confetti). */
 .dv-tag.stay{color:#7fd6e8}
 .dv-event.stay .dv-arrow{justify-content:center}
+/* Each season: always 10 games, or only the needed ones. */
+.dv-plan{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:4px 0}
+.dv-plan button{min-height:46px;padding:8px 10px;border-radius:12px;border:1px solid #ffffff2b;background:#0000002e;color:#cdd8d0;font:600 13px/1.2 'DM Sans',sans-serif;cursor:pointer}
+.dv-plan button[aria-pressed=true]{border-color:#e8c983;background:#e8c98322;color:#f0d596}

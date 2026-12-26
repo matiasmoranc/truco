@@ -1,0 +1,8 @@
+Novedades de la versión 1.0.25
+
+• Nuevos niveles hasta el 100, con insignias y dorsos de cartas nuevos.
+• Personajes nuevos en el Lobby Virtual, con más ropa y accesorios.
+• Mejor conexión: si se corta en plena partida, el juego se reconecta más rápido.
+• Compartí tu resultado con una foto y diseños mejorados.
+• Crear mesa recuerda tu última elección.
+• Mejoras y correcciones generales.

@@ -4,10 +4,10 @@
 // an invitation to advertise; tapping one opens publicidad.html (or the business's page).
 // World units as bar3d.js: x across (the bar is 0..1600), y deep; the wall stands at x = 1600, facing the bar.
 import * as THREE from 'three';
-import {U} from './people.js?v=20261214-navidad2';
+import {U} from './people.js?v=20261223-cartas';
 
 export const AD_WALL={x:1600,y0:700,y1:1700,frames:[{slot:'bar1',y:930},{slot:'bar2',y:1200},{slot:'bar3',y:1470}]};
-const P=v=>v*U,H=4.2,FW=3.1,FH=2.1,FY=2.25,CW=768,CH=520;
+const P=v=>v*U,H=4.2,FW=3.1,FH=2.1,FY=2.25,CW=768,CH=520,DETAIL=2;
 const mat=(color,o={})=>new THREE.MeshStandardMaterial({color,roughness:.6,...o});
 function box(w,h,d,m,x,y,z){const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);o.castShadow=o.receiveShadow=true;return o;}
 
@@ -25,6 +25,8 @@ function drawFree(g,n){
 }
 // A taken picture: white, the logo as big as it fits and the name under it.
 function drawAd(g,ad,img){
+ // An image made with the shape of the picture fills it whole: no white border, no name under it.
+ if(img?.complete&&img.naturalWidth&&Math.abs(img.naturalWidth/img.naturalHeight/(CW/CH)-1)<.03){g.drawImage(img,0,0,CW,CH);return;}
  g.fillStyle='#ffffff';g.fillRect(0,0,CW,CH);
  g.strokeStyle='#e4dccb';g.lineWidth=4;g.strokeRect(18,18,CW-36,CH-36);
  g.textAlign='center';g.textBaseline='middle';
@@ -34,7 +36,7 @@ function drawAd(g,ad,img){
  g.fillStyle='#2b2b2b';fitText(g,ad.name,CW-120,40,800);g.fillText(ad.name,CW/2,nameY);
 }
 
-export function installAdWall({scene}){
+export function installAdWall({scene,anisotropy=4}){
  const g=new THREE.Group();g.visible=false;scene.add(g);
  const x=P(AD_WALL.x),z0=P(AD_WALL.y0),z1=P(AD_WALL.y1),len=z1-z0,cz=(z0+z1)/2;
  const wall=mat('#1d3b2c',{roughness:.9}),wood=mat('#5a3820',{roughness:.7}),frameMat=mat('#c9a14e',{roughness:.35,metalness:.4,emissive:'#5a4210',emissiveIntensity:.6}),lampMat=new THREE.MeshBasicMaterial({color:'#ffe7a8',toneMapped:false});
@@ -43,8 +45,8 @@ export function installAdWall({scene}){
  g.add(box(.25,H,len,wall,x+.12,H/2,cz),box(.06,1,len,wood,x-.03,.5,cz),box(.08,.08,len,wood,x-.04,1.02,cz),box(.1,.1,len,wood,x-.05,H-.05,cz));
  const frames=[];
  for(const [i,f] of AD_WALL.frames.entries()){
-  const z=P(f.y),canvas=document.createElement('canvas');canvas.width=CW;canvas.height=CH;
-  const tex=new THREE.CanvasTexture(canvas);tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=4;
+  const z=P(f.y),canvas=document.createElement('canvas');canvas.width=CW*DETAIL;canvas.height=CH*DETAIL;
+  const tex=new THREE.CanvasTexture(canvas);tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=anisotropy;
   const picture=new THREE.Mesh(new THREE.PlaneGeometry(FW,FH),new THREE.MeshBasicMaterial({map:tex,toneMapped:false,transparent:true,fog:false}));
   picture.rotation.y=-Math.PI/2;picture.position.set(x-.07,FY,z);
   // The frame: four gilded bars around the picture, and a little lamp above it.
@@ -56,7 +58,7 @@ export function installAdWall({scene}){
   frames.push(item);draw(item);
  }
  function draw(item){
-  const c=item.canvas.getContext('2d');
+  const c=item.canvas.getContext('2d');c.setTransform(DETAIL,0,0,DETAIL,0,0);c.imageSmoothingQuality='high';
   if(item.ad)drawAd(c,item.ad,item.img);else drawFree(c,item.n);
   item.tex.needsUpdate=true;
  }
@@ -73,5 +75,12 @@ export function installAdWall({scene}){
  }
  // The picture a ray goes through, if any: {slot,ad}.
  function hit(ray){if(!g.visible)return null;for(const item of frames)if(ray.intersectObject(item.mesh).length)return {slot:item.slot,ad:item.ad};return null;}
- return {group:g,mats,set,hit};
+ // Is a business's picture in front of the camera, big enough to read (minPx tall on a screen H pixels tall)?
+ const frustum=new THREE.Frustum(),view=new THREE.Matrix4();
+ function readable(camera,H,minPx=50){
+  if(!g.visible||camera.position.x>=x||!frames.some(i=>i.ad))return false;
+  frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+  return frames.some(i=>i.ad&&frustum.intersectsObject(i.mesh)&&FH/(2*camera.position.distanceTo(i.mesh.position)*Math.tan(camera.fov*Math.PI/360))*H>=minPx);
+ }
+ return {group:g,mats,set,hit,readable};
 }

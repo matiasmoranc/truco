@@ -1,0 +1,29 @@
+<!doctype html><meta charset=utf-8><title>Exportar muñecos</title><pre id=o>…</pre>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script type="module">
+// Reads hombre.glb / mujer.glb and hands every mesh, placed on the body, to scripts/build-munecos.cjs (which writes bar3d/munecos/).
+import * as THREE from 'three';import {Personaje} from './personaje.js';
+const BONES=['pelvis','torso','head','uarmR','farmR','handR','thighR','shinR','footR','uarmL','farmL','handL','thighL','shinL','footL'],o=document.getElementById('o');
+const v=new THREE.Vector3(),n=new THREE.Vector3(),n2=new THREE.Vector3(),m3=new THREE.Matrix3();
+for(const quien of ['hombre','mujer']){
+ const p=await Personaje.cargar(new URL('./'+quien+'.glb',import.meta.url).href);p.objeto.updateMatrixWorld(true);
+ const bones=BONES.map(b=>{const h=p.huesos[b];return {n:b,p:h.position.toArray(),parent:BONES.indexOf(h.parent?.name)};});
+ const parts=[],chunks=[];let at=0;const push=a=>{const b=new Uint8Array(a.buffer,a.byteOffset,a.byteLength),s=at;chunks.push(b);at+=b.length;const pad=(4-at%4)%4;if(pad){chunks.push(new Uint8Array(pad));at+=pad;}return s;};
+ const items={};
+ for(const slot in p.catalogo)for(const item in p.catalogo[slot]){const it=p.catalogo[slot][item];items[slot]??={};items[slot][item]={label:it.label,color:it.color};
+  for(const node of it.mallas){const d=node.userData;node.traverse(m=>{if(!m.isMesh)return;
+   const g=m.geometry,P=g.attributes.position,N=g.attributes.normal,SI=g.attributes.skinIndex,SW=g.attributes.skinWeight,skinned=!!(m.isSkinnedMesh&&SI),names=skinned&&m.skeleton.bones.map(b=>BONES.indexOf(b.name));
+   if(skinned)m.skeleton.update();m3.getNormalMatrix(m.matrixWorld);const c=P.count,pos=new Float32Array(c*3),nor=new Float32Array(c*3),si=new Uint8Array(c*4),sw=new Float32Array(c*4),rigid=Math.max(0,BONES.indexOf(d.bone));
+   for(let i=0;i<c;i++){v.fromBufferAttribute(P,i);N?n.fromBufferAttribute(N,i):n.set(0,1,0);
+    if(skinned){n2.copy(v).addScaledVector(n,.001);m.applyBoneTransform(i,v);m.applyBoneTransform(i,n2);v.applyMatrix4(m.matrixWorld);n2.applyMatrix4(m.matrixWorld);n.copy(n2.sub(v)).normalize();
+     const w=[SW.getX(i),SW.getY(i),SW.getZ(i),SW.getW(i)],t=w.reduce((a,b)=>a+b,0)||1;[SI.getX(i),SI.getY(i),SI.getZ(i),SI.getW(i)].forEach((k,j)=>{si[i*4+j]=Math.max(0,names[k]??0);sw[i*4+j]=w[j]/t;});}
+    else{v.applyMatrix4(m.matrixWorld);n.applyMatrix3(m3).normalize();si[i*4]=rigid;sw[i*4]=1;}
+    v.toArray(pos,i*3);n.toArray(nor,i*3);}
+   const I=g.index,idx=new Uint32Array(I?I.count:c);for(let i=0;i<idx.length;i++)idx[i]=I?I.getX(i):i;
+   parts.push({slot,item,name:node.name,d:{...d,label:undefined},rough:m.material.roughness,c,t:idx.length,pos:push(pos),nor:push(nor),si:push(si),sw:push(sw),idx:push(idx)});});}}
+ const all=new Uint8Array(at);let q=0;for(const c of chunks){all.set(c,q);q+=c.length;}
+ await fetch('http://localhost:5199/'+quien+'.json',{method:'POST',body:JSON.stringify({bones,items,parts})});await fetch('http://localhost:5199/'+quien+'.raw',{method:'POST',body:all});
+ o.textContent+='\n'+quien+' '+parts.length+' '+at;
+}
+o.textContent+='\nLISTO';
+</script>

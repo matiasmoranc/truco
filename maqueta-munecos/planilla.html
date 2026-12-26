@@ -1,0 +1,16 @@
+<!doctype html><meta charset=utf-8><title>Planilla</title><style>body{margin:0;background:#cfd6d2;overflow:hidden}canvas{display:block}b{position:absolute;font:700 11px sans-serif;color:#111;transform:translateX(-50%);white-space:nowrap}</style><canvas id=c></canvas><div id=l></div>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';import * as M from '/bar3d/munecos.js?v=20261223-cartas';import {customLooks} from '/bar3d/people.js?v=20261223-cartas';import {CATALOGO} from '/bar3d/munecos-catalogo.js?v=20261223-cartas';import * as E from '/bar3d/look-editor.js?v=20261223-cartas';
+await M.loadPeople();const R=new THREE.WebGLRenderer({canvas:c,antialias:true,preserveDrawingBuffer:true});R.shadowMap.enabled=true;R.toneMapping=THREE.ACESFilmicToneMapping;const W=1280,H=720;R.setSize(W,H);
+const scene=new THREE.Scene();scene.background=new THREE.Color('#9fb0a8');scene.add(new THREE.HemisphereLight('#fff','#556',1.6));const s=new THREE.DirectionalLight('#fff',2);s.position.set(3,6,8);scene.add(s);
+let list=[];const base=g=>E.dress({g,s:1,h:g==='f'?'long':'short',hc:2,t:15,o:'remera',p:7,q:'jean',z:1,y:'champion',a:'',e:'',n:'',ac:0,d:0,f:'',r:false,k:2,w:2,m:'',tc:0,x:'',xc:0,j:'',u:''});
+// people: [label, look, animate options, gesture, yaw]
+window.show=(people,cols,{y=1.05,h=2.4,yaw=0,z=0}={})=>{for(const p of list){scene.remove(p.root);p.dispose();}list=[];l.innerHTML='';const rows=Math.ceil(people.length/cols),cw=W/cols/(H/rows)*h;const cam=new THREE.OrthographicCamera(-cw*cols/2,cw*cols/2,h*rows/2,-h*rows/2,.1,200);cam.position.set(0,0,50);cam.position.y=2.2;cam.lookAt(0,0,0);
+ people.forEach(([t,look,o={},g,ry=yaw],i)=>{customLooks.set('t'+i,look);const p=M.buildPerson(M.looks('t'+i,'x'),o.b||{});list.push(p);const cx=(i%cols+.5-cols/2)*cw,cy=(rows/2-.5-Math.floor(i/cols))*h-y;p.root.position.set(cx,cy,0);p.root.rotation.y=ry;scene.add(p.root);p.root.children.at(-1).visible=false;
+  if(g)p.gesture={kind:g[0],start:1000,dur:1000,flicks:4};p.t=0;p.phase=0;for(let k=0;k<60;k++)M.animate(p,{...o,dt:.05,now:g?1000+g[1]*1000:9000});if(o.phase!=null){p.phase=o.phase;M.animate(p,{...o,dt:.001,now:9000});}
+  const b=document.createElement('b');b.textContent=t;b.style.left=(i%cols+.5)*W/cols+'px';b.style.top=(Math.floor(i/cols)+1)*H/rows-14+'px';l.append(b);});
+ R.render(scene,cam);return people.length;};
+window.slot=(g,slot,opt={},cols=9,from=0,to=99,o={})=>show(CATALOGO[g==='f'?'mujer':'hombre'][slot].slice(from,to).map(([k])=>[k,E.putOn(base(g),slot,k),o]),cols,opt);
+window.base=base;window.E=E;window.M=M;window.listo=1;
+</script>

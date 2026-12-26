@@ -23,7 +23,7 @@ info = plistlib.loads(info_path.read_bytes())
 info["CFBundleURLTypes"] = [{"CFBundleURLSchemes": [firebase["REVERSED_CLIENT_ID"]]}]
 # Use a unique increasing number for each build of this Codemagic application.
 info["CFBundleVersion"] = str(int(os.environ.get("PROJECT_BUILD_NUMBER", "1")))
-info["CFBundleShortVersionString"] = "1.0.24"
+info["CFBundleShortVersionString"] = "1.0.25"
 # The app is in Spanish: the App Store lists the languages declared by the binary.
 info["CFBundleDevelopmentRegion"] = "es"
 info["CFBundleLocalizations"] = ["es"]
@@ -67,6 +67,13 @@ if "capacitorDidRegisterForRemoteNotifications" not in delegate:
     if end < 0:
         raise SystemExit("No se encontro AppDelegate.swift para las notificaciones.")
     delegate = delegate[:end] + hooks + "}\n"
+    delegate_path.write_text(delegate)
+
+# The screen stays on while the game is in front, as on the web (screen-awake.js).
+if "isIdleTimerDisabled" not in delegate:
+    delegate, changed = re.subn(r"(didFinishLaunchingWithOptions[^{]*\{\n)", r"\1        application.isIdleTimerDisabled = true\n", delegate, count=1)
+    if changed != 1:
+        raise SystemExit("No se encontro el inicio de AppDelegate.swift para la pantalla prendida.")
     delegate_path.write_text(delegate)
 
 # Capacitor's generated project is not committed. Attach the Firebase plist

@@ -39,3 +39,18 @@ test('House players stay between levels 1 and 5; bots show the robot (players ca
  assert.ok(!L.ICONS.some(i=>i.id==='robot'));
  assert.ok(require('node:fs').existsSync(require('node:path').join(__dirname,'..','assets','profile','robot.webp')));
 });
+test('Harder from level 38: nobody below changes, level 100 takes 4.289 points, and every copy of the scale is the same',async()=>{
+ const L=await load(),at=l=>L.pointsToReach(l);
+ for(const [l,p] of [[30,2280],[35,2880],[36,3000],[37,3120],[38,3240],[39,3440],[40,3640],[42,4240],[50,6640],[75,19140],[100,42890]]){assert.equal(at(l),p,'nivel '+l);assert.equal(L.levelFor(p).level,l);assert.equal(L.levelFor(p-1).level,l-1);}
+ const scale=f=>/pointsForLevel\s*=\s*level=>(.+?);/.exec(fs.readFileSync(path.join(__dirname,'..',f),'utf8'))[1];
+ const own=/pointsForLevel\(level\)\{return (.+?);\}/.exec(fs.readFileSync(path.join(__dirname,'../levels.js'),'utf8'))[1];
+ for(const f of ['functions/admin-service.cjs','functions/house-bot-stats.cjs','functions/push-campaigns.cjs'])assert.equal(scale(f),own,f);
+});
+test('Badges and card backs up to level 100: each with its picture, its style and the same level in the database rules',async()=>{
+ const L=await load(),read=f=>fs.readFileSync(path.join(__dirname,'..',f),'utf8'),rules=JSON.parse(read('firebase.database.rules.json')).rules.avatars.$uid,css=read('style.css');
+ assert.deepEqual(L.unlocks().filter(u=>u.level>30).map(u=>u.level+' '+u.name),['40 Insignia Esmeralda','42 Dorso Esmeralda','50 Insignia Rubí','52 Dorso Rubí','64 Dorso Noche','70 Dorso Carnaval','75 Insignia Maestro','100 Insignia Leyenda']);
+ const needs=(rule,id)=>Number(new RegExp("== '"+id+"' && .*?>= (\\d+)").exec(rule)?.[1]);
+ for(const b of L.BADGES){assert.equal(needs(rules.badge['.validate'],b.id),L.pointsToReach(b.level),b.id);assert.ok(fs.existsSync(path.join(__dirname,'../assets/profile/insignia-'+b.id+'.webp')));}
+ for(const b of L.BACKS){assert.equal(needs(rules.back['.validate'],b.id),L.pointsToReach(b.level),b.id);assert.ok(css.includes('.backs-'+b.id+'{--card-back-sprite'));assert.ok(fs.existsSync(path.join(__dirname,'../assets/cards/dorso-'+b.id+'.webp')));}
+ assert.equal(L.backFor('rubi',51),null);assert.equal(L.backFor('rubi',52),'rubi');assert.equal(L.backFor('otro',100),null);
+});

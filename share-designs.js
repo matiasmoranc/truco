@@ -288,7 +288,8 @@ async function recordVideo(canvas,draw,duration,onProgress){
   return new Blob(chunks,{type:type.split(';')[0]});
 }
 
-async function shareBlob(blob,name,toast,{download=false}={}){
+// Gives back 'tap' when the phone wants a new tap to share (iPhone, after the long recording); then askTap decides what to say.
+async function shareBlob(blob,name,toast,{download=false,askTap=false}={}){
   try{
     if(!download&&globalThis.trucoNative?.shareImage&&blob.type.startsWith('image/')){
       const base64=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(String(r.result).split(',')[1]);r.onerror=reject;r.readAsDataURL(blob);});
@@ -298,7 +299,7 @@ async function shareBlob(blob,name,toast,{download=false}={}){
     if(!download&&navigator.canShare?.({files:[file]})){await navigator.share({files:[file]});return;}
     const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),8000);
     toast(blob.type.startsWith('video/')?'Guardamos el video en tu dispositivo.':'Guardamos la imagen en tu dispositivo.');
-  }catch(error){if(error?.name!=='AbortError'&&!/cancel/i.test(error?.message||''))toast('No se pudo compartir.',true);}
+  }catch(error){if(askTap&&error?.name==='NotAllowedError')return 'tap';if(error?.name!=='AbortError'&&!/cancel/i.test(error?.message||''))toast('No se pudo compartir.',true);}
 }
 
 // The picker. data(): the match (see app.js shareData); photo(): opens the camera flow.
@@ -311,12 +312,12 @@ export function installShareDesigns({$,document,toast,data:getData,photo}){
   const available=key=>key==='versus'?!!data?.versus:key==='flowers'?data?.sides.every(s=>s.flowers!=null):key==='points'?data?.sides.every(s=>s.breakdown):true;
   function stop(){cancelAnimationFrame(raf);raf=0;}
   function render(){
-    stop();if(!data||!assets)return;
+    stop();label();if(!data||!assets)return;
     if(design==='video'){playStart=performance.now();const loop=()=>{const t=((performance.now()-playStart)/1000)%(tl.duration+.6);drawDesign(canvas,'video',data,show,assets,Math.min(t,tl.duration),tl);raf=requestAnimationFrame(loop);};loop();}
     else drawDesign(canvas,design,data,show,assets);
   }
   function renderOptions(){
-    const items=[['photo','Tu foto'],...Object.entries(DESIGNS).filter(([k])=>k!=='video'||canVideo())];
+    const items=[['photo','Sacar foto'],...Object.entries(DESIGNS).filter(([k])=>k!=='video'||canVideo())];
     opts.replaceChildren(...items.map(([key,label])=>{const b=document.createElement('button');b.type='button';b.className='share-opt share-opt-'+key+(key===design?' on':'');b.setAttribute('aria-pressed',String(key===design));
       b.innerHTML=`<span class="share-thumb" aria-hidden="true">${key==='photo'?'<svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>':key==='video'?'<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>':key==='poster'?'20':key==='noche'?'20-16':'20'}</span>`;
       b.append(label);
@@ -336,21 +337,25 @@ export function installShareDesigns({$,document,toast,data:getData,photo}){
     if(data.versusPromise){data.versusPromise.then(v=>{if(v&&dialog.open){data.versus=v;renderChips();render();}}).catch(()=>{});}
     renderOptions();render();
   }
-  dialog.addEventListener('close',()=>{stop();});
+  dialog.addEventListener('close',()=>{stop();film=null;label();});
   $('share-close').onclick=()=>{if(!recording)dialog.close();};
   const fileName=ext=>'truco-uruguayo-'+Date.now()+'.'+ext;
+  // The finished film is kept while nothing in it changes: the next tap shares or saves it at once, without recording again.
+  let film=null;
+  const filmKey=()=>JSON.stringify([show,data?.versus||null]),filmReady=()=>film&&film.data===data&&film.key===filmKey();
+  function label(){$('share-go').textContent=design==='video'&&filmReady()&&film.waiting?'Video listo: compartir':'Compartir';}
   async function output(download){
     if(!data||!assets||recording)return;
+    // No await before this: the share must come straight from the tap.
+    if(design==='video'&&filmReady()){const ready=film;await shareBlob(ready.blob,ready.name,toast,{download});if(!download)ready.waiting=false;label();return;}
     if(design!=='video'){const blob=await new Promise(r=>canvas.toBlob(r,'image/jpeg',.92));if(blob)await shareBlob(blob,fileName('jpg'),toast,{download});else toast('No se pudo preparar la imagen.',true);return;}
     recording=true;stop();busy.hidden=false;const bar=$('share-busy-bar');
     try{
       const blob=await recordVideo(canvas,t=>drawDesign(canvas,'video',data,show,assets,t,tl),tl.duration,p=>{bar.style.width=Math.round(p*100)+'%';});
       busy.hidden=true;recording=false;
+      film={blob,name:fileName(blob.type.includes('mp4')?'mp4':'webm'),data,key:filmKey(),waiting:false};render();
       // Sharing needs a fresh tap after the long recording on some phones: the button says so.
-      const go=$('share-go');go.textContent='Compartir video';const ready=blob;
-      const ext=ready.type.includes('mp4')?'mp4':'webm';
-      if(download){await shareBlob(ready,fileName(ext),toast,{download:true});go.textContent='Compartir';render();return;}
-      try{await shareBlob(ready,fileName(ext),toast);}finally{go.textContent='Compartir';render();}
+      film.waiting=await shareBlob(blob,film.name,toast,{download,askTap:true})==='tap';label();
     }catch(error){console.error('[truco:share-video]',error);toast('No se pudo armar el video en este dispositivo.',true);busy.hidden=true;recording=false;render();}
   }
   $('share-go').onclick=()=>output(false);

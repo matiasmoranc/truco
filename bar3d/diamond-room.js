@@ -4,7 +4,8 @@
 // It is built as if on the right of the bar and mirrored to the left (x' = 1600 - x).
 // World units as bar3d.js: x across (the bar is 0..1600), y deep.
 import * as THREE from 'three';
-import {U,buildPerson,animate} from './people.js?v=20261214-navidad2';
+import {U} from './people.js?v=20261223-cartas';
+import {buildPerson,animate,peopleReady,whenReady} from './munecos.js?v=20261223-cartas';
 
 const ROOM={x0:1600,x1:2420,y0:1420,y1:2260},DOOR={y0:1770,y1:1910},H=3.4;
 const P=v=>v*U;
@@ -68,9 +69,10 @@ export function installDiamondRoom({scene,side='left'}){
   const tube=new THREE.Mesh(new THREE.TubeGeometry(curve,20,.035,8),rope);tube.castShadow=true;g.add(tube);
  }
  // The doorman beside the door, facing the bar.
- const doorman=buildPerson({skin:'#c98e62',hair:'#1f1a17',style:'short',face:'bigote'},{waiter:true});
- doorman.root.position.set(x0-1.05,0,dz-dw/2-.75);doorman.root.rotation.y=TO_BAR;g.add(doorman.root);
- try{animate(doorman,{dt:.016});}catch{}
+ let doorman=null;const stand=()=>{if(doorman){g.remove(doorman.root);doorman.dispose();}doorman=buildPerson({skin:'#c98e62',hair:'#1f1a17',style:'short',face:'bigote'},{waiter:true});
+  doorman.root.position.set(x0-1.05,0,dz-dw/2-.75);doorman.root.rotation.y=TO_BAR;g.add(doorman.root);
+  try{animate(doorman,{dt:.016});}catch{}};
+ stand();if(!peopleReady())whenReady(stand);
 
  // The tables are the layout's (bar3d.js): at x 1900 (mirrored: -300), y 1600, 1840 and 2080.
 
@@ -110,5 +112,5 @@ export function installDiamondRoom({scene,side='left'}){
  for(const [y0,len] of [[1620,192],[2060,192]])for(const k of [-1,0,1])seats.push({x:mirror(2362),y:y0+k*len/3,side:{x:mirror(2312),y:y0+k*len/3},face:face(-Math.PI/2)});
  for(const k of [-1,1]){seats.push({x:mirror(2230+k*36),y:1474,side:{x:mirror(2230+k*36),y:1530},face:0});seats.push({x:mirror(2230+k*36),y:2206,side:{x:mirror(2230+k*36),y:2150},face:Math.PI});}
  const [rx0,rx1]=mx(ROOM.x0,ROOM.x1);
- return {group:g,doorman,blocks,seats,room:{...ROOM,x0:rx0,x1:rx1},door:{x:mirror(ROOM.x0),y:(DOOR.y0+DOOR.y1)/2},doormanAt:{x:mirror(1537),y:1725}};
+ return {group:g,get doorman(){return doorman;},blocks,seats,room:{...ROOM,x0:rx0,x1:rx1},door:{x:mirror(ROOM.x0),y:(DOOR.y0+DOOR.y1)/2},doormanAt:{x:mirror(1537),y:1725}};
 }

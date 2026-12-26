@@ -6,7 +6,11 @@ export const LIVE_SERVER_URL=['localhost','127.0.0.1'].includes(globalThis.locat
   ?globalThis.location.origin+'/live'
   :'https://truco-live.mati-moran-castro.workers.dev';
 
-const CALL_TIMEOUT_MS=15000,PING_MS=25000,MAX_BACKOFF_MS=5000,AUTH_TIMEOUT_MS=12000;
+const CALL_TIMEOUT_MS=15000,MAX_BACKOFF_MS=5000,AUTH_TIMEOUT_MS=12000,CONNECT_TIMEOUT_MS=10000;
+// After this long without news the socket is asked for a sign of life, and replaced if none comes in time.
+// With a game in play it is much quicker: a turn lasts 40 s and nobody should lose it to a connection that
+// died without the phone noticing.
+const CHECK_MS=1000,CALM={quiet:25000,answer:30000},PLAYING={quiet:3000,answer:6000};
 
 export class LiveError extends Error{constructor(message,code){super(message);this.code=code||null;}}
 
@@ -14,27 +18,40 @@ class Channel{
   constructor(url,token,onEvent){
     this.url=url;this.token=token;this.onEvent=onEvent;
     this.seq=0;this.pending=new Map();this.outbox=[];this.statusListeners=new Set();
-    this.connected=false;this.authed=false;this.closed=false;this.backoff=250;
+    this.connected=false;this.authed=false;this.closed=false;this.backoff=250;this.playing=false;
     this.connect();
   }
   connect(){
     if(this.closed)return;
     const ws=new WebSocket(this.url);this.ws=ws;
+    // With no network an attempt can hang for minutes: give up and try again.
+    clearTimeout(this.connecting);this.connecting=setTimeout(()=>{if(this.ws===ws&&ws.readyState===0)this.drop(ws);},CONNECT_TIMEOUT_MS);
     ws.onopen=async()=>{
       let token;
       try{token=await this.token();}catch(error){console.error('[truco:live] token',error);ws.close();return;}
       if(this.ws!==ws)return;
       const id=String(++this.seq);
       // If the server rejects the session or never answers, close: onclose reconnects with a fresh token.
-      const authTimer=setTimeout(()=>{if(this.ws===ws&&!this.authed){console.error('[truco:live] auth timeout');ws.close();}},AUTH_TIMEOUT_MS);
+      const authTimer=setTimeout(()=>{if(this.ws===ws&&!this.authed){console.error('[truco:live] auth timeout');this.drop(ws);}},AUTH_TIMEOUT_MS);
       this.pending.set(id,{timer:authTimer,resolve:()=>{this.authed=true;this.backoff=250;this.setConnected(true);},reject:error=>{console.error('[truco:live] auth',error);if(this.ws===ws)ws.close();}});
       ws.send(JSON.stringify({t:'auth',id,token}));this.authSent=true;
       for(const message of this.outbox.splice(0))ws.send(message);
-      // Pings expect a pong; a socket that stopped answering (half dead after sleep) is replaced.
+      // Pings expect an answer; a socket that stopped answering (half dead) is replaced.
       this.lastPong=Date.now();clearInterval(this.pinger);
-      this.pinger=setInterval(()=>{if(ws.readyState!==1)return;if(Date.now()-this.lastPong>2*PING_MS+5000){console.error('[truco:live] no pong');ws.close();return;}ws.send('ping');},PING_MS);
+      let asked=0,checked=Date.now();
+      this.pinger=setInterval(()=>{
+        if(this.ws!==ws||ws.readyState!==1)return;
+        const now=Date.now(),{quiet,answer}=this.playing?PLAYING:CALM,slept=now-checked>CHECK_MS*3;checked=now;
+        // The device was asleep: an answer may be waiting to be read, so ask again before judging.
+        if(slept)asked=0;
+        if(asked&&this.lastPong>=asked)asked=0;
+        if(asked){if(now-asked>=answer){console.error('[truco:live] no pong');this.drop(ws);}return;}
+        if(slept||now-this.lastPong>=quiet){asked=now;ws.send('ping');}
+      },CHECK_MS);
     };
     ws.onmessage=event=>{
+      // A replaced socket has nothing more to say.
+      if(this.ws!==ws)return;
       this.lastPong=Date.now();
       if(event.data==='pong')return;
       let message;try{message=JSON.parse(event.data);}catch{return;}
@@ -48,18 +65,20 @@ class Channel{
     };
     ws.onclose=()=>{
       if(this.ws!==ws)return;
-      clearInterval(this.pinger);this.authed=false;this.authSent=false;this.setConnected(false);
+      this.ws=null;clearTimeout(this.connecting);clearInterval(this.pinger);this.authed=false;this.authSent=false;this.setConnected(false);
       for(const [id,call] of this.pending){clearTimeout(call.timer);call.reject(new LiveError('Se perdió la conexión con la mesa.','disconnected'));this.pending.delete(id);}
       if(this.closed)return;
       const wait=this.backoff;this.backoff=Math.min(this.backoff*2,MAX_BACKOFF_MS);
       clearTimeout(this.retry);this.retry=setTimeout(()=>this.connect(),wait);
     };
   }
+  // Closing a dead socket can take long to be confirmed: it counts as closed right away.
+  drop(ws){const closed=ws.onclose;try{ws.close();}catch{}closed?.();}
   // Called when the device comes back online or the app returns to the foreground.
   wake(){
     if(this.closed)return;
     // Back from the background: an open socket gets a ping; if no answer comes soon, it is replaced.
-    if(this.ws?.readyState===1){const ws=this.ws,since=Date.now();try{ws.send('ping');}catch{}setTimeout(()=>{if(this.ws===ws&&ws.readyState===1&&this.lastPong<since)ws.close();},5000);return;}
+    if(this.ws?.readyState===1){const ws=this.ws,since=Date.now();try{ws.send('ping');}catch{}setTimeout(()=>{if(this.ws===ws&&ws.readyState===1&&this.lastPong<since)this.drop(ws);},5000);return;}
     if(this.ws&&this.ws.readyState===0)return;
     clearTimeout(this.retry);this.backoff=250;this.connect();
   }
@@ -77,7 +96,7 @@ class Channel{
   // Closed on purpose (the player left the table): calls still waiting end quietly with
   // code 'closed' instead of looking like a lost connection when the socket finishes closing.
   close(){
-    this.closed=true;clearTimeout(this.retry);clearInterval(this.pinger);this.outbox.length=0;
+    this.closed=true;clearTimeout(this.retry);clearTimeout(this.connecting);clearInterval(this.pinger);this.outbox.length=0;
     const ws=this.ws;this.ws=null;this.authed=false;this.authSent=false;this.setConnected(false);
     for(const [id,call] of this.pending){clearTimeout(call.timer);call.reject(new LiveError('La mesa se cerró.','closed'));this.pending.delete(id);}
     try{ws?.close();}catch{}
@@ -98,6 +117,7 @@ export function createLiveTables({url=LIVE_SERVER_URL,token}){
       if(message.t==='voice'||message.t==='voice-signal'){for(const listener of entry.voiceListeners)listener(message);return;}
       if(message.t!=='state')return;
       entry.latest={room:message.room,hand:message.hand};
+      entry.channel.playing=['drawing','started','revealing'].includes(message.room?.status);
       // Server time minus local time. Network delay only lowers a sample, so keep the highest recent one.
       if(Number.isFinite(message.now)){entry.clockSamples=[...(entry.clockSamples||[]).slice(-9),message.now-Date.now()];entry.clockOffset=Math.max(...entry.clockSamples);}
       for(const listener of entry.listeners)listener(entry.latest);

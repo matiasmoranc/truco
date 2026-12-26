@@ -1,8 +1,8 @@
 // The administrator panel's Divisionales tab: how many players are in each divisional, how their seasons
 // are going and how the last seasons ended, to see if the wins each divisional asks for are right.
-import {cleanRules,SEASON_GAMES,divisionState,winsOf} from './divisions.js?v=20261222-reglas';
-import {shieldHtml} from './divisions-ui.js?v=20261222-reglas';
-import {levelFor} from './levels.js?v=20261211-niv6';
+import {cleanRules,SEASON_GAMES,divisionState,winsOf} from './divisions.js?v=20261223-necesarios';
+import {shieldHtml} from './divisions-ui.js?v=20261225-niveles';
+import {levelFor} from './levels.js?v=20261225-niveles';
 
 const STYLE=`
 #divisions .dva-head{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;justify-content:space-between}
@@ -55,13 +55,13 @@ export function installDivisionsTab({root,call,hideTest=()=>true}){
   // Where the season is going: the zone of the wins so far and what is still missing.
   function outlook(p){
     const [stay,up]=p.need,w=winsOf(p.games),left=SEASON_GAMES-p.games.length;
-    const zone=w<stay?'d':'s',needStay=Math.max(0,stay-w),needUp=up-w;
+    const zone=w<stay?'d':'s',needStay=Math.max(0,stay-w),needUp=Math.max(0,up-w);
     const games=n=>n+(n===1?' partido':' partidos');
     const text=(needStay?`Le faltan ${needStay} para quedarse · `:'Ya se queda · ')+`${needUp} para ${p.div===1?'campeón':'subir'} en ${games(left)}`;
     return {zone,text};
   }
   function players(){
-    return (data?.players||[]).filter(p=>!hideTest()||!p.test).map(p=>{const s=divisionState(p,rules);return {...p,div:s.div,games:s.games,need:s.need,best:s.best};});
+    return (data?.players||[]).filter(p=>!hideTest()||!p.test).map(p=>{const s=divisionState(p,rules,p.plan);return {...p,div:s.div,games:s.games,need:s.need,full:s.full===true,best:s.best};});
   }
   function render(){
     root.replaceChildren();
@@ -163,9 +163,10 @@ export function installDivisionsTab({root,call,hideTest=()=>true}){
   // What the season would do with these games (same rules as divisions.js): stays open, or closes how.
   function preview(p,games){
     const [stay,up]=p.need,w=winsOf(games),n=games.length;
-    if(w>=up)return p.div===1?'Con esto sale campeón (copa) y empieza otra temporada en la Divisional 1.':'Con esto sube a la Divisional '+(p.div-1)+' y empieza una temporada nueva.';
-    if(p.div<10&&w+(SEASON_GAMES-n)<stay)return 'Con esto baja a la Divisional '+(p.div+1)+' y empieza una temporada nueva.';
-    if(n>=SEASON_GAMES||(w>=stay&&w+(SEASON_GAMES-n)<up))return 'Con esto se cierra la temporada: se queda en la Divisional '+p.div+'.';
+    const over=!p.full||n>=SEASON_GAMES;
+    if(over&&w>=up)return p.div===1?'Con esto sale campeón (copa) y empieza otra temporada en la Divisional 1.':'Con esto sube a la Divisional '+(p.div-1)+' y empieza una temporada nueva.';
+    if(over&&p.div<10&&w+(SEASON_GAMES-n)<stay)return 'Con esto baja a la Divisional '+(p.div+1)+' y empieza una temporada nueva.';
+    if(n>=SEASON_GAMES||(over&&w>=stay&&w+(SEASON_GAMES-n)<up))return 'Con esto se cierra la temporada: se queda en la Divisional '+p.div+'.';
     return 'Queda con '+w+(w===1?' ganado':' ganados')+' de '+n+(n===1?' partido.':' partidos.');
   }
   function editor(p,refill){

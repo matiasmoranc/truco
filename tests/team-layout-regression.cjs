@@ -96,3 +96,21 @@ test('A partner who went to the deck (no cards button) does not break the table 
  assert.doesNotMatch(app,/configuración de Firebase|reglas de Firebase/);
  assert.match(app,/try\{applyActionReceipt\(result,code\);\}catch\(error\)\{console\.error\('\[truco:render\]',error\);\}/);
 });
+test('The 2v2 tally keeps one size, moved or not, and the deck leaves it readable',async()=>{
+ const css=fs.readFileSync(path.join(__dirname,'../style.css'),'utf8');
+ const rule=css.match(/\.game\.team-mode\.player-mode\.two-device-mode \.mobile-score:not\(\.tally-moved\)\{([^}]*)\}/)[1];
+ assert.ok(!/height|width/.test(rule),'its usual place must not change its size');
+ const {positionDealerDeck}=await ui;
+ // A 390x710 table: a 80x70 deck that would land on the tally when the partner deals.
+ const box=(left,top,width,height)=>({left,top,width,height,right:left+width,bottom:top+height});
+ const tally=box(12,8,58,150),slot=box(170,209,57,82);
+ const card=()=>({style:{},dataset:{},offsetHeight:63,getBoundingClientRect(){const n=v=>v.match(/calc\(([\d.-]+)% \+ ([\d.-]+)px\)/).slice(1).map(Number),[l,x]=n(this.style.left),[t,y]=n(this.style.top);return box(l*3.9+x-40,t*7.1+y-35,80,70);}});
+ for(const moved of [false,true]){
+  const deck=card(),sample=card(),felt={append(el){el.parentElement=this;},getBoundingClientRect:()=>box(0,0,390,710),querySelector:()=>moved?null:{getBoundingClientRect:()=>tally},querySelectorAll:()=>[]};
+  globalThis.document={createElement:()=>({style:{},getBoundingClientRect:()=>slot,remove(){}})};
+  positionDealerDeck(id=>({'felt-area':felt,'deck-stack':deck,'muestra-card':sample,'trick-cards':{append(){}}}[id]),'player3','player1',true,'tally-'+moved);
+  delete globalThis.document;
+  const over=[deck,sample].some(el=>{const b=el.getBoundingClientRect();return b.left<tally.right&&b.right>tally.left&&b.top<tally.bottom&&b.bottom>tally.top;});
+  assert.equal(over,moved,moved?'a dragged tally leaves the deck where it always was':'the deck clears the tally');
+ }
+});

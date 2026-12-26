@@ -1,8 +1,10 @@
 // Player levels, shared by the game and the table server. Points are kept in tenths
 // (12 = 1,2 points) so they add up exactly.
 export const POINTS_SAME_OR_LOWER=10,POINTS_HIGHER=12;
-// Points a level asks for: 3 up to level 5, 5 up to 10, 8 up to 20, 12 from 21 on.
-export function pointsForLevel(level){return level<=5?30:level<=10?50:level<=20?80:120;}
+// Points a level asks for: 3 up to level 5, 5 up to 10, 8 up to 20, 12 up to 37 and, from 38 on, harder: 20, 30
+// (from 40), 50 (from 50) and 95 (from 75), so that level 100 takes about two years to who plays the most.
+// Copies to keep in step: functions/admin-service.cjs, house-bot-stats.cjs and push-campaigns.cjs.
+export function pointsForLevel(level){return level<=5?30:level<=10?50:level<=20?80:level<=37?120:level<=39?200:level<=49?300:level<=74?500:950;}
 // The level a total of points reaches, with the progress inside it (all in tenths).
 export function levelFor(tenths=0){
  let level=1,left=Math.max(0,Math.floor(Number(tenths)||0));
@@ -24,8 +26,12 @@ export function houseIcon(name){if(String(name||'').startsWith('Bot '))return 'r
 export function houseLevel(name){let h=0;for(const ch of String(name||''))h=(h*31+ch.charCodeAt(0))>>>0;return 1+h%5;}
 
 // Badge by level, drawn over the edge of the profile picture.
-export const BADGES=[{level:30,id:'diamante',name:'Insignia de diamante'},{level:20,id:'oro',name:'Insignia de oro'},{level:10,id:'plata',name:'Insignia de plata'},{level:5,id:'bronce',name:'Insignia de bronce'}];
+export const BADGES=[{level:100,id:'leyenda',name:'Insignia Leyenda'},{level:75,id:'maestro',name:'Insignia Maestro'},{level:50,id:'rubi',name:'Insignia Rubí'},{level:40,id:'esmeralda',name:'Insignia Esmeralda'},{level:30,id:'diamante',name:'Insignia de diamante'},{level:20,id:'oro',name:'Insignia de oro'},{level:10,id:'plata',name:'Insignia de plata'},{level:5,id:'bronce',name:'Insignia de bronce'}];
 export const badgeFor=level=>BADGES.find(b=>level>=b.level)||null;
+// Card backs that a level unlocks, besides the red and the blue one (assets/cards/dorso-*.webp); the rivals see them.
+export const BACKS=[{level:42,id:'esmeralda',name:'Dorso Esmeralda'},{level:52,id:'rubi',name:'Dorso Rubí'},{level:64,id:'noche',name:'Dorso Noche'},{level:70,id:'carnaval',name:'Dorso Carnaval'}];
+// The back someone uses (id), if their level has it.
+export const backFor=(id,level)=>BACKS.find(b=>b.id===id&&level>=b.level)?.id||null;
 // Profile icons and the level that unlocks each; the own photo comes at PHOTO_LEVEL.
 export const ICONS=[{id:'persona',level:1,name:'Muñequito'},{id:'mate',level:2,name:'Mate'},{id:'espada',level:3,name:'Ancho de espada'},{id:'bandera',level:4,name:'Bandera'},{id:'gaucho',level:6,name:'Escudo de Uruguay'},{id:'termo',level:8,name:'Termo'}];
 export const PHOTO_LEVEL=6;
@@ -33,7 +39,7 @@ export const PHOTO_LEVEL=6;
 export const SOUND_MESSAGES=[{id:'fernando',level:2,text:'Andate Fernando!',name:'Audio Viral de Andate Fernando!',src:'assets/sounds/andate-fernando.mp3'},{id:'falta',level:3,text:'Falta envido y truco!',name:'Audio Viral de Falta envido y truco!',src:'assets/sounds/falta-envido-y-truco.mp3'}];
 // Everything a level unlocks, in order, for the level details.
 export function unlocks(){
- return [...ICONS.map(i=>({level:i.level,kind:'icon',id:i.id,name:'Ícono: '+i.name})),...BADGES.map(b=>({level:b.level,kind:'badge',id:b.id,name:b.name})),{level:PHOTO_LEVEL,kind:'photo',id:'photo',name:'Tu foto de perfil'},...SOUND_MESSAGES.map(s=>({level:s.level,kind:'sound',id:s.id,name:s.name})),{level:6,kind:'feature',id:'divisionales',name:'Juego con divisionales'}].sort((a,b)=>a.level-b.level||(a.kind==='badge'?-1:1));
+ return [...ICONS.map(i=>({level:i.level,kind:'icon',id:i.id,name:'Ícono: '+i.name})),...BADGES.map(b=>({level:b.level,kind:'badge',id:b.id,name:b.name})),...BACKS.map(b=>({level:b.level,kind:'back',id:b.id,name:b.name})),{level:PHOTO_LEVEL,kind:'photo',id:'photo',name:'Tu foto de perfil'},...SOUND_MESSAGES.map(s=>({level:s.level,kind:'sound',id:s.id,name:s.name})),{level:6,kind:'feature',id:'divisionales',name:'Juego con divisionales'}].sort((a,b)=>a.level-b.level||(a.kind==='badge'?-1:1));
 }
 
 // Points each winning person gets for a finished online game: 1 against a rival of the

@@ -279,11 +279,14 @@ function renderChosen(){
  c.append(a,b);
 }
 function say(text,ok=false){const m=$('form-msg');m.textContent=text;m.className='msg '+(ok?'ok':'err');}
-// The logo is shrunk here (at most 640 px, PNG keeps transparency) so it travels light.
+// The logo is shrunk here (at most 640 px, PNG keeps transparency) so it travels light. An image with the shape of the
+// Lobby Virtual's pictures (768 × 520) fills one whole: it keeps up to 1536 px, and a light PNG goes untouched.
 async function readLogo(file){
  if(!/^image\/(png|jpeg|webp)$/.test(file.type))throw new Error('Subí una imagen PNG, JPG o WEBP.');
  const img=await new Promise((ok,bad)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=()=>bad(new Error('No pude leer la imagen.'));i.src=URL.createObjectURL(file);});
- const k=Math.min(1,640/Math.max(img.naturalWidth,img.naturalHeight)),c=document.createElement('canvas');
+ const whole=Math.abs(img.naturalWidth/img.naturalHeight/(768/520)-1)<.03;
+ if(whole&&file.type==='image/png'&&file.size<320000&&img.naturalWidth<=1536)return new Promise((ok,bad)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=()=>bad(new Error('No pude leer la imagen.'));r.readAsDataURL(file);});
+ const k=Math.min(1,(whole?1536:640)/Math.max(img.naturalWidth,img.naturalHeight)),c=document.createElement('canvas');
  c.width=Math.max(1,Math.round(img.naturalWidth*k));c.height=Math.max(1,Math.round(img.naturalHeight*k));c.getContext('2d').drawImage(img,0,0,c.width,c.height);
  let out=c.toDataURL('image/webp',.85);if(!out.startsWith('data:image/webp'))out=c.toDataURL('image/png');
  if(out.length>440000)out=c.toDataURL('image/jpeg',.8);

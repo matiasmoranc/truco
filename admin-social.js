@@ -1,11 +1,12 @@
 // The Redes tab: everything that is published by itself on the social networks. First a list with all of them (whether
 // each is on, when the next one goes out and how the last one went), then the panel of each one.
 // To add another: a panel with {root, load(force), status(), toggle(on)} and a line in POSTS.
-import {installDivisionPost} from './admin-division-post.js?v=5';
+import {installDivisionPost} from './admin-division-post.js?v=6';
 const WHERE='Historia de Instagram · @trucouruguayo.uy';
 const POSTS=[
   {id:'divisions',name:'Top 10 de divisionales',where:WHERE,install:installDivisionPost},
-  {id:'wins',name:'Top 10 de ayer: más partidas ganadas',where:WHERE,install:o=>installDivisionPost({...o,action:'wins-post',title:'Top 10 de ayer: más partidas ganadas',file:'mas-ganadas',about:'la imagen con las partidas ganadas el día anterior, de 0 a 24 h. Cuentan todas las partidas en línea, también contra los bots de la casa'})}
+  {id:'wins',name:'Top 10 de ayer: más partidas ganadas',where:WHERE,install:o=>installDivisionPost({...o,action:'wins-post',title:'Top 10 de ayer: más partidas ganadas',file:'mas-ganadas',about:'la imagen con las partidas ganadas el día anterior, de 0 a 24 h. Cuentan todas las partidas en línea, también contra los bots de la casa'})},
+  {id:'comeback',name:'La remontada del día (video)',where:WHERE,install:o=>installDivisionPost({...o,action:'comeback-post',title:'La remontada del día (video)',file:'remontada',about:'el video de la mejor remontada del día anterior: una partida 1 contra 1 entre dos personas. Si alguien no tiene que aparecer, tocá No mostrar y se elige otra partida'})}
 ];
 const STYLE=`
 .soc-list{display:grid;gap:10px}
@@ -15,13 +16,13 @@ const STYLE=`
 @media(max-width:900px){.soc-item{grid-template-columns:1fr 1fr}}
 @media(max-width:520px){.soc-item{grid-template-columns:1fr}}
 `;
-export function installSocial({root,call}){
+export function installSocial({root,call,studio}){
   const style=document.createElement('style');style.textContent=STYLE;document.head.append(style);
   const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;};
   const list=el('div','soc-list'),box=el('article','panel'),head=el('div','panel-head');
   head.append(el('h2','','Publicaciones automáticas'));box.append(head,list);
   let posts=null;// the panels draw (and call render) while they are being made
-  posts=POSTS.map(p=>({...p,panel:p.install({call,onChange:()=>render()})}));
+  posts=POSTS.map(p=>({...p,panel:p.install({call,studio:p.id==='comeback'?studio:null,onChange:()=>render()})}));
   function pair(label,value,bad){const d=el('div');d.append(el('small','',label),el('span',bad?'bad':'',value));return d;}
   function render(){
     if(!posts)return;

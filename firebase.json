@@ -43,7 +43,7 @@
       "outputs/**",
       "codemagic.yaml",
       "logs-*",
-      "maqueta-*",
+      "maqueta-*","maqueta-munecos/**","maqueta-personaje/**","bar3d/package.json",
       "marketing/**",
       ".mobile-web/**",
       "assets/README.md",

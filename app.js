@@ -2,36 +2,39 @@ import './chat-moderation.js?v=20261013-moderation1';
 import { visitPlatform,takeVisit,markTestDevice,markGuestVisit,trackUsage,journeyStep } from './visit.js?v=20261115-time1';
 import { installFriends } from './friends.js?v=20261215-senal';
 import { installPlayerPanel } from './player-panel.js?v=20261211-div2';
-import { installDivisions } from './divisions-ui.js?v=20261222-reglas';
+import { installDivisions } from './divisions-ui.js?v=20261225-niveles';
 import { createVersus,installMatchNotebook,installFriendCard } from './friend-notebook.js?v=20261214-nivbot';
 import { installTournamentScreen } from './tournament-ui.js?v=20261222-bases';
 import { installFlashTourney } from './flash-tourney.js?v=20261222-bases';
+import { installCupTourney } from './cup-tourney.js?v=20261222-rondas';
 import { installAdsBanner } from './ads-banner.js?v=20261215-adstats';
-import { installAppReview } from './app-review.js?v=20261209-review4';
+import { keepScreenAwake } from './screen-awake.js?v=20261223';
+import { installAppReview } from './app-review.js?v=20261223-review5';
 import { installScorer,renderCompactTally } from './scorer.js?v=20261207-nueva1';
 import { installActivity } from './activity.js?v=20261010-adminstats32';
 import { installCredits } from './credits.js?v=20261025-claim1';
 import { installAccount } from './account.js?v=20261118-mesas4';
 import { initializeGameAuth } from './auth-init.js?v=20261016-android-google';
-import {installTeamTable,TEAM_SEATS,playerTeam,positionDealerDeck,renderTeamLobbySeats,renderWaitingSeats} from './team-table-ui.js?v=20261219-voces';
+import {installTeamTable,TEAM_SEATS,playerTeam,positionDealerDeck,renderTeamLobbySeats,renderWaitingSeats} from './team-table-ui.js?v=20261226-anotador2v2';
 import {installTablePeople} from './table-people.js?v=20261112-qa1';
-import {createLiveTables,LiveError,LIVE_SERVER_URL} from './live-tables.js?v=20261215-llamada';
-import {installMatchPhoto} from './share-photo.js?v=20261027-photo2';
-import {installShareDesigns} from './share-designs.js?v=20261219-a';
-import {installProfiles,SOUND_MESSAGES} from './profile-level.js?v=20261214-nivbot';
-import {showHowTo,showFeatures,featureTour} from './howto-demos.js?v=20261205-func2';
+import {createLiveTables,LiveError,LIVE_SERVER_URL} from './live-tables.js?v=20261224-corte2';
+import {installMatchPhoto} from './share-photo.js?v=20261225-sticker';
+import {installShareDesigns} from './share-designs.js?v=20261223-compartir2';
+import {installProfiles,SOUND_MESSAGES} from './profile-level.js?v=20261225-niveles';
+import {showHowTo,showFeatures,featureTour} from './howto-demos.js?v=20261223-tres';
 import {installIosPromo} from './ios-promo.js?v=20261211-descarga';
 import {CARD_SIGNS,signFaceSvg} from './card-signs.js?v=20261109-signs3';
 import {installVoiceCall} from './voice-call.js?v=20261219-altavoz';
 import {installSoundSettings} from './sound-settings.js?v=20261222-tomas';
-import {TABLE_MIN_LEVEL} from './levels.js?v=20261217-nivel6';
+import {TABLE_MIN_LEVEL} from './levels.js?v=20261225-niveles';
 const FIREBASE_VERSION = '12.4.0';
 const $ = (id) => document.getElementById(id);
 const appReview=installAppReview();
-const views = ['welcome-view', 'invite-view', 'setup-view', 'waiting-view', 'game-view', 'config-view', 'learn-view', 'scorer-view', 'friends-view', 'tournament-view', 'flash-view'];
+keepScreenAwake();
+const views = ['welcome-view', 'invite-view', 'setup-view', 'waiting-view', 'game-view', 'config-view', 'learn-view', 'scorer-view', 'friends-view', 'tournament-view', 'flash-view', 'cup-view'];
 const storageKey = 'truco-firebase-config';
 let state = { joining: false, config: null, firebase: null, roomCode: null, selectedRoom: null, uid: null, playerId: null, unsubscribe: null, privateUnsubscribe: null, lobbyUnsubscribe: null, room: null, hand: [], handOrder: [], handOrderKey: null, localGame: false, localHands: {}, nextAction: null, resolutionTimer: null, resolutionTimerKey: null, playActionInFlight: false, legacyRepairKey: null, emptyHandRepairKey: null };
-const teamTable=installTeamTable({$,getState:()=>state,command:creditCommand,runAction:runLiveAction,renderPlayerHand,orderedHand,cardImageStyle,cardAccessibleName,escapeHtml,renderTally:renderCompactTally,syncHeader:syncMobileGameHeader,setTurnBadge,syncControls:syncLiveControls,gameTime,hasFlor:roomHasFlor,florPoints:florValue,envidoPoints:handEnvido,speakCall,mountDeclarationWheel});
+const teamTable=installTeamTable({$,getState:()=>state,command:creditCommand,runAction:runLiveAction,renderPlayerHand,orderedHand,cardImageStyle,cardAccessibleName,escapeHtml,renderTally:renderCompactTally,syncHeader:syncMobileGameHeader,setTurnBadge,syncControls:syncLiveControls,gameTime,hasFlor:roomHasFlor,florPoints:florValue,envidoPoints:handEnvido,speakCall,mountDeclarationWheel,backClass});
 function roomSeats(room=state.room){return room?.mode==='2v2'?TEAM_SEATS:['player1','player2'];}
 
 const opponentFlights=new Map();
@@ -646,7 +649,7 @@ const PRACTICE_PAUSE_MS=5000;
 const TRICK_PAUSE_MS=1500;
 // End of a hand showing cards (envido, flor, a wrong declaration) and the pause before the next hand
 // after a fold, a "no quiero" or a side bet that ends the match.
-const REVEAL_PAUSE_MS=4000,NEXT_HAND_PAUSE_MS=2000;
+const REVEAL_PAUSE_MS=3000,NEXT_HAND_PAUSE_MS=2000;
 // A turn: 30 s, then 10 s of warning; after that the hand is lost.
 const TURN_LIMIT_MS=40000;
 let roundPauseTimer=null;
@@ -817,16 +820,36 @@ $('player-name').addEventListener('input', event => {
 });
 
 function isCoordinator() { return !state.room?.managedCredits && state.room?.table?.uid === state.uid; }
-function configureSetup() {
+// Crear mesa opens with what was chosen the last time a table was created on this device (never the key of a private one).
+const TABLE_CHOICE_KEY='truco-table-choice';
+function savedTableChoice(){
+  let c=null;try{c=JSON.parse(localStorage.getItem(TABLE_CHOICE_KEY)||'null');}catch{}
+  const one=(value,options)=>options.includes(value)?value:options[0];
+  return {mode:one(c?.mode,['1v1','2v2','bot']),points:one(c?.points,['20','10','30','40']),visibility:one(c?.visibility,['public','password']),level:one(c?.level,['0','6'])};
+}
+function rememberTableChoice(){
+  // A table for an invited friend is not a preference; what was not on screen stays as it was.
+  if(state.joining||state.setupForFriend)return;
+  const choice={...savedTableChoice(),points:$('target-points').value},bot=$('play-bot').checked;
+  if(!account.isGuest())choice.mode=bot?'bot':$('table-mode').value;
+  if(!bot){choice.visibility=$('table-visibility').value;if(!$('table-level-row').hidden)choice.level=$('table-level-row').dataset.levelChoice;}
+  try{localStorage.setItem(TABLE_CHOICE_KEY,JSON.stringify(choice));}catch{}
+}
+// fresh: the table comes chosen from elsewhere (the BAR). friend: to invite someone, so no bot and any level.
+function configureSetup({fresh=false,friend=false}={}) {
+  const last=fresh?{mode:'1v1',points:'20',visibility:'public',level:'0'}:savedTableChoice();
+  if(friend){last.level='0';if(last.mode==='bot')last.mode='1v1';}
+  state.setupForFriend=friend;
   state.navigationEpoch=(state.navigationEpoch||0)+1;
   state.invitationEntry=false;
-  $('table-visibility').value='public';$('table-password-row').hidden=true;
-  document.querySelectorAll('[data-visibility]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.visibility==='public')));
-  $('target-points').value='20';renderPointsPicker();
-  // ¿Quién puede entrar?: only someone at level 6 or more sees it; "Cualquiera" comes chosen.
-  $('table-level-row').hidden=!(profiles.levelOf(profiles.mine()?.points).level>=TABLE_MIN_LEVEL);setMinLevel('0');
+  $('table-visibility').value=last.visibility;$('table-password-row').hidden=last.visibility!=='password';
+  document.querySelectorAll('[data-visibility]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.visibility===last.visibility)));
+  $('target-points').value=last.points;renderPointsPicker();
+  // ¿Quién puede entrar?: only someone at level 6 or more sees it.
+  $('table-level-row').hidden=!(profiles.levelOf(profiles.mine()?.points).level>=TABLE_MIN_LEVEL);setMinLevel($('table-level-row').hidden?'0':last.level);
   // Guests can only practice against the bot.
-  $('play-bot').checked=account.isGuest();updateBotSetup();
+  if(last.mode!=='bot')$('table-mode').value=last.mode;
+  $('play-bot').checked=account.isGuest()||last.mode==='bot';updateBotSetup();
   state.joining = false;
   if(!state.enteringRoom)$('enter-room').disabled=false;
   showView('setup-view');
@@ -841,7 +864,7 @@ let creditFunctionsPromise=null,creditTickPending=false;
 // friend request opens Amigos; a table invitation is shown by the live listener.
 async function registerPush(){
   const native=globalThis.trucoNative;if(!native?.registerPush||!state.uid)return;
-  const token=await native.registerPush(data=>{if(data?.type==='friend-request')friends.open();else if(data?.type==='tournament-turn')tournamentScreen?.open(data.tid||null);else if(data?.type==='campaign')openCampaign(data);});
+  const token=await native.registerPush(data=>{if(data?.type==='friend-request')friends.open();else if(data?.type==='tournament-turn'){const other=()=>tournamentScreen?.open(data.tid||null);if(data.tid&&cupTourney)cupTourney.pushed(data.tid,other);else other();}else if(data?.type==='campaign')openCampaign(data);});
   if(token)await creditApi('playerSocial',{action:'register-push',token,platform:native.platform});
 }
 // A notification sent from the panel's Notificaciones tab: count the tap, then open what it says.
@@ -867,7 +890,7 @@ $('account-open')?.addEventListener('click',()=>{loadPushPref();});
 // Levels and profile pictures (profile-level.js); the lobby re-renders when a rival's level arrives.
 // Pictures at the table, player cards and the people on the result screen (table-people.js).
 let tablePeople=null;
-const profiles=installProfiles({$,document,services:firebaseServices,getState:()=>state,toast:message=>toast(message,true,2600),onChange:()=>{try{divisions.refresh();}catch{}if(state.lobbyRooms&&$('welcome-view').classList.contains('active'))renderLobby(state.lobbyRooms);refreshFriends();tablePeople?.refresh();}});
+const profiles=installProfiles({$,document,services:firebaseServices,getState:()=>state,toast:message=>toast(message,true,2600),onChange:()=>{try{divisions.refresh();}catch{}try{syncCardBack();showRivalBack();}catch{}if(state.lobbyRooms&&$('welcome-view').classList.contains('active'))renderLobby(state.lobbyRooms);refreshFriends();tablePeople?.refresh();}});
 // Sonido (Mi cuenta): the ▶ button says "Truco" with that voice.
 const soundSettings=installSoundSettings({$,getState:()=>state,services:firebaseServices,profiles,toast:message=>toast(message,true,2600),preview:voice=>{unlockChatSounds();const src=`./assets/voces/${voice}/truco.mp3`;playCallClip(src).catch(()=>{const audio=new Audio(src);audio.play().catch(()=>{});});}});
 $('account-sound')?.addEventListener('click',()=>soundSettings.open());
@@ -879,7 +902,7 @@ const versus=createVersus({api:creditApi});
 // Divisionales: the lobby card, its screen, promotion and champion, and everyone's shields (divisions-ui.js).
 const divisions=installDivisions({$,document,services:firebaseServices,getState:()=>state,myLevel:()=>profiles.mine()?profiles.levelOf(profiles.mine().points).level:0,playerName:()=>$('account-username')?.textContent||'',toast:message=>toast(message,true,3200)});
 const friendCard=installFriendCard({document,versus,profiles,divisions,onInvite:f=>friends.inviteFriend(f),toast:(message,error=false)=>toast(message,true,2600)});
-const friends=installFriends({$,api:creditApi,versus,openCard:f=>friendCard.open(f),services:firebaseServices,getState:()=>state,document,showView,profiles,createTable:()=>{warmGameConnection();configureSetup();},isPlaying:()=>!!state.room&&!state.learning&&$("game-view").classList.contains("active")&&!["waiting","complete"].includes(state.room.status),balance:()=>credits.wallet()?.balance,canClaim:()=>credits.canClaim(),claimCredits:()=>credits.claim(),openLobby:()=>openLobby(),onChange:()=>tablePeople?.refresh(),
+const friends=installFriends({$,api:creditApi,versus,openCard:f=>friendCard.open(f),services:firebaseServices,getState:()=>state,document,showView,profiles,createTable:()=>{warmGameConnection();configureSetup({friend:true});},isPlaying:()=>!!state.room&&!state.learning&&$("game-view").classList.contains("active")&&!["waiting","complete"].includes(state.room.status),balance:()=>credits.wallet()?.balance,canClaim:()=>credits.canClaim(),claimCredits:()=>credits.claim(),openLobby:()=>openLobby(),onChange:()=>tablePeople?.refresh(),
   toast:(message,error=false,duration=2600)=>toast(message,true,duration),
   // Who already sits at my table: they are left out of the invite list.
   seatedAtTable:()=>Object.values(state.room?.players||{}).map(p=>p?.uid).filter(Boolean),
@@ -934,7 +957,10 @@ function shareData(){
     return (s.won||s.lost)?{won:s.won,lost:s.lost,last:lastGames}:null;}):null;
   return {target,sides:[side(me),side(rival)],winnerSeat:winner,versus:null,versusPromise,hand};
 }
-const shareDesigns=installShareDesigns({$,document,toast:(message,error=false)=>toast(message,true,2600),data:shareData,photo:()=>matchPhoto.start()});
+// An open dialog covers the page: its messages are shown inside it, and the toast goes back when it closes.
+const globalToastHome=$('global-toast').parentElement;
+$('share-dialog').addEventListener('close',()=>globalToastHome.append($('global-toast')));
+const shareDesigns=installShareDesigns({$,document,toast:message=>{if($('share-dialog').open)$('share-dialog').append($('global-toast'));toast(message,true,2600);},data:shareData,photo:()=>matchPhoto.start()});
 $('share-match').onclick=()=>shareDesigns.open();
 installIosPromo({document});
 // In the apps: when Google Play or the App Store has a newer version, offer it once per start.
@@ -1106,7 +1132,7 @@ async function firebaseServices() {
     authSdk.onAuthStateChanged(auth,user=>{
       account.observe(state.firebase,user);
       // Private tournaments follow the signed-in person (the Torneo button shows only for those invited).
-      setTimeout(()=>{try{tournamentScreen?.follow().catch(error=>console.error('[truco:tournament]',error));flashTourney?.follow().catch(error=>console.error('[truco:flash]',error));}catch{}},0);
+      setTimeout(()=>{try{tournamentScreen?.follow().catch(error=>console.error('[truco:tournament]',error));flashTourney?.follow().catch(error=>console.error('[truco:flash]',error));cupTourney?.follow().catch(error=>console.error('[truco:cup]',error));}catch{}},0);
       // The ads banner (first stage: only for the people added in admin → Publicidad).
       setTimeout(()=>{try{adsBanner?.follow().catch(error=>console.error('[truco:ads]',error));}catch{}},0);
     });
@@ -1264,7 +1290,7 @@ function openTableFromBar(){
   const params=new URLSearchParams(location.search),mode=params.get('crear'),points=params.get('puntos');
   if(!['1v1','2v2'].includes(mode)||account.isGuest()||state.room)return;
   const url=new URL(location.href);url.searchParams.delete('crear');url.searchParams.delete('puntos');history.replaceState(null,'',url);
-  configureSetup();
+  configureSetup({fresh:true});
   document.querySelector(`[data-table-mode="${mode}"]`)?.click();
   if(['10','20','30','40'].includes(points)){$('target-points').value=points;renderPointsPicker();}
   // The kind is set directly too, so nothing on the way leaves the default 1 vs 1.
@@ -1618,7 +1644,7 @@ function watchRoom() {
     state.room = incoming;followMySeat();
     if(incoming.status==='complete'||state.persistedRoomCreatedAt!==incoming.createdAt)rememberRoomSeat();
     syncRoomPresence();
-    if(state.room.status==='closed'||roomExpired(state.room)){if(roomExpired(state.room))closeExpiredRoom(state.roomCode);if(state.unsubscribe){state.unsubscribe();state.unsubscribe=null;}if(keepFinishedResult(state.room))return;const reason=state.room.closeReason;returnToLobby(state.cancelingWaitingRoom===state.roomCode||reason==='waiting-canceled'?'':reason==='creator-left'?(state.playerId==='player1'?'':'Quien creó la sala se fue, así que la sala se cerró.'):reason==='waiting-expired'?'La sala se cerró porque pasaron 10 minutos sin completarse.':reason==='match-left'?'La mesa terminó. Volviste al lobby.':reason==='draw-timeout'?'Se acabó el tiempo para elegir carta. La partida no comenzó.':['draw-left','draw-cancel'].includes(reason)?'Un participante salió del sorteo. La partida no comenzó.':reason==='left-before-start'?'La mesa ya no está disponible: la partida no llegó a empezar.':'La mesa cerró por inactividad.');return;}
+    if(state.room.status==='closed'||roomExpired(state.room)){if(roomExpired(state.room))closeExpiredRoom(state.roomCode);if(state.unsubscribe){state.unsubscribe();state.unsubscribe=null;}if(keepFinishedResult(state.room))return;const reason=state.room.closeReason;returnToLobby(state.cancelingWaitingRoom===state.roomCode||reason==='waiting-canceled'?'':reason==='creator-left'?(state.playerId==='player1'?'':'Quien creó la sala se fue, así que la sala se cerró.'):reason==='waiting-expired'?'La sala se cerró porque pasaron 10 minutos sin completarse.':reason==='match-left'?(state.room.tournament&&cupTourney?.owns(state.room.tournament.tid)?'':'La mesa terminó. Volviste al lobby.'):reason==='draw-timeout'?'Se acabó el tiempo para elegir carta. La partida no comenzó.':['draw-left','draw-cancel'].includes(reason)?'Un participante salió del sorteo. La partida no comenzó.':reason==='left-before-start'?'La mesa ya no está disponible: la partida no llegó a empezar.':'La mesa cerró por inactividad.');return;}
     if(isCoordinator()&&state.room.status==='started'&&!state.room.resolvingTrick&&state.room.trickCards?.length===2&&(state.room.tricks||[]).length>0)recoverLegacyTrick(state.room);
     if(isCoordinator()&&state.room.status==='complete'&&!state.room.endReveal&&(Object.keys(state.room.flors||{}).length||state.room.envidoAudit)){
       const key=`${state.roomCode}:${state.room.handNumber}`;
@@ -1730,7 +1756,7 @@ const SEARCH_BOT_MS=30000;
 async function searchPeople({mode='1v1',points=20,botOff=false}={}){
   if(!account.isReady()){$('guest-signin-open')?.click();return;}
   if(state.enteringRoom||state.roomCode){console.warn('[truco:search] busy',{entering:!!state.enteringRoom,code:state.roomCode});return;}
-  $('play-bot').checked=false;$('table-mode').value=mode;$('target-points').value=String(points);$('table-visibility').value='public';
+  $('play-bot').checked=false;$('table-mode').value=mode;$('target-points').value=String(points);$('table-visibility').value='public';setMinLevel('0');
   state.joining=false;state.selectedRoom=null;
   state.search={mode,points,botAt:Date.now()+SEARCH_BOT_MS,botOff,botSent:false,busy:false,code:null};
   await enterRoom();
@@ -3260,7 +3286,7 @@ function renderGame() {
 }
 // One finished game, the same however its end screen changes (a rematch asked, someone leaving).
 // "Funcionalidades" (howto-demos.js): after two games in a day it shows by itself in the lobby, once a day,
-// until the person reaches its last video. It also opens from "Mi cuenta".
+// until the person reaches its last video or it was shown 3 times. It also opens from "Mi cuenta".
 const tour=featureTour();
 function recordFeatureGame(room){tour.recordGame(reviewGameKey(room));}
 // From Mi cuenta: only the four videos. By itself in the lobby: also the last one, showing where to find them.
@@ -3413,7 +3439,7 @@ function renderMatchEnd(){
   $('request-rematch').classList.toggle('hidden',!isPlayer||!canRematch||pending||gone);
   $('accept-rematch').classList.toggle('hidden',!isPlayer||!canRematch||!incoming||gone);
   $('decline-rematch').classList.toggle('hidden',!isPlayer);
-  $('decline-rematch').textContent=tourney?'Volver al torneo':room.tableClosed?'Volver al inicio':'Salir de la mesa';
+  $('decline-rematch').textContent=tourney?cupTourney?.ended(room)||'Volver al torneo':room.tableClosed?'Volver al inicio':'Salir de la mesa';
   for(const id of ['request-rematch','accept-rematch'])$(id).disabled=rematchInFlight||liveActionsBlocked();
   $('decline-rematch').disabled=rematchInFlight||(!room.tableClosed&&liveActionsBlocked());
   syncRematchCreditControls();
@@ -3461,7 +3487,7 @@ async function closeFinishedRoom(){
 $('close-match-end').addEventListener('click',()=>closeFinishedRoom());
 $('request-rematch').addEventListener('click',event=>runLiveAction(event.currentTarget,()=>respondRematch('request')));
 $('accept-rematch').addEventListener('click',event=>runLiveAction(event.currentTarget,()=>respondRematch('accept')));
-$('decline-rematch').addEventListener('click',async()=>{const tid=state.room?.tournament?.tid||null,tourney=!!state.room?.tournament;await closeFinishedRoom();if(tourney&&!state.roomCode){if(tid&&flashTourney?.owns(tid))flashTourney.open(tid);else tournamentScreen?.open();}});
+$('decline-rematch').addEventListener('click',async()=>{const tid=state.room?.tournament?.tid||null,tourney=!!state.room?.tournament;await closeFinishedRoom();if(tourney&&!state.roomCode){if(tid&&cupTourney?.owns(tid))cupTourney.open(tid);else if(tid&&flashTourney?.owns(tid))flashTourney.open(tid);else tournamentScreen?.open();}});
 $('match-end').addEventListener('keydown',event=>{
   if(event.key==='Escape'){if(event.target.closest?.('input,textarea')){event.preventDefault();event.target.blur();return;}$('close-match-end').click();return;}
   if(event.key!=='Tab')return;
@@ -4060,6 +4086,14 @@ function placeMyFlor(){
   });
 }
 globalThis.addEventListener?.('resize',()=>placeMyFlor());
+// The back that player won and uses, seen by everyone (none: the one of this device).
+function backClass(person){const id=person?.uid?profiles.backOf(profiles.profileOf(person.uid,person.name)):null;return id?' backs-'+id:'';}
+function showRivalBack(){
+  const hand=$('opponent-hand');if(!hand||!state.room||!state.playerId)return;
+  const cls=backClass(state.room.players?.[otherPlayer(state.playerId)]).trim();
+  for(const old of [...hand.classList])if(old.startsWith('backs-')&&old!==cls)hand.classList.remove(old);
+  if(cls)hand.classList.add(cls);
+}
 function renderOpponentHand(room){
   const hand=$('opponent-hand');if(!hand)return;
   const count=opponentCardCount(room),name=room.players?.[otherPlayer(state.playerId)]?.name||'Tu rival';
@@ -4069,6 +4103,7 @@ function renderOpponentHand(room){
   [...hand.children].forEach((card,index)=>{
     card.style.setProperty('--fan-index',index-(count-1)/2);
   });
+  showRivalBack();
   // The rival sang flor this hand.
   const flor=$('opponent-flor'),sang=room.flors?.[otherPlayer(state.playerId)]!=null&&room.status==='started';
   flor.classList.toggle('hidden',!sang);flor.setAttribute('aria-label',sang?`${name} cantó flor`:'');
@@ -4194,7 +4229,7 @@ function animateOpponentCard(card,playerId,target,key){
   const flight=document.createElement('div');flight.className='opponent-launch-flight';flight.setAttribute('aria-hidden','true');
   Object.assign(flight.style,{left:(rect.left+rect.width/2-width/2)+'px',top:(rect.top+rect.height/2-height/2)+'px',width:width+'px',height:height+'px'});
   const front=createPlayedCard(card,playerId);front.className='sprite-card opponent-flight-face';
-  const back=document.createElement('div');back.className='opponent-card-back opponent-flight-face';
+  const back=document.createElement('div');back.className='opponent-card-back opponent-flight-face'+backClass(state.room?.players?.[playerId]);
   flight.append(front,back);document.body.append(flight);target.style.visibility='hidden';
   const dx=destination.left+destination.width/2-(rect.left+rect.width/2),dy=destination.top+destination.height/2-(rect.top+rect.height/2);
   const landingTransform=getComputedStyle(target).transform,landingMatrix=landingTransform==='none'?null:new DOMMatrixReadOnly(landingTransform);
@@ -4607,7 +4642,7 @@ for(const list of ['open-room-list'])$(list).addEventListener('click',(event)=>{
 
 $('back-home').addEventListener('click',()=>{showView('welcome-view');openLobby();});
 $('fold-hand').addEventListener('click',event=>runLiveAction(event.currentTarget,foldHand));
-$('enter-room').addEventListener('click',()=>createChosenTable());
+$('enter-room').addEventListener('click',()=>{rememberTableChoice();return createChosenTable();});
 $('waiting-chat-toggle').addEventListener('click',()=>{waitingChat.open=!waitingChat.open;if(waitingChat.open)waitingChat.unread=0;renderWaitingChat();if(waitingChat.open)$('waiting-chat-input').focus();});
 $('waiting-chat-form').addEventListener('submit',sendWaitingChat);
 $('waiting-chat-close').addEventListener('click',()=>{waitingChat.open=false;renderWaitingChat();});
@@ -4675,16 +4710,27 @@ for(const type of ['gesturestart','gesturechange','gestureend']){
   document.addEventListener(type,event=>event.preventDefault(),{passive:false});
 }
 document.addEventListener('dblclick',event=>event.preventDefault());
-// Card backs: a short tap on the deck (no drag) switches red ↔ blue; the choice stays on this device.
-const applyCardBack=blue=>document.documentElement.classList.toggle('backs-blue',blue);
-try{applyCardBack(localStorage.getItem('truco-card-back')==='azul');}catch{}
+// Card backs: a short tap on the deck (no drag) goes to the next one: red, blue and those won with the level.
+// Red and blue stay on this device; a won one is kept with the profile, so the rivals see it too.
+let cardBack='rojo';
+function applyCardBack(id){
+  const root=document.documentElement;for(const old of [...root.classList])if(old.startsWith('backs-'))root.classList.remove(old);
+  cardBack=id;if(id!=='rojo')root.classList.add('backs-'+(id==='azul'?'blue':id));
+  try{localStorage.setItem('truco-card-back',id);}catch{}
+}
+try{const saved=localStorage.getItem('truco-card-back');if(/^(azul|esmeralda|rubi|noche|carnaval)$/.test(saved||''))applyCardBack(saved);}catch{}
+// The profile arrived or changed (also from another device).
+function syncCardBack(){
+  if(!profiles.ready())return;const won=profiles.backOf(profiles.mine());
+  if(won&&won!==cardBack)applyCardBack(won);else if(!won&&cardBack!=='rojo'&&cardBack!=='azul')applyCardBack('rojo');
+}
 let deckTap=null;
 $('deck-stack').addEventListener('pointerdown',event=>{if(event.button==null||event.button===0)deckTap={id:event.pointerId,x:event.clientX,y:event.clientY,at:performance.now()};},true);
 window.addEventListener('pointerup',event=>{
   const tap=deckTap;deckTap=null;
   if(!tap||tap.id!==event.pointerId||performance.now()-tap.at>450||Math.hypot(event.clientX-tap.x,event.clientY-tap.y)>8)return;
-  const blue=!document.documentElement.classList.contains('backs-blue');applyCardBack(blue);
-  try{localStorage.setItem('truco-card-back',blue?'azul':'rojo');}catch{}
+  const own=profiles.ready()?profiles.ownBacks():[],all=['rojo','azul',...own],next=all[(all.indexOf(cardBack)+1)%all.length];
+  applyCardBack(next);if(own.length)profiles.saveBack(own.includes(next)?next:null);
   const deck=$('deck-stack');deck.classList.remove('back-swap');void deck.offsetWidth;deck.classList.add('back-swap');
 });
 window.addEventListener('pointercancel',()=>{deckTap=null;});
@@ -5410,7 +5456,12 @@ $('learn-videos-dialog').addEventListener('close',()=>{const video=$('learn-vide
 // Floating island (phones): tap an icon or slide the finger across them; the pill follows the finger
 // and the section opens when the finger lifts. Leaving a section goes through its own back button; the new
 // navigation stops that back button's late lobby load from pulling the player back to the home.
-function openIslandTab(tab){const current=views.find(name=>$(name).classList.contains('active'));if(!tab||current===tab.dataset.view)return;const back={'scorer-view':'scorer-back','learn-view':'learn-back','friends-view':'friends-back'}[current];if(back)$(back).click();if(tab.dataset.open){state.navigationEpoch=(state.navigationEpoch||0)+1;$(tab.dataset.open).click();}placeIslandPill();$('tab-island').classList.remove('compact');}
+// The house, when already at the home: back to the top of the open tables, whatever is scrolled there.
+function scrollHomeToTop(){
+  const behavior=matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth',view=$('welcome-view');
+  for(const el of [document.scrollingElement,view,...view.querySelectorAll('*')])if(el?.scrollTop>0)el.scrollTo({top:0,behavior});
+}
+function openIslandTab(tab){const current=views.find(name=>$(name).classList.contains('active'));if(tab?.id==='tab-home'&&current==='welcome-view')scrollHomeToTop();if(!tab||current===tab.dataset.view)return;const back={'scorer-view':'scorer-back','learn-view':'learn-back','friends-view':'friends-back'}[current];if(back)$(back).click();if(tab.dataset.open){state.navigationEpoch=(state.navigationEpoch||0)+1;$(tab.dataset.open).click();}placeIslandPill();$('tab-island').classList.remove('compact');}
 function placeIslandPill(tab=document.querySelector('.tab-island-item.active')){const pill=document.querySelector('.tab-island-pill');if(!pill)return;pill.hidden=!tab;if(tab)pill.style.setProperty('--i',[...tab.parentNode.querySelectorAll('.tab-island-item')].indexOf(tab));}
 {
  const island=$('tab-island'),tabs=[...island.querySelectorAll('.tab-island-item')];let sliding=null;
@@ -5780,6 +5831,15 @@ var flashTourney=installFlashTourney({$,showView,services:firebaseServices,getSt
     state.invitePassword=null;state.directJoin=code;await openInvitation(code);
   }});
 void flashTourney.follow().catch(()=>{});
+// Torneo de eliminación por rondas (cup-tourney.js): after each match the result stays 5 seconds and the game goes back to it.
+var cupTourney=installCupTourney({$,showView,services:firebaseServices,getState:()=>state,api:creditApi,liveTables,cardStyle:cardImageStyle,toast:(message,error=false)=>toast(message,true,2600),trackUsage,
+  leaveFinished:()=>closeFinishedRoom(),
+  enterMatch:async code=>{
+    if(state.roomCode&&state.roomCode!==code){toast('Salí de tu mesa actual para jugar la partida del torneo.',true);return;}
+    await creditApi('creditJoinTable',{code,password:''});
+    state.invitePassword=null;state.directJoin=code;await openInvitation(code);
+  }});
+void cupTourney.follow().catch(()=>{});
 var adsBanner=installAdsBanner({$,services:firebaseServices,getState:()=>state});
 void adsBanner.follow().catch(()=>{});
 $('guest-online-bot').addEventListener('click',()=>$('guest-online-dialog').close());

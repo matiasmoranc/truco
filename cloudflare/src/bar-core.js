@@ -1,6 +1,7 @@
 // The BAR (trucouruguayo.uy/bar): people walk around a drawn bar and chat with whoever stands
 // near them. Pure rules shared by the Bar object and its tests: the floor size, where people
 // appear, how often they may move or talk, what a message may contain and who hears it.
+import {cleanClothes} from '../../bar3d/munecos-ropa.js';
 import chatModeration from '../../functions/chat-moderation.cjs';
 
 const {blockedChatReason}=chatModeration;
@@ -278,15 +279,17 @@ export const LOOK_OPTIONS={g:['m','f'],h:['short','long','ponytail','bun','curly
  m:['','mate','camionero','termo'],x:['','morral','mochila','rinonera'],j:['','reloj','dorado','smart','pulsera'],u:['','auriculares','cuello'],bags:8,termos:9};
 const pick=(list,v,fallback)=>list.includes(v)?v:fallback;
 const index=(n,v)=>Number.isInteger(v)&&v>=0&&v<n?v:0;
-export function cleanLook(input){
+// The new clothes (nu) are kept only when `clothes` says they come from an editor that knows them: an app not updated yet
+// hands back the ones it was given, together with its own changes.
+export function cleanLook(input,{clothes=false}={}){
  if(!input||typeof input!=='object')return null;
- const O=LOOK_OPTIONS,g=pick(O.g,input.g,'m');
+ const O=LOOK_OPTIONS,g=pick(O.g,input.g,'m'),nu=clothes?cleanClothes(input.nu,g==='f'?'mujer':'hombre'):null;
  // Looks saved before glasses and scarves had their own place (a:'lentes'|'bufanda', b:true for a beard).
  const e=input.e??(input.a==='lentes'?'lentes':''),n=input.n??(input.a==='bufanda'?'bufanda':''),f=input.f??(input.b===true?'barba':'');
  return {g,s:index(O.skin,input.s),h:pick(O.h,input.h,'short'),hc:index(O.hair,input.hc),t:index(O.shirt,input.t),o:pick(O.o,input.o,'remera'),
   p:index(O.pants,input.p),q:pick(O.q,input.q,'jean'),z:index(O.shoes,input.z),y:pick(O.y,input.y,'champion'),a:pick(O.a,input.a,''),e:pick(O.e,e,''),n:pick(O.n,n,''),ac:index(O.shirt,input.ac),d:index(O.shirt,input.d??input.ac),
   f:g==='m'?pick(O.f,f,''):'',r:input.r===true,k:Number.isInteger(input.k)&&input.k>=0&&input.k<O.steps?input.k:2,w:Number.isInteger(input.w)&&input.w>=0&&input.w<O.steps?input.w:2,
-  ...(Number.isInteger(input.fc)&&input.fc>=0&&input.fc<O.hair?{fc:input.fc}:{}),m:pick(O.m,input.m,''),tc:index(O.termos,input.tc),x:pick(O.x,input.x,''),xc:index(O.bags,input.xc),j:pick(O.j,input.j,''),u:pick(O.u,input.u,'')};
+  ...(Number.isInteger(input.fc)&&input.fc>=0&&input.fc<O.hair?{fc:input.fc}:{}),m:pick(O.m,input.m,''),tc:index(O.termos,input.tc),x:pick(O.x,input.x,''),xc:index(O.bags,input.xc),j:pick(O.j,input.j,''),u:pick(O.u,input.u,''),...(nu?{nu}:{})};
 }
 // Gestures everyone in the room sees; at most one every 1.2 seconds.
 export const GESTURES=['wave','clap','cheers','party'];

@@ -23,7 +23,7 @@ const {defineSecret}=require('firebase-functions/params');
 const liveInternalSecret=defineSecret('LIVE_INTERNAL_SECRET');
 // Every callable can reach the Cloudflare credit bank through the table server.
 const instagramToken=defineSecret('INSTAGRAM_TOKEN');
-const storyEnv=()=>({token:instagramToken.value(),imageUrl:key=>'https://us-central1-'+process.env.GCLOUD_PROJECT+'.cloudfunctions.net/divisionPostImage/'+key+'.jpg'});
+const storyEnv=()=>({token:instagramToken.value(),imageUrl:(key,ext='jpg')=>'https://us-central1-'+process.env.GCLOUD_PROJECT+'.cloudfunctions.net/divisionPostImage/'+key+'.'+ext});
 const options={region:'us-central1',maxInstances:5,timeoutSeconds:30,secrets:[liveInternalSecret]};
 const creditStore=require('./credit-store.cjs').createCreditStore({db:sdkDb,secret:()=>liveInternalSecret.value()});
 const {closeLiveTable}=require('./live-server.cjs');
@@ -185,7 +185,7 @@ const {getAuth}=require('firebase-admin/auth');
 const adminMessages=require('./admin-messages.cjs');
 const alertAdmin=require('./social.cjs').adminAlerter(db);
 const pushToPlayer=require('./social.cjs').pushSender(db);
-const {pastWins,finishedTables,lastPlayed,tableEvents,requireAdmin,adminLedgerChange,validKey,prepareUserDeletion,finishUserDeletion,legacyTableActive,closeLegacyTable,adminTableListed,adminTableCurrent,adminSetPoints}=require('./admin-service.cjs');
+const {pastWins,finishedTables,lastPlayed,tableEvents,tableInList,packJson,requireAdmin,adminLedgerChange,validKey,prepareUserDeletion,finishUserDeletion,legacyTableActive,closeLegacyTable,adminTableListed,adminTableCurrent,adminSetPoints}=require('./admin-service.cjs');
 async function adminIdentity(request){
  const uid=request.auth?.uid;
  if(!uid)throw new HttpsError('unauthenticated','Iniciá sesión primero.');
@@ -299,18 +299,19 @@ exports.adminConsole=onCall({...options,memory:'1GiB',timeoutSeconds:120,secrets
  }
  if(action==='divisions'){
   // The Divisionales tab: every player's divisional record, with their name and level points (the panel does the numbers).
-  const [divs,tests,rules]=await Promise.all([db.ref('divisions').get(),db.ref('adminConfig/testUsers').get(),db.ref('divisionRules').get()]);
+  const [divs,tests,rules,plans]=await Promise.all([db.ref('divisions').get(),db.ref('adminConfig/testUsers').get(),db.ref('divisionRules').get(),db.ref('divisionPlan').get()]);
   const all=divs.val()||{},test=tests.val()||{},uids=Object.keys(all).filter(validKey).slice(0,3000);
   const info=await Promise.all(uids.map(uid=>Promise.all([db.ref('profiles/'+uid+'/name').get(),db.ref('levels/'+uid+'/points').get()])));
   return {now:Date.now(),rules:rules.val()||null,players:uids.map((uid,i)=>{const r=all[uid]||{};return {uid,name:info[i][0].val()||'',points:Number(info[i][1].val())||0,test:!!test[uid],
-   div:r.div,games:typeof r.games==='string'?r.games:'',need:r.need||null,best:r.best,season:r.season,cups:Object.keys(r.cups||{}).length,event:r.event||null,updatedAt:r.updatedAt||0};})};
+   div:r.div,games:typeof r.games==='string'?r.games:'',need:r.need||null,full:r.full===true,plan:plans.val()?.[uid]||null,best:r.best,season:r.season,cups:Object.keys(r.cups||{}).length,event:r.event||null,updatedAt:r.updatedAt||0};})};
  }
  // The daily images (functions/division-post.cjs: divisionales; wins-post.cjs: who won the most yesterday): see one,
  // choose its hour, hide someone, and publish it as an Instagram story (functions/division-publish.cjs), by itself every
  // day or right now.
- const post=/^(division|wins)-post(-config|-publish)?$/.exec(action);
+ // The video of the comeback (comeback-post.cjs) is seen and published by comebackStudio: it takes minutes to make.
+ const post=/^(division|wins)-post(-config|-publish)?$/.exec(action)||/^(comeback)-post(-config)?$/.exec(action);
  if(post){
-  const posts=require('./division-post.cjs'),kind=post[1]==='wins'?require('./wins-post.cjs').WINS:posts.DIVISION;
+  const posts=require('./division-post.cjs'),kind=post[1]==='comeback'?require('./comeback-post.cjs').COMEBACK:post[1]==='wins'?require('./wins-post.cjs').WINS:posts.DIVISION;
   if(post[2]==='-config'){
    if(data.hour!==undefined){if(!posts.validHour(data.hour))throw new HttpsError('invalid-argument','Hora inválida.');await db.ref(kind.config+'/hour').set(data.hour);}
    if(data.uid!==undefined){if(!validKey(data.uid))throw new HttpsError('invalid-argument','Usuario inválido.');await db.ref(kind.config+'/hidden/'+data.uid).set(data.hide===true?true:null);}
@@ -358,12 +359,12 @@ exports.adminConsole=onCall({...options,memory:'1GiB',timeoutSeconds:120,secrets
   if(!validKey(data.uid)||!validKey(data.requestId))throw new HttpsError('invalid-argument','Usuario inválido.');
   const receipt=(await db.ref('adminUserAudit/'+data.requestId).get()).val();
   if(receipt){if(receipt.actor!==actor||receipt.uid!==data.uid||receipt.action!=='division')throw new HttpsError('failed-precondition','Solicitud reutilizada.');return {ok:true};}
-  const {cleanRules,editDivision,divisionState}=require('./division-admin.cjs'),rules=cleanRules((await db.ref('divisionRules').get()).val());
+  const {cleanRules,editDivision,divisionState}=require('./division-admin.cjs'),rules=cleanRules((await db.ref('divisionRules').get()).val()),plan=(await db.ref('divisionPlan/'+data.uid).get()).val();
   let failure,record;
   const r=await db.ref('divisions/'+data.uid).transaction(current=>{
    failure=null;record=null;
    try{
-    const now=Date.now(),before=divisionState(current),next=editDivision(current,{op:data.op,index:data.index,expected:data.expected,now,rules});
+    const now=Date.now(),before=divisionState(current),next=editDivision(current,{op:data.op,index:data.index,expected:data.expected,now,rules,plan});
     record={actor,uid:data.uid,action:'division',op:String(data.op),index:Number.isInteger(data.index)?data.index:null,div:before.div,before:before.games,after:next.div===before.div&&next.season===before.season?next.games:'(temporada cerrada: '+(next.event?.kind||'')+')',at:now};
     return next;
    }catch(error){failure=error.message;return current===null?null:undefined;}
@@ -520,7 +521,7 @@ exports.adminConsole=onCall({...options,memory:'1GiB',timeoutSeconds:120,secrets
    const code=m.code||Object.entries(ledger.tables||{}).find(([,value])=>value===id)?.[0]||id;
    const current=ledger.tables?.[code]===id&&adminTableCurrent(m,now);
    if(!adminTableListed(m,current,hasStartedMatch(m)))continue;
-   const entry={id,code,matchNumber:m.matchNumber||1,rawStatus:m.status,closedAt:m.closedAt||null,stake:m.stake,targetPoints:m.targetPoints,players:Object.values(m.players||{}).map(p=>p.name),createdAt:m.createdAt||null,finishedAt:m.settledAt||m.refundedAt||m.closedAt||null,scores:m.session?.room?.scores||null,winnerName:Object.values(m.players||{}).find(p=>p.uid===m.winner)?.name||null,reason:m.session?.room?.matchResult?.reason||m.closeReason||null,history:Object.values(ledger.history?.[id]||{}).sort((a,b)=>a.at-b.at)};
+   const entry={id,code,matchNumber:m.matchNumber||1,rawStatus:m.status,closedAt:m.closedAt||null,stake:m.stake,targetPoints:m.targetPoints,players:Object.values(m.players||{}).map(p=>p.name),createdAt:m.createdAt||null,finishedAt:m.settledAt||m.refundedAt||m.closedAt||null,scores:m.session?.room?.scores||null,winnerName:Object.values(m.players||{}).find(p=>p.uid===m.winner)?.name||null,reason:m.session?.room?.matchResult?.reason||m.closeReason||null};
    if(current)tables.push({...entry,status:m.status==='waiting'?'Esperando rival':'En juego'});
    else archivedTables.push({...entry,status:m.status==='settled'?'Terminada':m.status==='refunded'?'Créditos devueltos':m.closedAt?'Cerrada':m.status==='waiting'?'Vencida':'Finalizando'});
   }
@@ -528,7 +529,7 @@ exports.adminConsole=onCall({...options,memory:'1GiB',timeoutSeconds:120,secrets
   const daily=require('./table-stats.cjs').tableDailyStats(ledger,{now,dayOf:at=>uruguayDate(at).day});
   // People who played or finished a game, per day, without test users.
   const people=require('./table-stats.cjs').tablePlayerStats(ledger,{dayOf:at=>uruguayDate(at).day,exclude:new Set(Object.keys((await db.ref('adminConfig/testUsers').get()).val()||{}))});
-  return {daily,people,tables,archivedTables,events:tableEvents(ledger,now),movements:ledger.walletMovements||{},alerts:reservationAlerts(ledger,now),reports:Object.entries(reports).map(([id,r])=>({id,...r})).sort((a,b)=>b.at-a.at),
+  return {daily,people,tables,archivedTables:archivedTables.filter(t=>tableInList(t,now)),eventsPacked:packJson(tableEvents(ledger,now)),alerts:reservationAlerts(ledger,now),reports:Object.entries(reports).map(([id,r])=>({id,...r})).sort((a,b)=>b.at-a.at),
    audit:[...Object.values(ledger.adminAudit||{}),...Object.values(userAudit)].sort((a,b)=>b.at-a.at).slice(0,100)};
  }
  if(action==='close-table'&&!validKey(data.code))throw new HttpsError('invalid-argument','Mesa inválida.');
@@ -747,6 +748,30 @@ exports.divisionPostDaily=onSchedule({schedule:'0,30 * * * *',timeZone:'America/
   try{await storyTick(db,storyEnv(),now,kind);}catch(e){console.error('Daily story failed',kind.store,e.message);}
  }
 });
+// "La remontada del día": at its hour, the video of the best comeback of the day before is made and, only when the panel
+// says so, published as a story. It has its own function because it needs a bigger machine for a few minutes.
+const comebackMachine={region:'us-central1',maxInstances:1,cpu:4,memory:'4GiB',concurrency:1};
+exports.comebackDaily=onSchedule({...comebackMachine,schedule:'0,30 * * * *',timeZone:'America/Montevideo',timeoutSeconds:1500,secrets:[instagramToken]},async()=>{
+ const {dailyTick}=require('./division-post.cjs'),{storyTick}=require('./division-publish.cjs'),{COMEBACK}=require('./comeback-post.cjs'),now=Date.now();
+ try{await dailyTick(db,now,COMEBACK);}catch(e){console.error('Comeback not chosen',e.message);}
+ try{await storyTick(db,storyEnv(),now,COMEBACK);}catch(e){console.error('Comeback story failed',e.message);}
+});
+// For the Redes tab: see the video (of today or of a kept day) and publish it now.
+exports.comebackStudio=onCall({...comebackMachine,timeoutSeconds:900,secrets:[instagramToken]},async request=>{
+ await adminIdentity(request);
+ const {action,day}=request.data||{},{COMEBACK}=require('./comeback-post.cjs'),posts=require('./division-post.cjs'),now=Date.now();
+ if(action==='video'){
+  const post=/^\d{4}-\d\d-\d\d$/.test(day||'')?(await db.ref(COMEBACK.store+'/'+day).get()).val():await COMEBACK.current(db,await posts.readConfig(db,COMEBACK),now);
+  if(!post?.rows?.length)throw new HttpsError('failed-precondition',COMEBACK.empty);
+  try{return {mp4:(await COMEBACK.video(db,post)).toString('base64')};}catch(e){console.error('Comeback video failed',e.message);throw new HttpsError('internal','No se pudo armar el video.');}
+ }
+ if(action==='publish'){
+  const {publishNow,StoryError}=require('./division-publish.cjs');
+  try{await publishNow(db,storyEnv(),now,COMEBACK);}catch(e){if(e instanceof StoryError)throw new HttpsError('failed-precondition',e.message);throw e;}
+  return posts.panelData(db,Date.now(),COMEBACK);
+ }
+ throw new HttpsError('invalid-argument','Acción inválida.');
+});
 exports.divisionPostImage=require('firebase-functions/v2/https').onRequest({region:'us-central1',maxInstances:2,timeoutSeconds:20},(req,res)=>require('./division-publish.cjs').serveImage(db,req,res));
 exports.activityCleanup=onSchedule({schedule:'every day 04:00',timeZone:'America/Montevideo',region:'us-central1',maxInstances:1},async()=>{
  const now=Date.now();
@@ -866,6 +891,7 @@ exports.tournamentPlayer=onCall(tournamentOptions,async request=>{
  }
  await rateLimit(user.uid,10,'tournament');
  if(data.action==='pay'){try{return await tournaments.startPayment(user,{tid:data.tid});}catch(error){throw asHttps(error);}}
+ if(['hold','accept','refuse'].includes(data.action)){try{return await tournaments.seat(user,data.tid,data.action);}catch(error){throw asHttps(error);}}
  if(data.action==='leave'){try{return await tournaments.leave(user,data.tid);}catch(error){throw asHttps(error);}}
  if(data.action==='nudge'){try{return await tournaments.nudge(user,{tid:data.tid,code:data.code});}catch(error){throw asHttps(error);}}
  throw new HttpsError('invalid-argument','Acción inválida.');

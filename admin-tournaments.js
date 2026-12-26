@@ -5,6 +5,7 @@
 import {asList,el,stepper,groupBox,roundBox,currentRound,roundName,liveList,matchCard,planFor,FORMAT_NAMES,formatOf,progress} from './tournament-view.js?v=20261208-mesa1';
 import {basesEditor,SIGNUP_EXAMPLE,OPEN_EXAMPLE} from './admin-bases.js?v=1';
 import {flashBases} from './bases.js?v=1';
+import {durationText} from './cup-tourney.js?v=20261222-rondas';
 const ZONE='America/Montevideo';
 const btn=(text,handler,cls)=>{const b=el('button',text,cls);b.type='button';b.addEventListener('click',handler);return b;};
 const money=n=>'$U '+Number(n||0).toLocaleString('es-UY');
@@ -45,8 +46,8 @@ export function installTournaments({root,call,toast=notice}){
   f.append(el('h2',reopening?'Reabrir torneo':t?'Editar torneo':'Nuevo torneo'));
   // Kind: with sign-up (a bracket) or open (no sign-up: win some in a row). Fixed once created.
   const kinds=el('div','','tv-formats');
-  const kindNow=t?.kind==='open'?'open':t?.kind==='flash'?'flash':t?'signup':'flash';
-  for(const [id,title,text] of [['flash','⚡ Relámpago','Se anotan antes. De la hora de inicio a la de fin tocan «Jugar» y se emparejan entre ellos. Ganada 2 puntos; desde la 3ª seguida, 3. Tabla en vivo.'],['signup','Con inscripción','Los jugadores se anotan antes; a la hora se arman los cruces.'],['open','Abierto (sin inscripción)','A la hora se abre: cada uno abre su mesa o se sienta en una que espera. Campeón el que gane varias seguidas.']]){
+  const kindNow=t?.byRound?'cup':t?.kind==='open'?'open':t?.kind==='flash'?'flash':t?'signup':'cup';
+  for(const [id,title,text] of [['cup','🏆 Eliminación por rondas','Para 8, 16, 32 o 64. Reservan su lugar y aceptan la duración. Cada ronda empieza cuando termina la anterior, y se pueden mirar los partidos.'],['flash','⚡ Relámpago','Se anotan antes. De la hora de inicio a la de fin tocan «Jugar» y se emparejan entre ellos. Ganada 2 puntos; desde la 3ª seguida, 3. Tabla en vivo.'],['signup','Con inscripción','Los jugadores se anotan antes; a la hora se arman los cruces.'],['open','Abierto (sin inscripción)','A la hora se abre: cada uno abre su mesa o se sienta en una que espera. Campeón el que gane varias seguidas.']]){
    const card=el('label','','tv-format');const radio=el('input');radio.type='radio';radio.name='kind';radio.value=id;radio.checked=id===kindNow;radio.disabled=!!t&&id!==kindNow;
    card.append(radio,el('b',title),el('span',text));kinds.append(card);
   }
@@ -57,6 +58,8 @@ export function installTournaments({root,call,toast=notice}){
   const flashEnd=input('closesAt','datetime-local',t?.closesAt?toLocal(t.closesAt):'');
   const flashPoints=select('flashPoints',[[10,'10 puntos'],[20,'20 puntos'],[30,'30 puntos']],t?.kind==='flash'?t.targetPoints:10);
   const flashFields=el('div','','tv-form-row');flashFields.append(field('Termina (Uruguay)',flashEnd,'Desde esa hora no se arman partidas nuevas; las que se están jugando terminan y suman.'),field('Partidas a',flashPoints));
+  const cupSize=select('cupSize',[8,16,32,64].map(n=>[n,n+' jugadores']),t?.byRound?t.size:32),cupPoints=select('cupPoints',[10,20,30,40].map(n=>[n,n+' puntos']),t?.byRound?t.targetPoints:20);
+  const cupFields=el('div','','tv-form-row'),cupLasts=el('p','','tv-note');cupFields.append(field('Para cuántas personas',cupSize),field('Partidas a',cupPoints));
   const dailyOn=el('input');dailyOn.type='checkbox';dailyOn.checked=t?.daily===true;
   const dailyToggle=el('label','','switch');dailyToggle.append(dailyOn,document.createTextNode(' Se repite todos los días a esta hora'));
   const publicOn=el('input');publicOn.type='checkbox';publicOn.checked=t?.public===true;
@@ -81,13 +84,13 @@ export function installTournaments({root,call,toast=notice}){
   const rulesToggle=el('label','','switch');rulesToggle.append(rulesOn,document.createTextNode(' Mostrar el botón «Bases» en el juego'));
   const kindOf=()=>f.querySelector('input[name=kind]:checked')?.value||kindNow;
   const draft=()=>{const v=Object.fromEntries(new FormData(f)),flash=kindOf()==='flash',at=v.startsAt?fromLocal(v.startsAt):0;
-   return {name:v.name,prize:v.prize,price:flash?0:Number(v.price),startsAt:at,closesAt:flash?(v.closesAt?fromLocal(v.closesAt):0):at?at+Number(duration.value)*60000:0,targetPoints:Number(flash?flashPoints.value:v.targetPoints),winsNeeded:Number(winsNeeded.value)};};
+   return {name:v.name,prize:v.prize,price:flash||kindOf()==='cup'?0:Number(v.price),startsAt:at,closesAt:flash?(v.closesAt?fromLocal(v.closesAt):0):at?at+Number(duration.value)*60000:0,targetPoints:Number(flash?flashPoints.value:kindOf()==='cup'?cupPoints.value:v.targetPoints),winsNeeded:Number(winsNeeded.value)};};
   const rules=rulesEditor(t,kindOf,draft),rulesText=rules.area,rulesField=el('div','','bases-field'),rulesHint=el('p','','tv-note');
   rulesField.append(el('span','Bases','tv-label'),rulesHint,rules.node);
   const formatLabel=el('span','Formato','tv-label'),sizeField=field('Cupo (de 4 a 64 jugadores)',size);
   const price=input('price','number',t?.price??0,{min:0,step:1}),priceField=field('Inscripción ($U)',price,'0 = gratis: los jugadores solo tocan «Inscribirme», sin Mercado Pago.');
   f.append(field('Nombre',input('name','text',t?.name,{maxLength:60})),formatLabel,formats,groupFields,
-   sizeField,plan,
+   sizeField,plan,cupFields,cupLasts,
    field('Empieza (Uruguay)',input('startsAt','datetime-local',t?toLocal(t.startsAt):'')),flashFields,openFields,dailyToggle,publicToggle,
    priceField,
    field('Premio (opcional)',Object.assign(input('prize','text',t?.prize,{maxLength:200,placeholder:'Vacío = sin premio. Ej.: vale de $U 2.000'}),{required:false})),
@@ -95,11 +98,12 @@ export function installTournaments({root,call,toast=notice}){
    rulesToggle,rulesField);
   // How it would be played, updated as the fields change.
   function preview(){
-   const v=Object.fromEntries(new FormData(f));const kind=f.querySelector('input[name=kind]:checked')?.value||kindNow,isFlash=kind==='flash',open=kind==='open'||isFlash,groups=!open&&v.format==='groups';
+   const v=Object.fromEntries(new FormData(f));const kind=f.querySelector('input[name=kind]:checked')?.value||kindNow,isFlash=kind==='flash',isCup=kind==='cup',open=kind==='open'||isFlash||isCup,groups=!open&&v.format==='groups';
    for(const n of [formatLabel,formats,sizeField,plan,priceField,publicToggle])n.hidden=open;
+   cupFields.hidden=cupLasts.hidden=!isCup;if(isCup){publicToggle.hidden=false;cupLasts.textContent='A cada persona se le avisa que dura '+durationText({size:Number(cupSize.value),targetPoints:Number(cupPoints.value)})+' antes de aceptar. Hacen falta al menos 2; si no se llena, algunos pasan directo la primera ronda.';}
    openFields.hidden=kind!=='open';size.required=!open;price.required=!open;
    flashFields.hidden=!isFlash;flashEnd.required=isFlash;
-   for(const n of [dailyToggle,rulesToggle,f.querySelector('select[name=targetPoints]')?.closest('label')])if(n)n.hidden=isFlash;
+   for(const n of [dailyToggle,rulesToggle,f.querySelector('select[name=targetPoints]')?.closest('label')])if(n)n.hidden=isFlash||isCup&&!!n.querySelector('select[name=targetPoints]');
    rulesField.hidden=!isFlash&&!rulesOn.checked;rulesText.required=!isFlash&&rulesOn.checked;
    rulesHint.textContent=isFlash?'Si lo dejás vacío se muestran las bases automáticas del relámpago.':'';rulesHint.hidden=!isFlash;rules.paint();
    groupFields.hidden=!groups;
@@ -125,8 +129,9 @@ export function installTournaments({root,call,toast=notice}){
   f.onsubmit=async e=>{e.preventDefault();const v=Object.fromEntries(new FormData(f));
    const kind=f.querySelector('input[name=kind]:checked')?.value||kindNow;
    if(kind==='flash'){if(!await run('save',{tournament:{id:t?.id,kind,rules:rules.value,name:v.name,startsAt:fromLocal(v.startsAt),closesAt:fromLocal(v.closesAt),prize:v.prize,targetPoints:Number(flashPoints.value)}},t?'Torneo guardado.':'Torneo creado. Agregá en «Quiénes lo ven» a las personas que lo pueden ver.'))return;editing=null;render();return;}
-   if(!await run('save',{tournament:{id:t?.id,kind,name:v.name,startsAt:fromLocal(v.startsAt),price:Number(v.price),prize:v.prize,size:Number(v.size),targetPoints:Number(v.targetPoints),rules:rules.value,showRules:rulesOn.checked,
-    format:v.format,groupCount:Number(groupCount.value),qualify:Number(qualify.value),duration:Number(duration.value),winsNeeded:Number(winsNeeded.value),daily:dailyOn.checked,public:publicOn.checked}},reopening?'Torneo reabierto.':t?'Torneo guardado.':'Torneo creado.'))return;editing=null;render();};
+   const isCup=kind==='cup';
+   if(!await run('save',{tournament:{id:t?.id,kind:isCup?'signup':kind,byRound:isCup,name:v.name,startsAt:fromLocal(v.startsAt),price:isCup?0:Number(v.price),prize:v.prize,size:Number(isCup?cupSize.value:v.size),targetPoints:Number(isCup?cupPoints.value:v.targetPoints),rules:rules.value,showRules:rulesOn.checked,
+    format:isCup?'knockout':v.format,groupCount:Number(groupCount.value),qualify:Number(qualify.value),duration:Number(duration.value),winsNeeded:Number(winsNeeded.value),daily:dailyOn.checked,public:publicOn.checked}},reopening?'Torneo reabierto.':t?'Torneo guardado.':'Torneo creado.'))return;editing=null;render();};
   setTimeout(preview,0);
   return f;
  }
@@ -340,7 +345,7 @@ export function installTournaments({root,call,toast=notice}){
   if(editing==='new')root.append(form(null));
   for(const t of data){if(editing===t.id)root.append(form(t));else root.append(card(t));}
   if(!data.length&&editing!=='new')root.append(el('p','No hay torneos. Creá uno con «Nuevo torneo».','note'));
-  root.append(el('p','Solo ven el torneo los usuarios que agregues. Cada uno se inscribe desde el juego: si es gratis, tocando «Inscribirme»; si es pago, pagando con Mercado Pago (el pago aprobado lo marca como inscripto solo). A la hora fijada se sortean los grupos o el cuadro con los inscriptos y se abren las mesas: quien no se sienta en 10 minutos pierde esa partida. En los grupos, cada jugador juega su próxima fecha apenas él y su rival quedan libres. Si hay premio, lo entregás vos al campeón.','note'));
+  root.append(el('p','Solo ven el torneo los usuarios que agregues. Cada uno se inscribe desde el juego: si es gratis, tocando «Inscribirme»; si es pago, pagando con Mercado Pago (el pago aprobado lo marca como inscripto solo). A la hora fijada se sortean los grupos o el cuadro con los inscriptos y se abren las mesas: quien no se sienta en 10 minutos (3 en el de rondas) pierde esa partida. En los grupos, cada jugador juega su próxima fecha apenas él y su rival quedan libres. Si hay premio, lo entregás vos al campeón.','note'));
  }
  return {load};
 }

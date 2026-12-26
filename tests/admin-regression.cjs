@@ -145,6 +145,15 @@ test('Admin table events list created tables and finished games by Uruguay day, 
  assert.deepEqual(e.created.map(x=>x.id),['c','a']);
  assert.deepEqual(e.finished.map(x=>[x.id,x.house,x.day,x.winner]),[['b',true,'2026-10-26','Caro'],['a',false,'2026-10-25','Ana']]);
 });
+test('The tables answer stays far from the 32 MB limit and the panel opens the events it packs',async()=>{
+ const {tableEvents,tableInList,packJson}=require('../functions/admin-service.cjs'),fs=require('node:fs'),path=require('node:path');
+ const now=Date.parse('2026-12-24T12:00:00Z'),day=86400000,matches={};
+ assert.equal(tableInList({finishedAt:now-6*day},now),true);assert.equal(tableInList({createdAt:now-9*day,finishedAt:now-8*day},now),false);assert.equal(tableInList({},now),false);
+ for(let i=0;i<60000;i++){const at=now-i*120000,a='Ñandú'+i%997,b='Jugador'+i%1013;matches['id'+(i*7919%1e9).toString(36)+i]={code:(i*7919).toString(36).toUpperCase().slice(-5),createdAt:at,settledAt:at+400000,status:'settled',winner:'u',matchNumber:1,targetPoints:30,players:{player1:{uid:'u',name:a},player2:{uid:'v',name:b}},session:{room:{scores:{player1:30,player2:i%30}}}};}
+ const events=tableEvents({matches},now),packed=packJson(events);assert.ok(packed.length<8*1048576,String(packed.length));
+ const source=fs.readFileSync(path.join(__dirname,'../admin.js'),'utf8'),from=source.indexOf('async function unpackJson'),code=source.slice(from,source.indexOf('\n}',from)+2);
+ assert.deepEqual(await new Function(code+';return unpackJson;')()(packed),events);
+});
 test('Past wins per person, for the starting levels, leave bots and house players out',()=>{
  const {pastWins,finishedTables}=require('../functions/admin-service.cjs');
  assert.deepEqual(finishedTables({matches:{a:{status:'settled',players:{player1:{uid:'u1'},player2:{uid:'u2'}}},b:{status:'refunded',players:{player1:{uid:'u1'},player2:{uid:'u3'}}},c:{status:'settled',players:{player1:{uid:'u1'},player2:{uid:'house_X'}}},d:{status:'settled',players:{player1:{uid:'u2'},player2:{uid:'bot:player2'},player3:{uid:'u3'}}}}}),{u1:2,u2:2,u3:1});

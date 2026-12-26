@@ -6,15 +6,18 @@
 import * as THREE from 'three';
 import {CSS2DRenderer,CSS2DObject} from 'three/addons/renderers/CSS2DRenderer.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
-import {installDiamondRoom} from './diamond-room.js?v=20261202-diamante1';
+import {installDiamondRoom} from './diamond-room.js?v=20261223-cartas';
 import {installTournamentRoom,drawBoard as drawCruces,TOR,TOR_TABLES,startDate,startClock} from './tournament-room.js?v=20261207-fluido1';
-import {HEIGHTS,U,SEAT_H,MAX_SPEED,lerp,smooth,clamp01,SKINS,HAIRS,SHIRT_COLORS,PANTS,SHOES,customLooks,defaultLook,looks,lookKey,isBot,hashOf,M,G,geo,capsule,dome,ring,part,buildPerson as makePerson,animate,EMOTES} from './people.js?v=20261214-navidad2';
-import {openFittingRoom} from './fitting-room.js?v=20261214-navidad';
+import {HEIGHTS,U,SEAT_H,MAX_SPEED,lerp,smooth,clamp01,SKINS,HAIRS,SHIRT_COLORS,PANTS,SHOES,customLooks,defaultLook,isBot,hashOf,M,G,geo,capsule,dome,ring,part,EMOTES} from './people.js?v=20261223-cartas';
+import {looks,lookKey,buildPerson as makePerson,animate,loadPeople,readyKey} from './munecos.js?v=20261223-cartas';
+import {openFittingRoom} from './fitting-room.js?v=20261223-cartas';
 import {installDecor} from './decor.js?v=20261201-decor1';
-import {installAdWall} from './ad-wall.js?v=20261203-ads1';
+import {installAdWall} from './ad-wall.js?v=20261222-entera';
+import {keepScreenAwake} from '../screen-awake.js?v=20261223';
 import {adViews,adTap} from '../ad-track.js?v=20261215-adstats';
 
 import {firebaseConfig} from '/firebase-config.js?v=20261016-auth-domain';
+keepScreenAwake();
 
 const FIREBASE_VERSION='12.4.0';
 // Inside the apps the page is also served from "localhost" (Capacitor): that is not a local test.
@@ -179,7 +182,7 @@ function stepFondo(now,dt){
   // Idle he looks at whoever comes close, else at the room.
   const me=state.me&&state.walkers.get(state.me.uid),near=me&&Math.hypot(me.dx-b.dx,me.dy-b.dy)<260;
   turnToward(b,near?Math.atan2(me.dx-b.dx,me.dy-b.dy):Math.PI,dt*.6);}
- const v=view('fondo',()=>{const person=buildPerson({skin:'#c98e62',hair:'#3b2a1e',style:'short',face:'bigote'},{waiter:true});
+ const v=view('fondo'+readyKey(),()=>{const person=buildPerson({skin:'#c98e62',hair:'#3b2a1e',style:'short',face:'bigote'},{waiter:true});
   const carried=new THREE.Group();carried.add(box(1.3,.07,.9,wood,0,0,0),box(1.15,.02,.75,felt,0,.045,0));person.root.add(carried);carried.position.set(0,1.62,.55);
   const say=label('bubble');say.o.position.set(0,2.55,0);person.root.add(say.o);return {person,labels:[say],carried,say};});
  v.person.root.position.copy(P(b.dx,b.dy));v.person.root.rotation.y=b.heading||0;v.carried.visible=carrying;
@@ -389,7 +392,7 @@ const torTv=newTv({screen:()=>torRoom.screens.tv,filter:L=>!!L.tournament&&(stat
  waiting:()=>cruces.t?.status==='open'&&cruces.t.startsAt?[startClock(cruces.t.startsAt,Date.now()),startDate(cruces.t.startsAt)]:null});
 const torRoom=installTournamentRoom({scene,boardTexture:cruces.tex,tvTexture:torTv.tex});
 // The ad wall (ad-wall.js): shown only to those who can read adsLive (see start()); it fades like the other walls.
-const adWall=installAdWall({scene});for(const m of adWall.mats){m.transparent=true;wallMats.push(m);}
+const adWall=installAdWall({scene,anisotropy:renderer.capabilities.getMaxAnisotropy()});for(const m of adWall.mats){m.transparent=true;wallMats.push(m);}
 // A card picture for the TV: the same sheets as the game, four cards per file.
 function tvCard(tv,r,suit){
  const group={'♦':0,'♥':3,'♠':6,'♣':9}[suit]??6,i=r-1,file=group+Math.floor(i/4)+1;
@@ -608,18 +611,20 @@ const CARD_W=.36,CARD_L=.54,cardBox=new THREE.BoxGeometry(CARD_W,.012,CARD_L);
 const cardMesh=face=>{const m=new THREE.Mesh(cardBox,[edgeMat,edgeMat,face||backMat,backMat,edgeMat,edgeMat]);m.castShadow=true;return m;};
 const seatDir=(kind,seat)=>{const [dx,dy]=SEATS[kind][seat];const l=Math.hypot(dx,dy);return {x:dx/l,z:dy/l,len:l*U};};
 // Where a seated player's cards are held, and where each of their cards lands on the cloth (by trick).
-const handPos=(kind,seat)=>{const d=seatDir(kind,seat);return new THREE.Vector3(d.x*d.len*.6,TABLE_H+.38,d.z*d.len*.6);};
+const handPos=(kind,seat)=>{const d=seatDir(kind,seat),out=d.len-.5;return new THREE.Vector3(d.x*out,TABLE_H+.27,d.z*out);};
 function tablePos(kind,seat,trick){const d=seatDir(kind,seat),out=kind==='2v2'?.42:.36,side=(trick-1)*.4;return new THREE.Vector3(d.x*out-d.z*side,TABLE_H+.07+trick*.004,d.z*out+d.x*side);}
 const DECK=kind=>new THREE.Vector3(kind==='2v2'?-.95:-.8,TABLE_H+.07,kind==='2v2'?.95:0);
-// A fan of cards held in front of the chest: the backs show to everyone else.
+// A fan of cards between the two hands (GRIP in people.js), low and away from the face: the backs show to everyone else.
+const HELD=.43,HANDS={y:1.185,z:.48},HIPS_Y=SEAT_H+.1;
 function fanFor(person){
- const fan=new THREE.Group();fan.position.set(0,1.3,.42);person.root.add(fan);
- for(let i=0;i<3;i++){const c=cardMesh();c.rotation.order='YXZ';c.rotation.x=-1.15;c.rotation.y=(i-1)*.28;c.position.set((i-1)*.1,0,(1-Math.abs(i-1))*.02);fan.add(c);}
+ const fan=new THREE.Group(),h=person.height||1;fan.position.set(0,HIPS_Y+(HANDS.y-HIPS_Y)*Math.max(.97,h),HANDS.z*h);fan.rotation.x=Math.PI/2+.62;fan.scale.setScalar(HELD);person.root.add(fan);
+ // Each card turns around its lower edge, where the fingers are.
+ for(let i=0;i<3;i++){const c=cardMesh(),turn=(1-i)*.3,up=CARD_L*.42;c.rotation.y=turn;c.position.set(-Math.sin(turn)*up,(i-1)*.016,-Math.cos(turn)*up);fan.add(c);}
  return fan;
 }
 // A card flying: an arc from where it is to where it goes, turning on the way.
 function fly(c,now){const k=Math.min(1,(now-c.start)/c.dur),e=1-Math.pow(1-k,3);
- c.mesh.position.lerpVectors(c.from,c.to,e);c.mesh.position.y+=Math.sin(Math.PI*k)*c.arc;c.mesh.rotation.y=lerp(c.rot0,c.rot1,e);return k>=1;}
+ c.mesh.position.lerpVectors(c.from,c.to,e);c.mesh.position.y+=Math.sin(Math.PI*k)*c.arc;c.mesh.rotation.y=lerp(c.rot0,c.rot1,e);if(c.size0)c.mesh.scale.setScalar(lerp(c.size0,c.size1,e));return k>=1;}
 function liveCards(v,slot,L,now){
  const kind=slot.kind,a=v.play??={hand:null,cards:new Map(),leaving:[],dealt:null,deal:null,deck:null,muestra:null};
  const seats=Object.keys(L.players).filter(seat=>SEATS[kind][seat]),played=L.played||[];
@@ -628,7 +633,7 @@ function liveCards(v,slot,L,now){
  // A new hand: the cards on the table go back to the deck and the dealer deals three to each.
  if(a.hand!==L.hand){
   const first=a.hand===null;a.hand=L.hand;a.gone=new Set();
-  for(const c of a.cards.values()){c.from=c.mesh.position.clone();c.to=DECK(kind);c.start=now;c.dur=350;c.arc=.2;c.rot0=c.mesh.rotation.y;c.rot1=Math.PI/2;a.leaving.push(c);}
+  for(const c of a.cards.values()){c.from=c.mesh.position.clone();c.to=DECK(kind);c.start=now;c.dur=350;c.arc=.2;c.rot0=c.mesh.rotation.y;c.rot1=Math.PI/2;c.size0=c.mesh.scale.x;c.size1=1;a.leaving.push(c);}
   a.cards=new Map();
   if(!first&&!played.length&&L.dealer&&seats.includes(L.dealer)){
    const order=[],start=seats.indexOf(L.dealer);for(let r=0;r<3;r++)for(let i=1;i<=seats.length;i++)order.push(seats[(start+i)%seats.length]);
@@ -641,7 +646,7 @@ function liveCards(v,slot,L,now){
  if(a.deal){
   const d=a.deal;
   while(d.launched<d.order.length&&now>=d.start+d.launched*170){const to=d.order[d.launched++],mesh=cardMesh();v.group.add(mesh);
-   d.flying.push({mesh,seat:to,from:handPos(kind,L.dealer),to:handPos(kind,to),start:now,dur:380,arc:.35,rot0:0,rot1:Math.PI*2});}
+   d.flying.push({mesh,seat:to,from:handPos(kind,L.dealer),to:handPos(kind,to),start:now,dur:380,arc:.35,rot0:0,rot1:Math.PI*2,size0:1,size1:HELD});}
   d.flying=d.flying.filter(c=>{if(!fly(c,now))return true;v.group.remove(c.mesh);a.dealt[c.seat]++;return false;});
   if(d.launched>=d.order.length&&!d.flying.length){a.deal=null;a.dealt=null;}
  }
@@ -659,22 +664,22 @@ function liveCards(v,slot,L,now){
   if(!a.seenOnce&&item.t<lastTrick){a.gone.add(key);continue;}
   const mesh=cardMesh(faceMat(item.r,item.s));v.group.add(mesh);
   const d=seatDir(kind,item.p),rot=Math.atan2(d.x,d.z)+((hashOf(key)%7)-3)*.05,animated=!!a.seenOnce;
-  const c={mesh,trick:item.t,from:handPos(kind,item.p),to:tablePos(kind,item.p,item.t),start:now,dur:animated?420:0,arc:.45,rot0:rot+1.2,rot1:rot};
+  const c={mesh,trick:item.t,from:handPos(kind,item.p),to:tablePos(kind,item.p,item.t),start:now,dur:animated?420:0,arc:.35,rot0:rot+1.2,rot1:rot,size0:HELD,size1:1};
   a.cards.set(key,c);if(animated){const thrower=sitterAt(slot,item.p);if(thrower)thrower.person.gesture={kind:'throw',start:now-80,dur:520};}
  }
  a.seenOnce=true;
- for(const c of a.cards.values())if(!c.done&&(c.dur===0||fly(c,now))){c.mesh.position.copy(c.to);c.mesh.rotation.y=c.rot1;c.done=true;}
+ for(const c of a.cards.values())if(!c.done&&(c.dur===0||fly(c,now))){c.mesh.position.copy(c.to);c.mesh.rotation.y=c.rot1;c.mesh.scale.setScalar(1);c.done=true;}
  // A trick over (all its cards down, or a later one started): a moment to see it, then to the deck.
  for(const [key,c] of [...a.cards]){
   if(!c.done||!trickDone(c.trick)){c.doneAt=null;continue;}
   c.doneAt??=now;if(now-c.doneAt<1400)continue;
-  Object.assign(c,{from:c.mesh.position.clone(),to:DECK(kind),start:now,dur:350,arc:.2,rot0:c.mesh.rotation.y,rot1:Math.PI/2});
+  Object.assign(c,{from:c.mesh.position.clone(),to:DECK(kind),start:now,dur:350,arc:.2,rot0:c.mesh.rotation.y,rot1:Math.PI/2,size0:0});
   a.leaving.push(c);a.cards.delete(key);a.gone.add(key);
  }
  // Cards in each hand: three, less the ones played; while dealing, the ones already received.
  for(const seat of seats){const s2=sitterAt(slot,seat);if(!s2)continue;if(!s2.fan){s2.fan=fanFor(s2.person);s2.fanSlot=slot.id;}
   const held=a.dealt?a.dealt[seat]:Math.max(0,3-played.filter(c=>c.p===seat).length);
-  s2.fan.children.forEach((c,i)=>{c.visible=i<held;});s2.fan.visible=!L.finished;}
+  s2.fan.children.forEach((c,i)=>{c.visible=i<held;});s2.fan.visible=!L.finished&&(s2.person.hold??1)>.5;}
 }
 function clearLiveCards(v){const a=v.play;if(!a)return;for(const c of [...a.cards.values(),...a.leaving])v.group.remove(c.mesh);if(a.deck)v.group.remove(a.deck);if(a.muestra)v.group.remove(a.muestra);
  for(const a2 of actors.values())if(a2.fan&&a2.fanSlot===v.slotId){a2.person.root.remove(a2.fan);a2.fan=null;}v.play=null;}
@@ -870,7 +875,7 @@ function stepActor(a,now,dt){
  const sitAt=a.seatSpot&&a.sit>0?a.seatSpot:null,k=clamp01(a.sit*1.6);
  const x=sitAt?lerp(sitAt.side.x,sitAt.x,k):a.dx,y=sitAt?lerp(sitAt.side.y,sitAt.y,k):a.dy;
  a.person.root.position.copy(P(x,y));a.person.root.rotation.y=a.heading;
- animate(a.person,{speed:Math.hypot(a.vx,a.vy),accel:a.accel||0,turn:a.turnRate||0,sit:a.sit,playing:a.phase==='seated'&&!!goal?.playing,handsDown:!!(sitAt&&sitAt.y<260&&Math.cos(sitAt.face||0)>.5),dt,now});
+ animate(a.person,{speed:Math.hypot(a.vx,a.vy),accel:a.accel||0,turn:a.turnRate||0,sit:a.sit,playing:a.phase==='seated'&&!!goal?.playing,handsDown:!!sitAt,dt,now});
  const len=a.name.length>14?a.name.slice(0,13)+'…':a.name;
  a.tag.o.position.set(x*U,2.45-smooth(clamp01(a.sit))*.4,y*U);a.tag.set(len,avatarOf(a.uid,a.name),a.uid===state.me?.uid);
  a.tag.el.style.visibility=a.goal?.slot&&!nearTable(a.goal.slot)?'hidden':'';
@@ -908,7 +913,7 @@ function drawWalkers(now,dt){
 }
 function drawMozo(now,dt){
  const m=stepMozo(now,dt);if(!m)return;const b=m.b;
- const v=view('mozo',()=>{const person=buildPerson({skin:'#e0ac7f',hair:'#1f1a17',style:'short',beard:true},{waiter:true});
+ const v=view('mozo'+readyKey(),()=>{const person=buildPerson({skin:'#e0ac7f',hair:'#1f1a17',style:'short',beard:true},{waiter:true});
   const carried=new THREE.Group();carried.add(box(1.3,.07,.9,wood,0,0,0),box(1.15,.02,.75,felt,0,.045,0));person.root.add(carried);carried.position.set(0,1.62,.55);
   const cup=new THREE.Group();cup.add(box(.5,.03,.36,M('#c9c9c9',{metalness:.5,roughness:.3}),0,0,0),itemMesh('cafe'));cup.children[1].position.y=.02;person.root.add(cup);cup.position.set(.3,1.32,.42);
   return {person,labels:[],carried,cup};});
@@ -1156,7 +1161,7 @@ function clampTarget(){const b=worldBottom();cam.target.x=Math.min(WORLD.w*U,Mat
 // The whole floor can be walked, to the back of the room, with tables or without.
 function worldBottom(){return WORLD.h;}
 const clock=new THREE.Clock();
-if(LOCAL)Object.assign(globalThis,{barFrame:t=>frame(t),barDemo:()=>({lastWalkerPos,customLooks,actors,held,renderer,openPerson}),barState:state,barTv:tv,barLobby:m=>onLobby(m),barEvent:m=>onBar(m),barPerf:()=>perf,barWalk:(x,y)=>walkTo(x,y),barSofa:j=>sitOnSofa(j),barDia:()=>diaRoom,barTor:()=>({room:torRoom,cruces,torTv,setT:t=>{cruces.t=t;cruces.drawn='';}}),bar3d:{cam,views,scene,camera,THREE,stick,sitOn,sitOnStool:i=>sitOnStool(i),actors,get sitting(){return sitting;}}});
+if(LOCAL)Object.assign(globalThis,{barFrame:t=>frame(t),barDemo:()=>({lastWalkerPos,customLooks,actors,held,renderer,openPerson}),barState:state,barTv:tv,barAds:adWall,barLobby:m=>onLobby(m),barEvent:m=>onBar(m),barPerf:()=>perf,barWalk:(x,y)=>walkTo(x,y),barSofa:j=>sitOnSofa(j),barDia:()=>diaRoom,barTor:()=>({room:torRoom,cruces,torTv,setT:t=>{cruces.t=t;cruces.drawn='';}}),bar3d:{cam,views,scene,camera,THREE,stick,sitOn,sitOnStool:i=>sitOnStool(i),actors,get sitting(){return sitting;}}});
 function frame(now){
  const raw=clock.getDelta(),dt=Math.min(LOCAL&&globalThis.barDtCap||.05,raw);adaptQuality(raw,now);
  for(const w of state.walkers.values())w.uid===state.me?.uid?moveMe(w,dt):moveOther(w,dt);
@@ -1535,7 +1540,7 @@ function stepBarman(now,dt){
   else{stay();if(now>=j.until){deliver(j);barman.job=null;barman.idleAt=now;}}}
  else if(now-barman.idleAt>9000){if(go(BARMAN_HOME))stay();}
  else stay();
- const v=view('barman',()=>{const person=buildPerson({skin:'#a8704a',hair:'#1f1a17',style:'curly',face:''},{waiter:true});
+ const v=view('barman'+readyKey(),()=>{const person=buildPerson({skin:'#a8704a',hair:'#1f1a17',style:'curly',face:''},{waiter:true});
   const carried=new THREE.Group();carried.add(box(1.3,.07,.9,wood,0,0,0),box(1.15,.02,.75,felt,0,.045,0));person.root.add(carried);carried.position.set(0,1.62,.55);return {person,labels:[],carried};});
  if(gesture)v.person.gesture=gesture;
  v.person.root.position.copy(P(b.dx,b.dy));v.person.root.rotation.y=b.heading||0;v.carried.visible=carrying;
@@ -1661,7 +1666,7 @@ function openLookEditor(){
  const uid=state.me?.uid;if(!uid||state.fitting)return;
  closeSheet();state.fitting=true;
  openFittingRoom({look:{...defaultLook(uid),...(customLooks.get(uid)||{})},title:'Tu muñeco',tab:lookTab,
-  onSave:(look,tab)=>{lookTab=tab;state.fitting=false;customLooks.set(uid,look);bar?.send({t:'look',look});toast('¡Listo! Así te ven todos en el bar.');},
+  onSave:(look,tab)=>{lookTab=tab;state.fitting=false;customLooks.set(uid,look);bar?.send({t:'look',v:2,look});toast('¡Listo! Así te ven todos en el bar.');},
   onClose:tab=>{lookTab=tab;state.fitting=false;}});
 }
 $('me-look').onclick=e=>{e.stopPropagation();openLookEditor();};
@@ -1693,19 +1698,24 @@ function renderNet(now){
 const perf={avg:16,level:0,since:0};
 // Looking up at the TV or the board (the eyes lifted, see lookDrag) the room is drawn sharp, whatever the level:
 // there is little to draw there, and blurry text is unreadable. Frame times are not measured meanwhile.
-const SHARP_LIFT=1.2;let sharp=false;
+// The same while a business's picture is in view. If the phone cannot keep up with that (adLimit), a bit fewer pixels.
+const SHARP_LIFT=1.2;let sharp=false,sharpAd=false,adLimit=false,adAvg=16,adSince=0;
 function sharpView(){
- const want=cam.lift>=SHARP_LIFT&&!state.watching&&!state.editingLook;if(want===sharp)return;
+ const free=!state.watching&&!state.editingLook,lifted=free&&cam.lift>=SHARP_LIFT,ad=free&&!lifted&&adWall.readable(camera,H),want=lifted||ad;
+ if(ad!==sharpAd){sharpAd=ad;adAvg=16;adSince=performance.now();if(want===sharp&&adLimit)applyQuality();}
+ if(want===sharp)return;
  sharp=want;applyQuality();
 }
 function adaptQuality(raw,now){
- if(MANUAL||document.hidden||raw>=.2||raw<=0||sharp)return;perf.avg+=(raw*1000-perf.avg)*.05;
+ if(MANUAL||document.hidden||raw>=.2||raw<=0)return;
+ if(sharpAd&&!adLimit){adAvg+=(raw*1000-adAvg)*.05;if(adAvg>40&&now-adSince>3000){adLimit=true;applyQuality();}}
+ if(sharp)return;perf.avg+=(raw*1000-perf.avg)*.05;
  if(now-perf.since<4000)return;
  if(perf.avg>26&&perf.level<2){perf.level++;perf.since=now;applyQuality();}
  else if(perf.avg<13&&perf.level>0&&now-perf.since>20000){perf.level--;perf.since=now;applyQuality();}
 }
 function applyQuality(){
- renderer.setPixelRatio(sharp?Math.min(devicePixelRatio||1,PHONE?2.5:2):perf.level>=1?1:Math.min(devicePixelRatio||1,PHONE?1.5:2));resize();
+ renderer.setPixelRatio(sharp?Math.min(devicePixelRatio||1,sharpAd&&adLimit?1.75:PHONE?2.5:2):perf.level>=1?1:Math.min(devicePixelRatio||1,PHONE?1.5:2));resize();
  const shadows=perf.level<2;
  if(renderer.shadowMap.enabled!==shadows){renderer.shadowMap.enabled=shadows;sun.castShadow=shadows;
   scene.traverse(o=>{if(o.material)for(const m of [].concat(o.material))m.needsUpdate=true;});}
@@ -1918,7 +1928,7 @@ let decor=null;
 if(LOCAL)globalThis.barLook=(x,y,dist)=>{state.follow=false;state.watchCam={x,y};if(dist)cam.dist=dist;};
 function openDecor(){if(!decor)decor=installDecor({scene,staff:()=>[...staffPeople].filter(p=>p.root.parent),stoolTaken:i=>stoolByWalker(i)||[...stoolOf.values()].includes(i),tables:()=>state.slots.filter(s=>!s.leaving).map(s=>({x:s.x,y:s.y})),center:()=>cam.target});}
 async function start(){
- let token;
+ let token;const people=loadPeople();
  // Local: ?decor=all or ?decor=navidad,gato to see them without the database.
  if(DEV_NAME){openDecor();const want=new URLSearchParams(location.search).get('decor');if(want)decor.apply(want==='all'?['navidad','findeano','carnaval','nostalgia','uruguay','pizarra','lluvia','gato','vitrina','confeti','globos']:want.split(','));}
  if(DEV_NAME)token=async()=>'dev:'+DEV_NAME;
@@ -1946,6 +1956,8 @@ async function start(){
   fb.onValue(fb.ref(fb.db,'adsBarLive'),s=>{adWall.group.visible=true;const v=s.val(),now=Date.now();adWall.set(v);adViews(['bar1','bar2','bar3'].map(slot=>wallAdId(slot,v?.[slot]&&Number(v[slot].until)>now?v[slot]:null)));},()=>{adWall.group.visible=false;});
   openDecor();fb.onValue(fb.ref(fb.db,'barDecor'),s=>{const v=s.val()||{};decor.apply(Object.keys(v).filter(k=>v[k]===true));},()=>{});
  }
+ // The people's files, for up to 12 seconds; if they take longer they are swapped in when they arrive.
+ await Promise.race([people,new Promise(r=>setTimeout(r,12000))]);
  let blocked=false,gotTables=false;
  const refused=m=>{blocked=true;showStatus(m?.code==='bar-closed'?'El bar todavía no está abierto. Por ahora es solo para algunos jugadores.':(m?.error||'No se pudo entrar al bar.'),[['Volver al juego',null,'/']]);};
  const openLobby=()=>new Channel('/lobby',token,{bar:true},m=>{if(m.t==='bar-layout')gotTables=true;onLobby(m);},(status,data)=>{

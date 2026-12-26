@@ -59,7 +59,13 @@ function lastPlayed(ledger){
  for(const m of Object.values(ledger?.matches||{})){if(m?.status!=='settled')continue;const at=Number(m.settledAt)||0;for(const p of Object.values(m.players||{}))if(person(p?.uid)&&at>(last[p.uid]||0))last[p.uid]=at;}
  return last;
 }
-module.exports={pastWins,finishedTables,lastPlayed,tableEvents,requireAdmin,adminLedgerChange,validKey};
+// An answer of the panel may weigh 32 MB at most, and the games of all time no longer fit (24/12/2026).
+// The list of tables only shows the last days, and the 90 days of events travel compressed
+// (admin.js opens them).
+const TABLE_LIST_DAYS=7;
+const tableInList=(entry,now)=>(Number(entry.finishedAt||entry.createdAt)||0)>=now-TABLE_LIST_DAYS*86400000-3600000;
+const packJson=value=>require('node:zlib').gzipSync(JSON.stringify(value)).toString('base64');
+module.exports={tableInList,packJson,pastWins,finishedTables,lastPlayed,tableEvents,requireAdmin,adminLedgerChange,validKey};
 
 function legacyTableActive(room,now){
  if(!room||room.managedCredits||room.closedAt||!['waiting','drawing','started','revealing','timed-out'].includes(room.status))return false;
@@ -141,8 +147,8 @@ module.exports.prepareUserDeletion=prepareUserDeletion;
 module.exports.finishUserDeletion=finishUserDeletion;
 
 // Levels as the game counts them (points in tenths): 3 points a level up to 5, 5 up to 10,
-// 8 up to 20 and 12 from 21 on; kept in step with levels.js.
-const pointsForLevel=level=>level<=5?30:level<=10?50:level<=20?80:120;
+// 8 up to 20, 12 up to 37 and more from 38 on; kept in step with levels.js.
+const pointsForLevel=level=>level<=5?30:level<=10?50:level<=20?80:level<=37?120:level<=39?200:level<=49?300:level<=74?500:950;
 function levelOfPoints(tenths){let level=1,left=tenths;while(left>=pointsForLevel(level)){left-=pointsForLevel(level);level++;}return level;}
 const describePoints=tenths=>'Nivel '+levelOfPoints(tenths)+' · '+(tenths/10).toLocaleString('es-UY',{maximumFractionDigits:1})+' puntos';
 // An administrator sets a player's total points (and so the level), with the reason on record.

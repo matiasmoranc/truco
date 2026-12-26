@@ -3,6 +3,7 @@ const fs=require('node:fs'),path=require('node:path');
 const MAIN_ACTIVITY=`package com.matiasmoranc.truco;
 
 import android.os.Bundle;
+import android.view.WindowManager;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
@@ -10,6 +11,8 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(TrucoAudioPlugin.class);
         super.onCreate(savedInstanceState);
+        // The screen stays on while the game is in front, as on the web (screen-awake.js).
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     }
 }
 `;
@@ -99,14 +102,15 @@ function prepareAndroidRelease(root,env=process.env){
  if(!source.includes('com.matiasmoranc.truco'))throw new Error('El proyecto Android tiene otro identificador.');
  const marker="apply from: 'truco-release.gradle'";
  if(!source.includes(marker))source+='\n'+marker+'\n';
- const config=`// Generated without embedding signing secrets.\nandroid {\n    defaultConfig {\n        versionCode Integer.parseInt(System.getenv('ANDROID_VERSION_CODE'))\n        versionName '1.0.24'\n    }\n    signingConfigs {\n        release {\n            storeFile file(System.getenv('CM_KEYSTORE_PATH'))\n            storePassword System.getenv('CM_KEYSTORE_PASSWORD')\n            keyAlias System.getenv('CM_KEY_ALIAS')\n            keyPassword System.getenv('CM_KEY_PASSWORD')\n        }\n    }\n    buildTypes {\n        release {\n            signingConfig signingConfigs.release\n        }\n    }\n}\nif (rootProject.ext.targetSdkVersion < 36 || rootProject.ext.compileSdkVersion < 36) {\n    throw new GradleException('Google Play requiere target/compile SDK 36 o superior para esta version.')\n}\n`;
- // Voice calls at a table: the microphone (the WebView asks for it only when a call starts).
+ const config=`// Generated without embedding signing secrets.\nandroid {\n    defaultConfig {\n        versionCode Integer.parseInt(System.getenv('ANDROID_VERSION_CODE'))\n        versionName '1.0.25'\n    }\n    signingConfigs {\n        release {\n            storeFile file(System.getenv('CM_KEYSTORE_PATH'))\n            storePassword System.getenv('CM_KEYSTORE_PASSWORD')\n            keyAlias System.getenv('CM_KEY_ALIAS')\n            keyPassword System.getenv('CM_KEY_PASSWORD')\n        }\n    }\n    buildTypes {\n        release {\n            signingConfig signingConfigs.release\n        }\n    }\n}\nif (rootProject.ext.targetSdkVersion < 36 || rootProject.ext.compileSdkVersion < 36) {\n    throw new GradleException('Google Play requiere target/compile SDK 36 o superior para esta version.')\n}\n`;
+ // Voice calls at a table: the microphone (the WebView asks for it only when a call starts). The match photo: the
+ // game's own camera, asked for only when taking one.
  const manifest=path.join(app,'src/main/AndroidManifest.xml');
  if(fs.existsSync(manifest)){
   let xml=fs.readFileSync(manifest,'utf8');
-  for(const name of ['android.permission.RECORD_AUDIO','android.permission.MODIFY_AUDIO_SETTINGS'])if(!xml.includes('"'+name+'"'))xml=xml.replace(/\s*<\/manifest>/,'\n    <uses-permission android:name="'+name+'" />\n</manifest>');
-  // The microphone is optional: phones and tablets without one can still install the app.
-  if(!xml.includes('android.hardware.microphone'))xml=xml.replace(/\s*<\/manifest>/,'\n    <uses-feature android:name="android.hardware.microphone" android:required="false" />\n</manifest>');
+  for(const name of ['android.permission.RECORD_AUDIO','android.permission.MODIFY_AUDIO_SETTINGS','android.permission.CAMERA'])if(!xml.includes('"'+name+'"'))xml=xml.replace(/\s*<\/manifest>/,'\n    <uses-permission android:name="'+name+'" />\n</manifest>');
+  // Microphone and camera are optional: phones and tablets without them can still install the app.
+  for(const name of ['android.hardware.microphone','android.hardware.camera','android.hardware.camera.autofocus'])if(!xml.includes('"'+name+'"'))xml=xml.replace(/\s*<\/manifest>/,'\n    <uses-feature android:name="'+name+'" android:required="false" />\n</manifest>');
   fs.writeFileSync(manifest,xml);
  }
  // Voice calls: Android sends WebRTC audio to the earpiece, like a phone call. MainActivity registers a plugin that lets

@@ -374,11 +374,13 @@ export class TableRoom extends DurableObject{
   if(levels.some(level=>level<DIVISION_LEVEL))return;
   // Today's rules, for a season that starts with this game (one retry: a failed read must not lose the game).
   const read=()=>this.db.get('divisionRules'),rules=cleanRules(await read().catch(read).catch(error=>{console.error('division rules',error);return null;}));
+  // And what each one chose: always 10 games, or only the needed ones.
+  const plans={};for(const {uid} of people){const plan=()=>this.db.get('divisionPlan/'+uid);plans[uid]=await plan().catch(plan).catch(error=>{console.error('division plan',error);return null;});}
   const first=await this.db.transaction('divisionAwards/'+m.id,current=>current?undefined:{at:Date.now(),code:this.code});
   if(!first.committed)return;
   const now=Date.now();
   // Each one against the other: after 2 games with that person in this divisional, the game does not count for them.
-  for(const {uid,won} of people){const rival=people.find(p=>p.uid!==uid).uid;await this.db.transaction('divisions/'+uid,current=>applyResult(current,won,now,rival,rules));}
+  for(const {uid,won} of people){const rival=people.find(p=>p.uid!==uid).uid;await this.db.transaction('divisions/'+uid,current=>applyResult(current,won,now,rival,rules,plans[uid]));}
  }
  async arm(){
   let at=this.engine.nextDeadline();

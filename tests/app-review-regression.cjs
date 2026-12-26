@@ -9,7 +9,7 @@ function setup(){
  const native={isNative:true,requestReview:async()=>{asked.push(clock);}};
  return {storage,native,asked,now:()=>clock,tick:ms=>{clock+=ms;}};
 }
-test('Asks for a rating on the result screen after 5 games on 5 days, on the next win, then not for 60 days',async()=>{
+test('Asks for a rating on the result screen after 5 games on 5 days, on the next win, then not for 30 days',async()=>{
  const {installAppReview}=await load;const s=setup();
  const review=installAppReview({native:s.native,storage:s.storage,now:s.now,wait:async()=>{}});
  let n=0;const game=won=>review.record('g'+(++n),won);
@@ -20,9 +20,9 @@ test('Asks for a rating on the result screen after 5 games on 5 days, on the nex
  await new Promise(r=>setImmediate(r));assert.equal(s.asked.length,1);
  // The same game seen again does not count.
  assert.equal(review.record('g'+n,true),false);
- // Not again within 60 days, even with more wins.
- s.tick(30*DAY);assert.equal(game(true),false);assert.equal(game(true),false);
- s.tick(31*DAY);assert.equal(game(false),false);assert.equal(game(true),true);await new Promise(r=>setImmediate(r));assert.equal(s.asked.length,2);
+ // Not again within 30 days, even with more wins.
+ s.tick(29*DAY);assert.equal(game(true),false);assert.equal(game(true),false);
+ s.tick(1*DAY);assert.equal(game(false),false);assert.equal(game(true),true);await new Promise(r=>setImmediate(r));assert.equal(s.asked.length,2);
 });
 test('The web never asks',async()=>{
  const {installAppReview}=await load;const s=setup();

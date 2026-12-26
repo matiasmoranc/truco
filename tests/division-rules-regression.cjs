@@ -45,10 +45,11 @@ test('Rules: the next season takes the new ones with its first game, and keeps t
 });
 test('Rules: fixing a season from the panel counts the same as a real game, with new rules too',async()=>{
  const D=await load();
- for(let div=1;div<=10;div++)for(let n=1;n<256;n++){
-  const games=n.toString(2).slice(1).replace(/0/g,'l').replace(/1/g,'w'),raw={div,games,season:3,best:div,cups:{},rivals:{x:1},need:NEW[div]};
+ for(let div=1;div<=10;div++)for(let n=1;n<1024;n++){
+  for(const full of [false,true]){
+  const games=n.toString(2).slice(1).replace(/0/g,'l').replace(/1/g,'w'),raw={div,games,season:3,best:div,cups:{},rivals:{x:1},need:NEW[div],...(full?{full}:{})};
   if(D.divisionState(raw,NEW).games!==games)continue;
-  for(const won of [true,false]){const mine=A.editDivision(raw,{op:won?'win':'loss',expected:games,now:5000,rules:NEW});if(mine.event?.admin)delete mine.event.admin;assert.deepEqual(mine,D.applyResult(raw,won,5000,null,NEW));}
+  for(const won of [true,false]){const mine=A.editDivision(raw,{op:won?'win':'loss',expected:games,now:5000,rules:NEW});if(mine.event?.admin)delete mine.event.admin;assert.deepEqual(mine,D.applyResult(raw,won,5000,null,NEW));}}
  }
 });
 test('Rules: the Instagram image says what each season really needs',()=>{
@@ -58,6 +59,6 @@ test('Rules: the Instagram image says what each season really needs',()=>{
 test('Rules: only the server writes them, players read them, and the table server uses them',()=>{
  const rules=JSON.parse(read('firebase.database.rules.json')).rules;
  assert.deepEqual(rules.divisionRules,{'.read':'auth != null','.write':false});assert.deepEqual(rules.divisionRulesLog,{'.read':false,'.write':false});
- const room=read('cloudflare/src/table-room.js');assert.match(room,/db\.get\('divisionRules'\)/);assert.match(room,/applyResult\(current,won,now,rival,rules\)/);
+ const room=read('cloudflare/src/table-room.js');assert.match(room,/db\.get\('divisionRules'\)/);assert.match(room,/applyResult\(current,won,now,rival,rules,plans\[uid\]\)/);
  assert.match(read('functions/index.cjs'),/action==='division-rules'/);assert.match(read('admin-divisions.js'),/action:'division-rules'/);assert.match(read('divisions-ui.js'),/'divisionRules'/);
 });

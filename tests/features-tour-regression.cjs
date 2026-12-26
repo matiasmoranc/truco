@@ -23,3 +23,12 @@ test('"Funcionalidades" shows after two games of the day, once a day, until its 
  day='2026-12-06';tour.recordGame('e');tour.recordGame('f');
  assert.equal(tour.shouldShow(),false,'after reaching the last video it never shows again');
 });
+
+test('"Funcionalidades" closed before the end shows 3 times at most, counting the one from before the times were kept',async()=>{
+ const {featureTour}=await load();
+ for(const [before,left] of [[null,3],[{shownDay:'2026-12-01'},2]]){
+  let day='',shows=0;const storage=memory(),tour=featureTour(storage,()=>day);if(before)storage.setItem('truco-features-tour',JSON.stringify(before));
+  for(let i=5;i<15;i++){day='2026-12-'+String(i).padStart(2,'0');tour.recordGame('a'+i);tour.recordGame('b'+i);if(tour.shouldShow()){shows++;tour.markShown();}}
+  assert.equal(shows,left);
+ }
+});

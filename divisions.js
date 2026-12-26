@@ -4,11 +4,16 @@
 // and once the wins to stay can no longer be reached the player goes down right then.
 // It also ends once nothing is left to play for: the player already stays and can no longer
 // go up (or be champion). While any of that can still happen, the season goes on.
-// In Divisional 1, 9 wins make a champion: a cup, and a new season in Divisional 1.
+// From Divisional FULL_FROM to 1 the 10 games are always played: up, down or champion only comes with the last one.
+// FULL_FROM is 0 (nobody, unless they choose it) until the apps with 1.0.25 are out: the ones before show a decided season
+// of 10 games as empty. Then it goes back to 5, here and in functions/division-admin.cjs.
+// Each player may choose otherwise for every divisional (divisionPlan/{uid}): 'full', always the 10 games, or 'short', only
+// the needed ones. A season says so (full, written with its first game) and ends the way it began.
+// In Divisional 1, reaching the wins makes a champion: a cup, and a new season in Divisional 1.
 // Divisionales open at level 6: only games where both people are level 6 or more count, and only they see it.
 // Against the same person only the first RIVAL_GAMES games count in each divisional (rematches or not);
 // the count starts again when the player changes divisional.
-export const SEASON_GAMES=10,FIRST_DIVISION=10,DIVISION_LEVEL=6,RIVAL_GAMES=2;
+export const SEASON_GAMES=10,FIRST_DIVISION=10,DIVISION_LEVEL=6,RIVAL_GAMES=2,FULL_FROM=0;
 // [wins to stay, wins to go up] per divisional (Divisional 10 cannot go down; in 1, "up" is champion).
 // These are the rules from before the administrator could change them: DO NOT edit them. Changes are made in the panel
 // (Divisionales → Cambiar reglas) and live in the database (divisionRules). A season keeps the rules it began with
@@ -22,18 +27,21 @@ const validNeed=(div,n)=>!!n&&typeof n==='object'&&Number.isInteger(n[0])&&Numbe
 export function cleanRules(raw){
  return Object.fromEntries(Array.from({length:FIRST_DIVISION},(_,i)=>i+1).map(d=>[d,validNeed(d,raw?.['d'+d])?[raw['d'+d][0],raw['d'+d][1]]:[...DIVISIONS[d]]]));
 }
+// Whether a season that starts now in this divisional plays its 10 games.
+export const playsAll=(div,plan)=>plan==='full'||plan!=='short'&&div<=FULL_FROM;
 // The stored record, with defaults: div, games ('w'/'l' of this season), cups ({at: {at,wins}}), best,
 // rivals ({uid: games counted against that person in this divisional}), need ([stay,up] of this season: the ones it
 // began with, or today's rules when it has no games yet).
-export function divisionState(raw,rules=DIVISIONS){
+export function divisionState(raw,rules=DIVISIONS,plan=null){
  const r=raw&&typeof raw==='object'?raw:{};
  const games=typeof r.games==='string'?r.games.replace(/[^wl]/g,'').slice(0,SEASON_GAMES):'';
  const div=clampDiv(r.div);
  const rivals=r.rivals&&typeof r.rivals==='object'?r.rivals:{};
  // A season saved before the early close that has nothing left to play for already starts the next one.
  const own=validNeed(div,r.need)?[r.need[0],r.need[1]]:DIVISIONS[div];
- const settled=games.length>0&&games.length<SEASON_GAMES&&seasonSettled(div,games,own);
- return {div,games:settled?'':games,need:[...(games&&!settled?own:rules[div])],rivals,cups:r.cups&&typeof r.cups==='object'?r.cups:{},best:Math.min(div,clampDiv(r.best??div)),season:(Number(r.season)||1)+(settled?1:0),event:r.event||null};
+ const settled=r.full!==true&&games.length>0&&games.length<SEASON_GAMES&&seasonSettled(div,games,own);
+ const full=games&&!settled?r.full===true:playsAll(div,plan);
+ return {div,games:settled?'':games,need:[...(games&&!settled?own:rules[div])],...(full?{full}:{}),rivals,cups:r.cups&&typeof r.cups==='object'?r.cups:{},best:Math.min(div,clampDiv(r.best??div)),season:(Number(r.season)||1)+(settled?1:0),event:r.event||null};
 }
 export const winsOf=games=>(String(games||'').match(/w/g)||[]).length;
 // Nothing left to play for in this season: it already stays and can no longer go up or be champion.
@@ -54,21 +62,23 @@ export function stripZone(div,n,need=DIVISIONS[clampDiv(div)]){
 // One finished game against rival. Returns the new record (undefined: it does not count, the rival
 // already had its RIVAL_GAMES here); event says what happened at that game
 // ({kind:'up'|'down'|'champ'|'end', from, to, wins, games, need, at}) or stays the previous one.
-// rules: today's (cleanRules); only a season that starts with this game takes them.
-export function applyResult(raw,won,now=Date.now(),rival=null,rules=DIVISIONS){
+// rules: today's (cleanRules), and plan: the player's choice; only a season that starts with this game takes them.
+export function applyResult(raw,won,now=Date.now(),rival=null,rules=DIVISIONS,plan=null){
  if(rivalFull(raw,rival))return undefined;
- const s=divisionState(raw,rules),games=s.games+(won?'w':'l'),wins=winsOf(games),played=games.length;
+ const s=divisionState(raw,rules,plan),games=s.games+(won?'w':'l'),wins=winsOf(games),played=games.length;
  const rivals=rival?{...s.rivals,[rival]:(Number(s.rivals[rival])||0)+1}:s.rivals;
- const [stay,up]=s.need,base={...s,games,rivals,updatedAt:now},{need,...closed}=base;
+ const [stay,up]=s.need,base={...s,games,rivals,updatedAt:now},{need,full,...closed}=base;
  // A new divisional starts the count against each person again. The next season takes its rules with its first game.
  const next=(kind,to,extra={})=>({...closed,...extra,div:to,best:Math.min(s.best,to),games:'',season:s.season+1,...(to!==s.div?{rivals:{}}:{}),
   event:{kind,from:s.div,to,wins,games:played,need,at:now}});
- if(wins>=up){
+ // In a full season nothing is decided until the 10 games are played.
+ const over=!s.full||played>=SEASON_GAMES;
+ if(over&&wins>=up){
   if(s.div===1)return next('champ',1,{cups:{...s.cups,[now]:{at:now,wins,games:played}}});
   return next('up',s.div-1);
  }
- if(s.div<FIRST_DIVISION&&wins+(SEASON_GAMES-played)<stay)return next('down',s.div+1);
- if(played>=SEASON_GAMES||seasonSettled(s.div,games,need))return next('end',s.div);
+ if(over&&s.div<FIRST_DIVISION&&wins+(SEASON_GAMES-played)<stay)return next('down',s.div+1);
+ if(played>=SEASON_GAMES||over&&seasonSettled(s.div,games,need))return next('end',s.div);
  return base;
 }
 

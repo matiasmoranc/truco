@@ -60,6 +60,7 @@ function createTournamentService({db,mpToken,liveSecret,webhookUrl,push=null,fet
   if(!t||!(access||t.public===true&&await seesSection(user.uid)))throw new Error('No tenés acceso a este torneo.');
   if(core.isOpen(t))throw new Error('Este torneo no tiene inscripción: entrá a una mesa cuando empiece.');
   if(flash.isFlash(t))return joinFlash(user,tid,t);
+  if(t.byRound)return seat(user,tid,'accept');
   if(entry?.status==='paid')return {paid:true};
   if(t.status!=='open'||t.startsAt<=now())throw new Error('La inscripción ya cerró.');
   if(Object.keys(t.players||{}).length>=t.size)throw new Error('El torneo ya está completo.');
@@ -102,6 +103,27 @@ function createTournamentService({db,mpToken,liveSecret,webhookUrl,push=null,fet
   return {status:payment.status};
  }
 
+ // Eliminación por rondas: hold a seat while the person decides, accept it, or give it back.
+ async function seat(user,tid,step){
+  if(typeof tid!=='string'||!/^[A-Za-z0-9_-]{1,40}$/.test(tid))throw new Error('Torneo inválido.');
+  const [access,t]=await Promise.all([val('tournamentAccess/'+tid+'/'+user.uid),val('tournaments/'+tid)]);
+  if(!t||!(access||t.public===true&&await seesSection(user.uid)))throw new Error('No tenés acceso a este torneo.');
+  const who={uid:user.uid,name:user.name||'Jugador'};let result=null,failure=null;
+  // One transaction over the tournament: two people never get the last seat, nor one after it started.
+  await db.ref('tournaments/'+tid).transaction(x=>{
+   if(x===null)return null;
+   result=null;failure=null;
+   try{
+    if(step==='refuse'){result={left:true};return core.refuseSeat(x,who.uid)?x:undefined;}
+    result=step==='accept'?core.acceptSeat(x,who,now()):core.holdSeat(x,who,now());return x;
+   }catch(error){failure=error;}
+  });
+  if(failure)throw failure;
+  if(!result)throw new Error('No pudimos completar la inscripción. Probá de nuevo.');
+  if(result.joined)await db.ref('tournamentEntries/'+tid+'/'+who.uid).set({name:who.name,status:'paid',free:true,paidAt:now()});
+  return {...result,now:now()};
+ }
+
  // Leaving a free tournament before it starts frees the seat.
  async function leave(user,tid){
   if(typeof tid!=='string'||!/^[A-Za-z0-9_-]{1,40}$/.test(tid))throw new Error('Torneo inválido.');
@@ -142,18 +164,29 @@ function createTournamentService({db,mpToken,liveSecret,webhookUrl,push=null,fet
 
  // Opens the tables the bracket asks for; a code already in use gets a new one next time.
  async function openTables(tid,t,matches){
-  for(const m of matches){
-   const found=core.findMatch(t,m.key);if(!found)continue;
+  const called=[];
+  const one=async m=>{
+   const found=core.findMatch(t,m.key);if(!found)return;
    const path='tournaments/'+tid+'/'+found.path;
    try{
     const res=await fetchImpl(LIVE_SERVER_URL+'/internal/tables/'+m.code+'/tournament',{method:'POST',headers:{'content-type':'application/json','x-internal-secret':liveSecret()},
      body:JSON.stringify({tid,key:m.key,name:t.name,players:[m.a,m.b],targetPoints:t.targetPoints,deadline:m.deadline})});
-    if(res.ok){await db.ref(path).update({status:'ready',openedAt:now()});continue;}
+    if(res.ok){await db.ref(path).update({status:'ready',openedAt:now()});if(t.byRound)called.push(tellRound(tid,t,m));return;}
     const body=await res.json().catch(()=>({}));
-    if(body.code==='code-taken'){const fresh=core.newCode();await db.ref(path).update({code:fresh,deadline:now()+core.NO_SHOW_MS});}
+    if(body.code==='code-taken'){const fresh=core.newCode();await db.ref(path).update({code:fresh,deadline:now()+core.sitMs(t)});}
     else console.error('tournament table',tid,m.key,res.status,body.error);
    }catch(error){console.error('tournament table',tid,m.key,error);}
-  }
+  };
+  // A few at a time: a round of 32 matches opens at once for everyone.
+  for(let i=0;i<matches.length;i+=8)await Promise.all(matches.slice(i,i+8).map(one));
+  await Promise.all(called);
+ }
+ // By rounds: both players hear that their round is on.
+ async function tellRound(tid,t,m){
+  if(!push)return;
+  const rounds=core.asList(t.rounds),r=Number(/^r(\d+)m/.exec(m.key)?.[1]),left=rounds.length-r;
+  const name={1:'la final',2:'la semifinal',3:'4tos',4:'8vos',5:'16avos',6:'32avos'}[left]||'tu partido';
+  await Promise.all([[m.a,m.b],[m.b,m.a]].filter(([p])=>p?.uid&&!core.isBot(p)).map(([p,rival])=>push(p.uid,{title:'¡Ya podés jugar '+name+'!',body:'Contra '+(rival?.name||'tu rival')+' en '+String(t.name||'el torneo').slice(0,60)+'. Tenés '+Math.round(core.sitMs(t)/60000)+' minutos para sentarte.',data:{type:'tournament-turn',tid}}).catch(()=>0)));
  }
 
  // An open tournament: every game not counted yet, in the order they ended. New champions get their cup.
@@ -199,6 +232,13 @@ function createTournamentService({db,mpToken,liveSecret,webhookUrl,push=null,fet
   const outcome=await db.ref('tournaments/'+tid).transaction(current=>{
    if(current===null)return null;
    if(current.status!=='open')return;
+   // By rounds: whoever accepted their seat plays (the tournament itself knows; a seat only held does not count),
+   // drawn now among them, so a cupo not full only gives byes in the first round.
+   if(current.byRound){
+    const {draw:_,...rest}=current,inside=Object.entries(current.players||{}).filter(([,p])=>p&&!p.hold);
+    if(inside.length<2)return {...rest,status:'canceled',canceledAt:now(),cancelReason:'Menos de 2 inscriptos.'};
+    return {...rest,players:Object.fromEntries(inside),status:'playing',startedAt:now(),rounds:core.buildRounds(inside.map(([uid,p])=>({uid,name:p.name||'Jugador'})))};
+   }
    if(players.length<2)return {...current,status:'canceled',canceledAt:now(),cancelReason:'Menos de 2 inscriptos.'};
    // The cruces everyone saw while it filled up are the ones played: each player keeps their seat, empty seats
    // are byes (knockout) or out (groups).
@@ -226,11 +266,17 @@ function createTournamentService({db,mpToken,liveSecret,webhookUrl,push=null,fet
     const kind=await val('tournaments/'+tid+'/kind');
     if(kind==='flash'){await clockFlash(tid,status);continue;}
     if(kind==='open')await clockOpen(tid,status);
-    else if(status==='open'){const startsAt=await val('tournaments/'+tid+'/startsAt');if(Number(startsAt)<=now())await start(tid);else await syncDraw(tid);}
+    else if(status==='open'){const startsAt=await val('tournaments/'+tid+'/startsAt');if(Number(startsAt)<=now())await start(tid);else{await freeHolds(tid);await syncDraw(tid);}}
     else if(status==='playing')await step(tid);
     await nextDay(tid);
    }catch(error){console.error('tournament clock',tid,error);}
   }
+ }
+ // Seats held by someone who left without answering.
+ async function freeHolds(tid){
+  const players=(await val('tournaments/'+tid+'/players'))||{};
+  if(!Object.values(players).some(p=>p?.hold&&p.hold<=now()))return;
+  await db.ref('tournaments/'+tid).transaction(t=>{if(t===null)return null;if(t.status!=='open'||!core.dropHolds(t,now()))return;return t;});
  }
  // An open tournament: it begins at its hour and ends at closesAt (games still being played there count).
  async function clockOpen(tid,status){
@@ -401,14 +447,14 @@ function createTournamentService({db,mpToken,liveSecret,webhookUrl,push=null,fet
   const entry=await val('tournamentEntries/'+tid+'/'+uid);
   const name=entry?.name||(await val('profiles/'+uid+'/name'))||'Jugador';
   await db.ref('tournamentEntries/'+tid+'/'+uid).update({name,status:paid?'paid':'pending',manual:true,updatedAt:now()});
-  if(t.status==='open'){await (paid?db.ref('tournaments/'+tid+'/players/'+uid).update({name}):db.ref('tournaments/'+tid+'/players/'+uid).remove());await syncDraw(tid);}
+  if(t.status==='open'){await (paid?db.ref('tournaments/'+tid+'/players/'+uid).update({name,hold:null}):db.ref('tournaments/'+tid+'/players/'+uid).remove());await syncDraw(tid);}
  }
  // Bots fill free seats: they count as signed up (they never pay) and play like any entrant.
  async function addBots(tid,count){
   const t=await val('tournaments/'+tid);if(!t)throw new Error('Ese torneo no existe.');
   if(t.status!=='open')throw new Error('Solo se pueden sumar bots antes de que empiece.');
   const entries=(await val('tournamentEntries/'+tid))||{};
-  const taken=Object.values(entries).filter(e=>e?.status==='paid').length,free=t.size-taken;
+  const taken=Object.values(entries).filter(e=>e?.status==='paid').length,free=t.size-(t.byRound?Math.max(taken,Object.keys(t.players||{}).length):taken);
   const n=Math.min(Number(count)||0,free);if(n<1)throw new Error(free<1?'El torneo ya está completo.':'Elegí cuántos bots sumar.');
   const used=new Set(Object.values(entries).map(e=>e?.name)),names=core.BOT_NAMES.filter(name=>!used.has(name)).slice(0,n);
   const update={};
@@ -461,7 +507,7 @@ function createTournamentService({db,mpToken,liveSecret,webhookUrl,push=null,fet
   await step(tid);
  }
 
- return {seekFlash,stopSeeking,stepFlash,section,setSectionEveryone,setViewer,setDaily,setRules,seesSection,stepOpen,nextDay,nudge,addBots,removeBot,startPayment,leave,paymentNotice,refund,step,start,clock,list,save,setAccess,markPaid,setStatus,cancel,remove,startNow,decide};
+ return {seat,seekFlash,stopSeeking,stepFlash,section,setSectionEveryone,setViewer,setDaily,setRules,seesSection,stepOpen,nextDay,nudge,addBots,removeBot,startPayment,leave,paymentNotice,refund,step,start,clock,list,save,setAccess,markPaid,setStatus,cancel,remove,startNow,decide};
 }
 
 module.exports={createTournamentService};

@@ -95,7 +95,7 @@ function createTeamReferee(s,{now=Date.now(),deckFactory=deck}={}){
   r.handScoreHistory=[...(r.handScoreHistory||[]),r.lastHandScore].slice(-60);
   r.turn=null;r.turnClock=null;r.pendingBet=null;r.pendingNextHand=null;r.resolvingTrick=false;r.resolutionEndsAt=null;
   const groups=evidence(),won=r.firstToTarget||['player1','player2'].find(t=>r.scores[t]>=r.targetPoints);
-  r.endReveal={groups,endsAt:now+(groups.length?4000:3000),done:!groups.length};
+  r.endReveal={groups,endsAt:now+3000,done:!groups.length};
   r.status=won?'complete':'revealing';if(won)r.matchResult={winner:won,reason};
  }
  function checkWin(){const t=['player1','player2'].find(t=>r.scores[t]>=r.targetPoints);if(t){finish(t,0,'Partida ganada.');return true;}return false;}
@@ -175,6 +175,9 @@ function createTeamReferee(s,{now=Date.now(),deckFactory=deck}={}){
  // Only the singer's partner follows on their own. The rival side answers by hand: it defends (FLOR)
  // or attacks (con flor envido, contra flor al resto).
  function followMate(p){const mate=ordered(p).slice(1).find(q=>team(q)===team(p)&&canSing(q));r.florFollow=mate?{seat:mate,at:now+FLOR_FOLLOW_MS}:null;}
+ // A truco waits for the flowers: whoever has not played yet and holds one sings it (a second later) before the
+ // truco can be answered. The one answering sings right away (autoFlor), so here only the other seats matter.
+ function flowersFirst(p){if(Object.keys(r.flors||{}).length||canSing(r.pendingBet.responder))return;const q=ordered(p).slice(1).find(owesFlor);if(q)r.florFollow={seat:q,at:now+FLOR_FOLLOW_MS};}
  // Defending: the rival sings their flower and the word goes back to the side that sang first, which says
  // la mía es flor or attacks; whoever defended can then only say quiero or no quiero.
  function defend(p,b){r.flors[p]=true;b.defended=true;b.caller=p;b.callerTeam=team(p);b.responder=responder(opponent(team(p)),true);b.id=crypto.randomUUID();notice(p,'Flor');followMate(p);}
@@ -219,7 +222,7 @@ function createTeamReferee(s,{now=Date.now(),deckFactory=deck}={}){
   if(['real','falta'].includes(v)&&rest()===2)v='envido';
   if(['envido','real','falta'].includes(v)&&members(team(p)).some(q=>q!==p&&canSing(q)))throw new Error('Tu compañero tiene flor: no se puede cantar envido.');
   if(['envido','real','falta'].includes(v)){if(r.envidoClosed||r.trucoLevel>1||(r.playedBy?.[p]||0)>0||r.trickNo!==1)throw new Error('El envido ya está cerrado.');r.pendingBet={id:crypto.randomUUID(),type:'envido',caller:p,callerTeam:team(p),responder:responder(opponent(team(p)),false,'envido'),stake:envidoStake(v),accepted:0,called:v,calls:[v],suspendedBet:b||null};}
-  else if(['truco','retruco','vale4'].includes(v)){const wanted={truco:2,retruco:3,vale4:4}[v];if(b||wanted!==r.trucoLevel+1||wanted>4||r.lastTrucoTeam===team(p))throw new Error('Ese grito no está disponible.');r.pendingBet={id:crypto.randomUUID(),type:'truco',caller:p,callerTeam:team(p),responder:responder(opponent(team(p))),stake:wanted,called:v};}
+  else if(['truco','retruco','vale4'].includes(v)){const wanted={truco:2,retruco:3,vale4:4}[v];if(b||wanted!==r.trucoLevel+1||wanted>4||r.lastTrucoTeam===team(p))throw new Error('Ese grito no está disponible.');r.pendingBet={id:crypto.randomUUID(),type:'truco',caller:p,callerTeam:team(p),responder:responder(opponent(team(p))),stake:wanted,called:v};flowersFirst(p);}
   else throw new Error('Canto inválido.');notice(p,({truco:'Truco',retruco:'Retruco',vale4:'Vale cuatro',envido:'Envido',real:'Real envido',falta:'Falta envido'})[v]);
  }
  // Whether n beats the best declaration so far: higher, or equal from an earlier seat from the mano.

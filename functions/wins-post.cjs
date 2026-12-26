@@ -4,7 +4,7 @@
 // The wins come from the record of the finished games (handLog, functions/hand-log.cjs) and are the same the game gives
 // (weeklyWins, levels): every online game won, 1 vs 1 or 2 vs 2, also against the house's players. Once the day is over
 // they are kept in dailyWins/{day}, so the big record is read only once.
-const {TOP,fit,svgText,frame,localDay,namesFor}=require('./division-post.cjs');
+const {TOP,nameWithCup,svgText,frame,localDay,namesFor}=require('./division-post.cjs');
 const DAY=86400000,SETTLE_MS=10*60000;
 const system=uid=>/^(bot:|house_)/.test(uid);
 
@@ -31,7 +31,8 @@ async function currentPost(db,config,now=Date.now()){
  const day=localDay(now-DAY),[wins,tests]=await Promise.all([winsOfDay(db,day,now),db.ref('adminConfig/testUsers').get()]);
  const skip={...(tests.val()||{}),...config.hidden};
  const order=Object.entries(wins).filter(([uid,n])=>n>0&&!skip[uid]).map(([uid,n])=>({uid,wins:n})).sort((a,b)=>b.wins-a.wins||(a.uid<b.uid?-1:1)),names=await namesFor(db,order);
- return {at:now,day,rows:order.filter(r=>names[r.uid]?.trim()).slice(0,TOP).map(r=>({uid:r.uid,name:names[r.uid].trim(),wins:r.wins}))};
+ const rows=order.filter(r=>names[r.uid]?.trim()).slice(0,TOP),cups=await Promise.all(rows.map(async r=>Object.keys((await db.ref('divisions/'+r.uid+'/cups').get()).val()||{}).length));
+ return {at:now,day,rows:rows.map((r,i)=>({uid:r.uid,name:names[r.uid].trim(),wins:r.wins,...(cups[i]?{cups:cups[i]}:{})}))};
 }
 const dateText=day=>new Date(day+'T12:00:00Z').toLocaleDateString('es-UY',{timeZone:'UTC',weekday:'long',day:'numeric',month:'long'}).replace(',','');
 function postSvg(post){
@@ -41,7 +42,7 @@ function postSvg(post){
  rows.forEach((r,i)=>{
   const ry=top+head+i*row,cy=ry+row/2,w=Math.max(18,Math.round(room*r.wins/max));
   body+=`<path d="M${X} ${ry}h${W}" stroke="#ffffff" stroke-opacity=".08"/>`;
-  body+=svgText(X+44,cy+9,25,'#9fb4a6',i+1,bold+' '+mid)+svgText(X+76,cy+13,fit(r.name,38,300),'#f4eedc',r.name,bold);
+  body+=svgText(X+44,cy+9,25,'#9fb4a6',i+1,bold+' '+mid)+nameWithCup(X+76,cy,36,310,r.name,r.cups);
   body+=`<rect x="${bar}" y="${cy-9}" width="${room}" height="18" rx="9" fill="#ffffff" fill-opacity=".07"/><rect x="${bar}" y="${cy-9}" width="${w}" height="18" rx="9" fill="${i?'#8fe0a8':'url(#gold)'}"/>`;
   body+=svgText(X+W-34,cy+19,54,'#f0d596',r.wins,bold+' '+end);
  });

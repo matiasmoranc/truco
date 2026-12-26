@@ -11,7 +11,9 @@ function game(n,hands,over={}){
  s.hands=Object.fromEntries(seats.map((p,i)=>[p,structuredClone(hands[i])]));s.originals=structuredClone(s.hands);s.truth=Object.fromEntries(seats.map(p=>[p,two.envido(s.originals[p],card('♦',6))]));
  Object.assign(r,{status:'started',mano:'player1',dealer:SEATS[n-1],turn:'player1',handNumber:1,muestra:card('♦',6),playedBy:{},folded:{},envidoClosed:false,envidoAudit:null,scores:{player1:0,player2:0},florFollow:null,flors:{},florClosed:false,florSettled:false,florDeferred:null,florWinner:null,florCompared:false,florAudit:null,pendingBet:null,pendingNextHand:null,callNotice:null,handScoreEntries:[],firstToTarget:null,trucoLevel:1,lastTrucoTeam:null,lastTrucoCaller:null,tricks:[],trickCards:[],playedCount:0,trickNo:1,feed:[],turnClock:null,endReveal:null},over);
  const ref=now=>(n===2?one.createReferee(s,{now}):two.createTeamReferee(s,{now}));
- return {s,r,act:(p,c,now=1000)=>ref(now).action(p,c),tick:now=>ref(now).advance(),close(now=1000){ref(now+4000).advance();}};
+ return {s,r,act:(p,c,now=1000)=>ref(now).action(p,c),tick:now=>ref(now).advance(),
+  // The next hand is dealt at random and may bring a flower that scores at once: only the closed hand is measured.
+  close(now=1000){ref(now+4000).advance();if(r.handNumber>1&&r.lastHandScore?.totals&&!over.scores)r.scores={player1:0,player2:0,...r.lastHandScore.totals};}};
 }
 const shown=r=>(r.endReveal?.groups||[]).filter(g=>/^flor/i.test(g.label)).map(g=>g.player).sort(),total=(r,t)=>r.scores[t];
 
@@ -84,4 +86,23 @@ test('Thousands of random hands: whoever stays never loses a flower when the riv
 test('The game and the server settle a fold with the same code',()=>{
  const cut=f=>{const s=fs.readFileSync(path.join(__dirname,'..',f),'utf8').replace(/\r/g,'');const i=s.indexOf('function foldHandChanges');return s.slice(i,s.indexOf('\n}',i));};
  assert.equal(cut('app.js'),cut('functions/game-referee.cjs'));
+});
+test('2v2: a truco cannot be answered until the flowers still to come are sung',()=>{
+ const T={kind:'call',value:'truco'},NO={kind:'call',value:'no'},YES={kind:'call',value:'yes'};
+ // Nobody holds a flower: answered at once.
+ let g=game(4,[NADA[0],NADA[1],NADA[2],NADA[3]]);g.act('player1',T,1000);assert.equal(g.r.florFollow,null);g.act('player4',YES,1100);assert.equal(g.r.trucoLevel,2);
+ // The partner of whoever called, or of whoever answers, holds it: 3 points and only then the truco.
+ for(const seat of [2,3])for(const answer of [NO,YES]){
+  g=game(4,NADA.map((h,i)=>i===seat-1?FLOR:h));g.act('player1',T,1000);
+  assert.deepEqual(g.r.florFollow,{seat:'player'+seat,at:2000});
+  assert.throws(()=>g.act('player4',answer,1500),/cantando flor/);
+  g.tick(2000);
+  assert.equal(g.r.flors['player'+seat],true);assert.equal(g.r.scores[seat===3?'player1':'player2'],3);
+  assert.equal(g.r.pendingBet.type,'truco');assert.equal(g.r.pendingBet.responder,'player4');
+  g.act('player4',answer,2100);
+  if(answer===YES)assert.equal(g.r.trucoLevel,2);else assert.equal(g.r.pendingNextHand.foldPoints,1);
+ }
+ // One in each team: the flowers are settled between them before the truco comes back.
+ g=game(4,[NADA[0],FLOR,FLOR2,NADA[3]]);g.act('player1',T,1000);g.tick(2000);
+ assert.equal(g.r.pendingBet.type,'flor');assert.equal(g.r.pendingBet.suspendedBet.type,'truco');
 });

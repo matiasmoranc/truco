@@ -2,13 +2,13 @@ import {initializeApp} from 'https://www.gstatic.com/firebasejs/12.4.0/firebase-
 import {getAuth,onAuthStateChanged,GoogleAuthProvider,signInWithPopup,signOut,browserLocalPersistence,setPersistence} from 'https://www.gstatic.com/firebasejs/12.4.0/firebase-auth.js';
 import {getFunctions,httpsCallable} from 'https://www.gstatic.com/firebasejs/12.4.0/firebase-functions.js';
 import {getDatabase,ref,get} from 'https://www.gstatic.com/firebasejs/12.4.0/firebase-database.js';
-import {levelFor,pointsToReach} from './levels.js?v=20261211-niv6';
+import {levelFor,pointsToReach} from './levels.js?v=20261225-niveles';
 import {installHouseBot} from './admin-housebot.js?v=2';
-import {installTournaments} from './admin-tournaments.js?v=18';
+import {installTournaments} from './admin-tournaments.js?v=19';
 import {installAds} from './admin-ads.js?v=10';
 import {installNotifications} from './admin-notifications.js?v=3';
-import {installDivisionsTab} from './admin-divisions.js?v=14';
-import {installSocial} from './admin-social.js?v=3';
+import {installDivisionsTab} from './admin-divisions.js?v=18';
+import {installSocial} from './admin-social.js?v=4';
 import {installHandLog} from './admin-hands.js?v=1';
 import {BAR_DECOR} from './bar3d/decor-list.js?v=1';
 // The same panel also reads Truco Argentino: its adminConsole answers the same actions.
@@ -146,6 +146,11 @@ async function loadAllUsers(){
 // Audiences, the user search and the message recipients need everyone: on Usuarios and Mensajes the
 // missing pages load by themselves.
 function completeUsers(){if(pageToken&&!busy&&Date.now()-fillFailedAt>60000&&(!$('users').hidden||!$('messages').hidden))setTimeout(()=>{void loadAllUsers();},0);}
+// The 90 days of table events come compressed (functions/admin-service.cjs packJson).
+async function unpackJson(text){
+ const bytes=Uint8Array.from(atob(text),c=>c.charCodeAt(0));
+ return JSON.parse(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text());
+}
 async function refresh(more=false,preservePages=false){
  if(busy)return;busy=true;const generation=epoch;$('more').disabled=true;$('user-scope').disabled=true;for(const b of document.querySelectorAll('[data-scope]'))b.disabled=true;say('Cargando…');
  try{
@@ -161,6 +166,7 @@ async function refresh(more=false,preservePages=false){
   if(more)pagesLoaded++;else if(!preservePages)pagesLoaded=1;
   users=more?[...users,...result.users]:result.users;pageToken=result.pageToken;renderUsers();void loadAvatars(preservePages?users.filter(u=>!avatars.has(u.uid)):result.users);
   const data=(await call({action:'tables'})).data;if(generation!==epoch)return;
+  if(data.eventsPacked){data.events=await unpackJson(data.eventsPacked);delete data.eventsPacked;if(generation!==epoch)return;}
   tableData=data;renderUsers();renderTables();renderTableStats();renderTableDaily(data.daily);renderPeopleCharts();
   $('reservation-alerts').replaceChildren();
   for(const a of data.alerts||[]){const card=node('article','','card');card.append(node('h3','Partida anterior sin cerrar: '+(users.find(u=>u.uid===a.uid)?.name||a.uid)),node('p','No puede crear mesas hasta liberarla. '+a.reason));if(a.repairable)card.append(button('Liberar',async()=>{try{await call({action:'repair-reservation',uid:a.uid});await refresh();}catch(e){say(errorText(e));}}));$('reservation-alerts').append(card);}
@@ -1149,7 +1155,7 @@ async function start(){
   let config=GAMES[GAME].config;
   if(!config)try{config=(await import('./firebase-config.js')).firebaseConfig;}catch{config=JSON.parse(localStorage.getItem('truco-firebase-config')||'null');}
   if(!config)throw new Error('Abrí el juego primero para cargar su configuración.');
-  auth=getAuth(initializeApp(config));call=httpsCallable(getFunctions(auth.app,'us-central1'),'adminConsole');houseBot=installHouseBot({root:$('house-bot-panel'),call:(...a)=>call(...a),columns,node,number});tournamentsTab=installTournaments({root:$('tournaments'),call:httpsCallable(getFunctions(auth.app,'us-central1'),'adminTournament')});divisionsTab=installDivisionsTab({root:$('divisions'),call:(...a)=>call(...a),hideTest});socialTab=installSocial({root:$('social'),call:(...a)=>call(...a)});handLog=installHandLog({call:(...a)=>call(...a),formatTime:formatTableTime});adsTab=installAds({root:$('ads'),badge:$('ads-count'),call:httpsCallable(getFunctions(auth.app,'us-central1'),'adminAds')});pushTab=installNotifications({root:$('push'),call:httpsCallable(getFunctions(auth.app,'us-central1'),'adminPush',{timeout:300000})});
+  auth=getAuth(initializeApp(config));call=httpsCallable(getFunctions(auth.app,'us-central1'),'adminConsole');houseBot=installHouseBot({root:$('house-bot-panel'),call:(...a)=>call(...a),columns,node,number});tournamentsTab=installTournaments({root:$('tournaments'),call:httpsCallable(getFunctions(auth.app,'us-central1'),'adminTournament')});divisionsTab=installDivisionsTab({root:$('divisions'),call:(...a)=>call(...a),hideTest});socialTab=installSocial({root:$('social'),call:(...a)=>call(...a),studio:httpsCallable(getFunctions(auth.app,'us-central1'),'comebackStudio',{timeout:900000})});handLog=installHandLog({call:(...a)=>call(...a),formatTime:formatTableTime});adsTab=installAds({root:$('ads'),badge:$('ads-count'),call:httpsCallable(getFunctions(auth.app,'us-central1'),'adminAds')});pushTab=installNotifications({root:$('push'),call:httpsCallable(getFunctions(auth.app,'us-central1'),'adminPush',{timeout:300000})});
   await setPersistence(auth,browserLocalPersistence);
   $('login').onclick=async()=>{try{await signInWithPopup(auth,new GoogleAuthProvider());}catch(e){$('access-status').textContent=errorText(e);}};
   $('logout').onclick=$('switch-account').onclick=()=>signOut(auth);

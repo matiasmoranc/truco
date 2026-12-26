@@ -181,15 +181,17 @@ export function showFeatures({onLast,withProfile=true}={}){
 }
 
 // When "Funcionalidades" shows by itself: once a day, in the lobby, after two games played that day,
-// until the person reaches its last video. Kept on this device.
+// until the person reaches its last video or it was shown 3 times. Kept on this device.
 export function featureTour(storage=globalThis.localStorage,today=()=>new Date().toLocaleDateString('sv')){
- const KEY='truco-features-tour';
+ const KEY='truco-features-tour',TIMES=3;
+ // Before the times were counted, only the last day it showed was kept: that is one.
+ const times=s=>s.shown??(s.shownDay?1:0);
  const read=()=>{try{return JSON.parse(storage.getItem(KEY)||'{}')||{};}catch{return {};}};
  const write=v=>{try{storage.setItem(KEY,JSON.stringify(v));}catch{}};
  return {
   recordGame(key){const s=read(),d=today();if(s.done)return;if(s.day!==d){s.day=d;s.games=[];}s.games??=[];if(key&&!s.games.includes(key)){s.games.push(key);s.games=s.games.slice(-10);}write(s);},
-  shouldShow(){const s=read(),d=today();return !s.done&&s.shownDay!==d&&s.day===d&&(s.games||[]).length>=2;},
-  markShown(){const s=read();s.shownDay=today();write(s);},
+  shouldShow(){const s=read(),d=today();return !s.done&&times(s)<TIMES&&s.shownDay!==d&&s.day===d&&(s.games||[]).length>=2;},
+  markShown(){const s=read();s.shown=times(s)+1;s.shownDay=today();write(s);},
   markDone(){const s=read();s.done=true;write(s);},
  };
 }
